@@ -1,0 +1,16 @@
+node_modules
+dist
+test-results
+*.tsbuildinfo
+dist-platform
+dist-platform-mock
+dist-parked*
+dist-types
+playwright-report
+.superpowers
+*.env
+!deploy/vonhac.env.example
+!deploy/site.env.example
+*.local.md
+*.sqlite
+*.sqlite-*

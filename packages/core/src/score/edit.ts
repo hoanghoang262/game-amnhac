@@ -1,0 +1,523 @@
+import {
+  barCapacity,
+  DEFAULT_VOLUME,
+  isScoreDuration,
+  isWrittenPitch,
+  type KeySig,
+  MAX_PITCH,
+  MAX_RHYTHM_ROWS,
+  MAX_SCORE_BARS,
+  MAX_SCORE_BPM,
+  MAX_SYLLABLE_LENGTH,
+  MAX_TRANSPOSE,
+  type MelodyInstrument,
+  MIN_PITCH,
+  MIN_SCORE_BPM,
+  MIN_TRANSPOSE,
+  type PercId,
+  type RhythmHit,
+  type RhythmRow,
+  type Score,
+  type ScoreNote,
+  type ScorePreset,
+  type ScoreTimeSig,
+} from '@vonhac/contracts'
+import {
+  barCount,
+  capacityOf,
+  hasPickup,
+  lyricSlots,
+  type NoteRef,
+  nextNoteRef,
+  startTicks,
+  stepPitch,
+  ticksUsed,
+} from './model'
+import { isValueAllowed, PRESETS } from './presets'
+
+/** Why an edit was refused. */
+export type ScoreRefusal =
+  | 'full' // would overflow the bar
+  | 'invalid' // bad argument (pitch, duration, index, nothing to do)
+  | 'not-found' // bar / note / row does not exist
+  | 'limit' // 32 bars, 3 rows
+  | 'not-allowed' // value / time signature / tie not allowed by the preset
+  | 'range' // pitch out of A3..G5
+  | 'overflow' // existing content would not fit after the change
+  | 'not-empty'
+export type ScoreResult = { ok: true; score: Score } | { ok: false; reason: ScoreRefusal }
+
+const ok = (score: Score): ScoreResult => ({ ok: true, score: normalize(score) })
+const refuse = (reason: ScoreRefusal): ScoreResult => ({ ok: false, reason })
+
+/** A note to place. */
+export interface NewNote {
+  p: number | null
+  d: number
+  tie?: true
+  lyric?: (string | null)[]
+}
+
+const cleanNote = (n: ScoreNote, verses: number): ScoreNote => {
+  const out: ScoreNote = { p: n.p, d: n.d }
+  if (n.p !== null && n.tie) out.tie = true
+  if (n.p !== null && n.lyric) {
+    const ly = n.lyric.slice(0, verses)
+    while (ly.length > 0 && ly[ly.length - 1] === null) ly.pop()
+    if (ly.length > 0) out.lyric = ly
+  }
+  return out
+}
+
+/**
+ * Invariants kept after every edit: ties point at a next note with the same pitch, rests carry no
+ * tie or lyric, lyrics never exceed the verse count, row volumes match the rows.
+ */
+export function normalize(s: Score): Score {
+  const bars = s.melody.bars.map((b) => b.map((n) => cleanNote(n, s.verses)))
+  for (let b = 0; b < bars.length; b++) {
+    const bar = bars[b] as ScoreNote[]
+    for (let i = 0; i < bar.length; i++) {
+      const n = bar[i] as ScoreNote
+      if (n.lyric && n.lyric.length > s.verses) n.lyric = n.lyric.slice(0, s.verses)
+      if (!n.tie) continue
+      const next = nextNoteRef({ ...s, melody: { ...s.melody, bars } }, b, i)
+      const target = next ? bars[next.bar]?.[next.index] : undefined
+      if (!target || target.p !== n.p) delete n.tie
+    }
+  }
+  return { ...s, melody: { ...s.melody, bars } }
+}
+
+const setMelodyBar = (s: Score, bar: number, notes: ScoreNote[]): Score => ({
+  ...s,
+  melody: { ...s.melody, bars: s.melody.bars.map((b, i) => (i === bar ? notes : b)) },
+})
+
+function checkNote(s: Score, n: NewNote): ScoreRefusal | null {
+  if (n.p !== null && !isWrittenPitch(n.p)) {
+    return Number.isInteger(n.p) && (n.p < MIN_PITCH || n.p > MAX_PITCH) ? 'range' : 'invalid'
+  }
+  if (!isScoreDuration(n.d)) return 'invalid'
+  if (!isValueAllowed(s.preset, n.d, n.p === null)) return 'not-allowed'
+  if (n.tie && n.p !== null && !PRESETS[s.preset].ties) return 'not-allowed'
+  return null
+}
+
+// ---- melody ----
+
+export function insertScoreNote(s: Score, bar: number, index: number, note: NewNote): ScoreResult {
+  const notes = s.melody.bars[bar]
+  if (!notes || !Number.isInteger(index) || index < 0 || index > notes.length) {
+    return refuse('not-found')
+  }
+  const bad = checkNote(s, note)
+  if (bad) return refuse(bad)
+  if (ticksUsed(notes) + note.d > capacityOf(s, bar)) return refuse('full')
+  return ok(setMelodyBar(s, bar, [...notes.slice(0, index), note, ...notes.slice(index)]))
+}
+
+/** Insert at a tick of the bar: after every note that starts before `tick` (inside a note: after it). */
+export function insertScoreNoteAtTick(
+  s: Score,
+  bar: number,
+  tick: number,
+  note: NewNote,
+): ScoreResult {
+  const notes = s.melody.bars[bar]
+  if (!notes) return refuse('not-found')
+  const starts = startTicks(notes)
+  let index = 0
+  for (const st of starts) if (st < tick) index++
+  return insertScoreNote(s, bar, index, note)
+}
+
+/** Replace a note; the lyric of a replaced pitched note is kept unless the new one brings its own. */
+export function replaceScoreNote(s: Score, bar: number, index: number, note: NewNote): ScoreResult {
+  const notes = s.melody.bars[bar]
+  const old = notes?.[index]
+  if (!notes || !old) return refuse('not-found')
+  const bad = checkNote(s, note)
+  if (bad) return refuse(bad)
+  if (ticksUsed(notes) - old.d + note.d > capacityOf(s, bar)) return refuse('full')
+  const next: ScoreNote = { ...note }
+  if (note.lyric === undefined && old.lyric) next.lyric = old.lyric
+  return ok(
+    setMelodyBar(
+      s,
+      bar,
+      notes.map((n, i) => (i === index ? next : n)),
+    ),
+  )
+}
+
+export function deleteScoreNote(s: Score, bar: number, index: number): ScoreResult {
+  const notes = s.melody.bars[bar]
+  if (!notes?.[index]) return refuse('not-found')
+  return ok(
+    setMelodyBar(
+      s,
+      bar,
+      notes.filter((_, i) => i !== index),
+    ),
+  )
+}
+
+export function setDuration(s: Score, bar: number, index: number, d: number): ScoreResult {
+  const old = s.melody.bars[bar]?.[index]
+  if (!old) return refuse('not-found')
+  return replaceScoreNote(s, bar, index, { ...old, d })
+}
+
+export function setScorePitch(s: Score, bar: number, index: number, p: number): ScoreResult {
+  const old = s.melody.bars[bar]?.[index]
+  if (!old) return refuse('not-found')
+  const { tie: _t, ...rest } = old
+  return replaceScoreNote(s, bar, index, { ...rest, p })
+}
+
+/** Move a note up (+) or down (-) by diatonic steps; the written scale is the naturals in every key. */
+export function movePitch(s: Score, bar: number, index: number, steps: number): ScoreResult {
+  const old = s.melody.bars[bar]?.[index]
+  if (!old) return refuse('not-found')
+  if (old.p === null || !Number.isInteger(steps) || steps === 0) return refuse('invalid')
+  const p = stepPitch(old.p, steps)
+  if (p === null) return refuse('invalid')
+  if (p < MIN_PITCH || p > MAX_PITCH) return refuse('range')
+  return setScorePitch(s, bar, index, p)
+}
+
+/** Tie a note to the next one (same pitch required), or remove the tie. */
+export function toggleTie(s: Score, bar: number, index: number): ScoreResult {
+  const old = s.melody.bars[bar]?.[index]
+  if (!old) return refuse('not-found')
+  if (old.p === null) return refuse('invalid')
+  if (old.tie) {
+    const { tie: _t, ...rest } = old
+    return ok(
+      setMelodyBar(
+        s,
+        bar,
+        (s.melody.bars[bar] as ScoreNote[]).map((n, i) => (i === index ? rest : n)),
+      ),
+    )
+  }
+  if (!PRESETS[s.preset].ties) return refuse('not-allowed')
+  const next = nextNoteRef(s, bar, index)
+  const target = next ? s.melody.bars[next.bar]?.[next.index] : undefined
+  if (!target || target.p !== old.p) return refuse('invalid')
+  return ok(
+    setMelodyBar(
+      s,
+      bar,
+      (s.melody.bars[bar] as ScoreNote[]).map((n, i) => (i === index ? { ...n, tie: true } : n)),
+    ),
+  )
+}
+
+/** Set (or clear with null / blank) one syllable of one verse. Rests carry no lyric. */
+export function setLyric(
+  s: Score,
+  bar: number,
+  index: number,
+  verse: number,
+  text: string | null,
+): ScoreResult {
+  const old = s.melody.bars[bar]?.[index]
+  if (!old) return refuse('not-found')
+  if (old.p === null || !Number.isInteger(verse) || verse < 0 || verse >= s.verses) {
+    return refuse('invalid')
+  }
+  const t = text === null ? null : text.trim()
+  if (t !== null && t.length > MAX_SYLLABLE_LENGTH) return refuse('invalid')
+  const ly = Array.from({ length: s.verses }, (_, v) => old.lyric?.[v] ?? null)
+  ly[verse] = t === '' ? null : t
+  return ok(
+    setMelodyBar(
+      s,
+      bar,
+      (s.melody.bars[bar] as ScoreNote[]).map((n, i) => (i === index ? { ...n, lyric: ly } : n)),
+    ),
+  )
+}
+
+// ---- rhythm rows ----
+
+const mapRows = (s: Score, f: (r: RhythmRow) => RhythmRow): Score => ({
+  ...s,
+  rhythm: s.rhythm.map(f),
+})
+
+export function addRhythmRow(s: Score, instrument: PercId): ScoreResult {
+  if (s.rhythm.length >= MAX_RHYTHM_ROWS) return refuse('limit')
+  let n = 1
+  while (s.rhythm.some((r) => r.id === `r${n}`)) n++
+  const id = `r${n}`
+  return ok({
+    ...s,
+    rhythm: [...s.rhythm, { id, instrument, bars: Array.from({ length: barCount(s) }, () => []) }],
+    volumes: { ...s.volumes, rows: { ...s.volumes.rows, [id]: DEFAULT_VOLUME } },
+  })
+}
+
+export function removeRhythmRow(s: Score, rowId: string): ScoreResult {
+  if (!s.rhythm.some((r) => r.id === rowId)) return refuse('not-found')
+  const { [rowId]: _gone, ...rows } = s.volumes.rows
+  return ok({
+    ...s,
+    rhythm: s.rhythm.filter((r) => r.id !== rowId),
+    volumes: { ...s.volumes, rows },
+  })
+}
+
+export function clearRhythmRow(s: Score, rowId: string): ScoreResult {
+  if (!s.rhythm.some((r) => r.id === rowId)) return refuse('not-found')
+  return ok(mapRows(s, (r) => (r.id === rowId ? { ...r, bars: r.bars.map(() => []) } : r)))
+}
+
+export function setRowInstrument(s: Score, rowId: string, instrument: PercId): ScoreResult {
+  if (!s.rhythm.some((r) => r.id === rowId)) return refuse('not-found')
+  return ok(mapRows(s, (r) => (r.id === rowId ? { ...r, instrument } : r)))
+}
+
+/** Fill [from, to) with rests aligned to their own length (so beams and beats stay readable). */
+function restRuns(from: number, to: number): RhythmHit[] {
+  const out: RhythmHit[] = []
+  let t = from
+  while (t < to) {
+    const d = [16, 8, 4, 2, 1].find((x) => t % x === 0 && t + x <= to) as number
+    out.push({ d, rest: true })
+    t += d
+  }
+  return out
+}
+
+interface Entry {
+  start: number
+  hit: RhythmHit
+}
+
+function rebuild(entries: Entry[]): RhythmHit[] {
+  const sorted = [...entries].sort((a, b) => a.start - b.start)
+  const out: RhythmHit[] = []
+  let cursor = 0
+  for (const e of sorted) {
+    if (e.start > cursor) out.push(...restRuns(cursor, e.start))
+    out.push(e.hit)
+    cursor = e.start + e.hit.d
+  }
+  return out
+}
+
+function entriesOf(hits: readonly RhythmHit[]): Entry[] {
+  const starts = startTicks(hits)
+  return hits.map((hit, i) => ({ start: starts[i] as number, hit }))
+}
+
+function editRowBar(
+  s: Score,
+  rowId: string,
+  bar: number,
+  f: (entries: Entry[], cap: number) => RhythmHit[] | ScoreRefusal,
+): ScoreResult {
+  const row = s.rhythm.find((r) => r.id === rowId)
+  const hits = row?.bars[bar]
+  if (!row || !hits) return refuse('not-found')
+  const res = f(entriesOf(hits), capacityOf(s, bar))
+  if (typeof res === 'string') return refuse(res)
+  return ok(
+    mapRows(s, (r) =>
+      r.id === rowId ? { ...r, bars: r.bars.map((b, i) => (i === bar ? res : b)) } : r,
+    ),
+  )
+}
+
+/**
+ * Put a hit (or a rest) at an exact tick of a row's bar. Whatever it overlaps is removed; gaps
+ * before it become rests, so the row stays aligned to the bar's ticks.
+ */
+export function setRhythmHit(
+  s: Score,
+  rowId: string,
+  bar: number,
+  tick: number,
+  hit: RhythmHit,
+): ScoreResult {
+  if (!Number.isInteger(tick) || tick < 0 || !isScoreDuration(hit.d)) return refuse('invalid')
+  if (!isValueAllowed(s.preset, hit.d, hit.rest === true)) return refuse('not-allowed')
+  return editRowBar(s, rowId, bar, (entries, cap) => {
+    if (tick + hit.d > cap) return 'full'
+    const kept = entries.filter((e) => e.start + e.hit.d <= tick || e.start >= tick + hit.d)
+    return rebuild([...kept, { start: tick, hit: { ...hit } }])
+  })
+}
+
+/** Remove the hit that covers `tick` (nothing there: refused as 'not-found'). */
+export function clearRhythmHit(s: Score, rowId: string, bar: number, tick: number): ScoreResult {
+  return editRowBar(s, rowId, bar, (entries) => {
+    const target = entries.find((e) => tick >= e.start && tick < e.start + e.hit.d)
+    if (!target) return 'not-found'
+    const rest = rebuild(entries.filter((e) => e !== target))
+    while (rest.length > 0 && (rest[rest.length - 1] as RhythmHit).rest) rest.pop()
+    return rest.every((h) => h.rest) ? [] : rest
+  })
+}
+
+// ---- bars ----
+
+const normalBars = (s: Score) => barCount(s) - (hasPickup(s) ? 1 : 0)
+
+/** Insert an empty bar at `at` (default: the end) in the melody and every rhythm row. */
+export function addBar(s: Score, at: number = barCount(s)): ScoreResult {
+  if (normalBars(s) >= MAX_SCORE_BARS) return refuse('limit')
+  const min = hasPickup(s) ? 1 : 0
+  if (!Number.isInteger(at) || at < min || at > barCount(s)) return refuse('invalid')
+  const ins = <T>(bars: T[][]): T[][] => [...bars.slice(0, at), [], ...bars.slice(at)]
+  return ok({
+    ...s,
+    melody: { ...s.melody, bars: ins(s.melody.bars) },
+    rhythm: s.rhythm.map((r) => ({ ...r, bars: ins(r.bars) })),
+  })
+}
+
+export function removeBar(s: Score, bar: number): ScoreResult {
+  if (!s.melody.bars[bar]) return refuse('not-found')
+  if (hasPickup(s) && bar === 0) return refuse('invalid') // use setPickup(s, 0)
+  if (normalBars(s) <= 1) return refuse('invalid')
+  const del = <T>(bars: T[][]): T[][] => bars.filter((_, i) => i !== bar)
+  return ok({
+    ...s,
+    melody: { ...s.melody, bars: del(s.melody.bars) },
+    rhythm: s.rhythm.map((r) => ({ ...r, bars: del(r.bars) })),
+  })
+}
+
+export function clearBar(s: Score, bar: number): ScoreResult {
+  if (!s.melody.bars[bar]) return refuse('not-found')
+  const clr = <T>(bars: T[][]): T[][] => bars.map((b, i) => (i === bar ? [] : b))
+  return ok({
+    ...s,
+    melody: { ...s.melody, bars: clr(s.melody.bars) },
+    rhythm: s.rhythm.map((r) => ({ ...r, bars: clr(r.bars) })),
+  })
+}
+
+/** Set the pickup (anacrusis) length in sixteenths; 0 removes it (only while it is empty). */
+export function setPickup(s: Score, ticks: number): ScoreResult {
+  const cap = barCapacity(s.timeSig)
+  if (!Number.isInteger(ticks) || ticks < 0 || ticks >= cap) return refuse('invalid')
+  if (ticks === s.pickupTicks) return ok(s)
+  if (ticks === 0) {
+    const empty =
+      (s.melody.bars[0] ?? []).length === 0 && s.rhythm.every((r) => (r.bars[0] ?? []).length === 0)
+    if (!empty) return refuse('not-empty')
+    return ok({
+      ...s,
+      pickupTicks: 0,
+      melody: { ...s.melody, bars: s.melody.bars.slice(1) },
+      rhythm: s.rhythm.map((r) => ({ ...r, bars: r.bars.slice(1) })),
+    })
+  }
+  if (hasPickup(s)) {
+    const fits =
+      ticksUsed(s.melody.bars[0] ?? []) <= ticks &&
+      s.rhythm.every((r) => ticksUsed(r.bars[0] ?? []) <= ticks)
+    if (!fits) return refuse('overflow')
+    return ok({ ...s, pickupTicks: ticks })
+  }
+  return ok({
+    ...s,
+    pickupTicks: ticks,
+    melody: { ...s.melody, bars: [[], ...s.melody.bars] },
+    rhythm: s.rhythm.map((r) => ({ ...r, bars: [[], ...r.bars] })),
+  })
+}
+
+// ---- song settings ----
+
+/**
+ * Change the time signature. Allowed by the preset only. Content is never cut or re-split: if any
+ * bar (or the pickup) would no longer fit it is refused as 'overflow'; otherwise it is kept as is.
+ */
+export function setTimeSig(s: Score, timeSig: ScoreTimeSig): ScoreResult {
+  if (timeSig === s.timeSig) return ok(s)
+  if (!PRESETS[s.preset].timeSigs.includes(timeSig)) return refuse('not-allowed')
+  const cap = barCapacity(timeSig)
+  if (s.pickupTicks >= cap) return refuse('overflow')
+  const next = { ...s, timeSig }
+  for (let b = 0; b < barCount(s); b++) {
+    const c = capacityOf(next, b)
+    if (ticksUsed(s.melody.bars[b] ?? []) > c) return refuse('overflow')
+    if (s.rhythm.some((r) => ticksUsed(r.bars[b] ?? []) > c)) return refuse('overflow')
+  }
+  return ok(next)
+}
+
+export const setKey = (s: Score, key: KeySig): Score => ({ ...s, key })
+export const setPreset = (s: Score, preset: ScorePreset): Score => ({ ...s, preset })
+export const setTitle = (s: Score, title: string): Score => ({ ...s, title: title.slice(0, 80) })
+export const setTempoWord = (s: Score, word: string | undefined): Score => {
+  const { tempoWord: _w, ...rest } = s
+  return word ? { ...rest, tempoWord: word.slice(0, 40) } : rest
+}
+export const setBpm = (s: Score, bpm: number): Score => ({
+  ...s,
+  bpm: Math.max(MIN_SCORE_BPM, Math.min(MAX_SCORE_BPM, Math.round(bpm))),
+})
+export const setTranspose = (s: Score, semitones: number): Score => ({
+  ...s,
+  transpose: Math.max(MIN_TRANSPOSE, Math.min(MAX_TRANSPOSE, Math.round(semitones))),
+})
+export const setMelodyInstrument = (s: Score, instrument: MelodyInstrument): Score => ({
+  ...s,
+  melody: { ...s.melody, instrument },
+})
+/** Volume of the melody ('melody') or of a rhythm row (its id), clamped to 0..1. */
+export function setVolume(s: Score, target: 'melody' | string, v: number): Score {
+  const vol = Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0))
+  if (target === 'melody') return { ...s, volumes: { ...s.volumes, melody: vol } }
+  if (!s.rhythm.some((r) => r.id === target)) return s
+  return { ...s, volumes: { ...s.volumes, rows: { ...s.volumes.rows, [target]: vol } } }
+}
+/** Number of verses; lyrics of dropped verses are removed. */
+export function setVerses(s: Score, verses: 1 | 2 | 3): Score {
+  return normalize({ ...s, verses })
+}
+
+export type LyricLineResult =
+  | {
+      ok: true
+      score: Score /** Syllables written. */
+      assigned: number /** Words that found no note. */
+      leftover: number
+    }
+  | { ok: false; reason: ScoreRefusal }
+
+/**
+ * Type a line of lyrics for one verse from a note on: words split on spaces and hyphens, one per
+ * syllable slot (rests and tie continuations are skipped). Words beyond the last slot are dropped
+ * and counted in `leftover`; slots after the line are left alone.
+ */
+export function setLyricLine(
+  s: Score,
+  verse: number,
+  from: NoteRef,
+  text: string,
+): LyricLineResult {
+  if (!Number.isInteger(verse) || verse < 0 || verse >= s.verses)
+    return { ok: false, reason: 'invalid' }
+  const words = text.split(/[\s-]+/).filter((w) => w !== '')
+  if (words.some((w) => w.length > MAX_SYLLABLE_LENGTH)) return { ok: false, reason: 'invalid' }
+  const key = (r: NoteRef) => r.bar * 1000 + r.index
+  const slots = lyricSlots(s).filter((r) => key(r) >= key(from))
+  let cur = s
+  let k = 0
+  for (const slot of slots) {
+    if (k >= words.length) break
+    const r = setLyric(cur, slot.bar, slot.index, verse, words[k] as string)
+    if (!r.ok) return { ok: false, reason: r.reason }
+    cur = r.score
+    k++
+  }
+  return { ok: true, score: cur, assigned: k, leftover: words.length - k }
+}

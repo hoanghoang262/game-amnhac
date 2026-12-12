@@ -1,0 +1,1 @@
+export { ProtoStudent } from './StudentApp'

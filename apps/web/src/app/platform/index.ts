@@ -1,0 +1,1 @@
+export { PlatformApp } from './PlatformApp'

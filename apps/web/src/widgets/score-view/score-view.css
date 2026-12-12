@@ -1,0 +1,429 @@
+/* Score view: plain paper, dark ink, saturated pitch colours. Only transform/opacity animate. */
+
+.sv-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 64px;
+  box-sizing: border-box;
+}
+
+.sv-paper {
+  position: relative;
+  box-sizing: border-box;
+  padding: 14px;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow:
+    0 1px 0 #fff inset,
+    0 0 0 1px var(--paper-edge),
+    0 18px 40px -22px #5a3e1f55;
+  transform-origin: 50% 0;
+  /* the grow on Play is instant on purpose: an animated scale re-lays out every SVG text on
+     each frame (Chrome scales SVG fonts to the screen); the fading dock carries the motion */
+  z-index: 1;
+}
+.sv-paper[data-grow="true"] {
+  transform: scale(var(--grow, 1));
+}
+
+.sv-canvas {
+  position: relative;
+}
+/* every page is drawn once; turning a page is an opacity change only. Pages that are not
+   live skip style and layout; nothing here touches inherited properties (visibility,
+   pointer-events) or transforms, which would restyle or re-lay out every SVG text inside. */
+.sv-page {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  content-visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 220ms ease-out,
+    content-visibility 0s linear 320ms allow-discrete;
+}
+.sv-page[data-live] {
+  content-visibility: visible;
+  transition:
+    opacity 220ms ease-out,
+    content-visibility 0s allow-discrete;
+}
+.sv-page[data-pos="on"] {
+  opacity: 1;
+  content-visibility: visible;
+  transition:
+    opacity 260ms ease-out,
+    content-visibility 0s allow-discrete;
+}
+.sv-overlay {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+}
+
+/* geometricPrecision: Chrome then keeps SVG text at its own font size instead of re-hinting it
+   for the on-screen scale, so growing the paper does not re-shape every syllable (~3x cheaper) */
+.score-svg text,
+.sv-overlay text {
+  text-rendering: geometricPrecision;
+}
+.score-svg,
+.sv-overlay {
+  display: block;
+  overflow: visible;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sv-hit {
+  fill: transparent;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.staff-line {
+  stroke: var(--ink);
+  stroke-width: 1.35;
+  opacity: 0.78;
+}
+.barline {
+  stroke: var(--ink);
+  stroke-width: 1.8;
+}
+.barline-thick {
+  stroke: var(--ink);
+  stroke-width: 5;
+}
+.ledger {
+  stroke: var(--ink);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.stem {
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.ink-fill {
+  fill: var(--ink);
+}
+.ink-stroke {
+  stroke: var(--ink);
+}
+.bar-num {
+  font: 600 13px var(--font-body);
+  fill: var(--ink-faint);
+}
+.verse-num-svg {
+  font: 600 15px var(--font-body);
+  fill: var(--ink-faint);
+}
+
+/* note heads: saturated pitch colour with a thin ink rim (Mi stays visible on cream) */
+.head {
+  stroke: var(--ink);
+  stroke-width: 1.4;
+}
+.head[data-open="true"] {
+  fill: var(--paper);
+  stroke-width: 4;
+}
+.head-rim {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.1;
+  opacity: 0.7;
+}
+.head-wrap,
+.pop,
+.pic,
+.halo {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.halo {
+  opacity: 0;
+}
+.note[data-on] .halo {
+  opacity: 0.42;
+}
+.note[data-dragging] {
+  opacity: 0.35;
+}
+.sel-ring {
+  fill: var(--hl-soft);
+  stroke: var(--hl);
+  stroke-width: 2.5;
+}
+
+.lyric {
+  font-family: var(--font-body);
+  font-weight: 600;
+  fill: var(--ink);
+  text-anchor: middle;
+}
+.hint-text {
+  font-family: var(--font-body);
+  font-weight: 600;
+  fill: var(--ink-faint);
+  opacity: 0.55;
+}
+.hint-head {
+  fill: none;
+  stroke: var(--ink-faint);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+  opacity: 0.6;
+}
+.syllable {
+  font-family: var(--font-body);
+  font-weight: 600;
+  fill: var(--ink-soft);
+  text-anchor: middle;
+}
+
+/* rhythm rows */
+.rrow-band {
+  fill: var(--row-band);
+}
+.rhead {
+  fill: var(--ink);
+}
+.rhead[data-open="true"] {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 2.6;
+}
+.beat-slot {
+  fill: var(--ink);
+  opacity: 0.16;
+}
+
+/* current bar while playing */
+.bar-hi {
+  fill: var(--hl-soft);
+  opacity: 0;
+}
+.bar-hi[data-on] {
+  opacity: 1;
+}
+/* a hit's picture jumps out of the row (HTML copy, compositor-animated, removed after) */
+.sv-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  contain: strict;
+}
+.pic-burst {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+.pic-burst > svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* hover / drop ghosts */
+.ghost {
+  opacity: 0.6;
+}
+.ghost-head {
+  stroke: var(--ink);
+  stroke-width: 1.4;
+}
+.name-tag {
+  opacity: 0.95;
+}
+.name-tag-text {
+  font: 700 15px var(--font-body);
+  fill: #fff;
+}
+.name-tag-text[data-light="true"] {
+  fill: var(--ink);
+}
+.ghost-slot {
+  fill: var(--hl-soft);
+  stroke: var(--hl);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+  opacity: 0.9;
+}
+.ghost-lane {
+  fill: none;
+  stroke: var(--hl);
+  stroke-width: 2.4;
+  stroke-dasharray: 5 4;
+}
+
+/* page arrows at the paper edges */
+.page-btn {
+  position: absolute;
+  top: 50%;
+  width: 56px;
+  height: 72px;
+  margin-top: -36px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--chrome-glass);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 2;
+  opacity: 0.85;
+  transition: opacity 160ms;
+}
+.page-btn:hover {
+  opacity: 1;
+}
+.page-btn:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+.page-prev {
+  left: 4px;
+}
+.page-next {
+  right: 4px;
+}
+
+/* the note handle (HTML over the SVG) */
+.note-handle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  width: 0;
+  height: 0;
+}
+.note-handle-bar,
+.note-handle-values {
+  position: absolute;
+  left: 0;
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 18px;
+  background: var(--chrome);
+  box-shadow:
+    0 0 0 1px var(--chrome-line),
+    0 12px 26px -14px #3a281855;
+  transform: translate(-50%, -100%);
+  white-space: nowrap;
+  animation: handle-in 180ms ease-out both;
+}
+.note-handle[data-below="true"] .note-handle-bar {
+  transform: translate(-50%, 0);
+}
+.note-handle-values {
+  transform: translate(-50%, calc(-200% - 10px));
+}
+.note-handle[data-below="true"] .note-handle-values {
+  transform: translate(-50%, calc(100% + 10px));
+}
+@keyframes handle-in {
+  from {
+    opacity: 0;
+  }
+}
+.hbtn {
+  width: 52px;
+  height: 52px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.hbtn:hover {
+  background: var(--chrome-hover);
+}
+.hbtn[data-active="true"],
+.hbtn[aria-checked="true"] {
+  background: var(--hl-soft);
+  box-shadow: inset 0 0 0 2px var(--hl);
+}
+.hbtn-danger:hover {
+  background: var(--danger-tint);
+}
+
+.lyric-input {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  min-width: 3em;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow:
+    0 0 0 2.5px var(--hl),
+    0 8px 18px -10px #3a281866;
+  font-family: var(--font-body);
+  font-weight: 600;
+  color: var(--ink);
+  text-align: center;
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sv-page,
+  .sv-page[data-live],
+  .sv-page[data-pos="on"] {
+    transition: content-visibility 0s allow-discrete;
+  }
+  .note-handle-bar,
+  .note-handle-values {
+    animation: none;
+  }
+  .bar-hi {
+    transition: none;
+  }
+}
+
+.zone {
+  fill: none;
+  pointer-events: none;
+}
+
+/* rhythm-only piece: the quiet "bring the staff back" button */
+.staff-add {
+  position: absolute;
+  left: 18px;
+  top: 14px;
+  z-index: 3;
+  width: 56px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0.45;
+}
+.staff-add:hover,
+.staff-add:focus-visible {
+  opacity: 1;
+  background: var(--chrome-hover);
+}
+.staff-add svg line {
+  stroke: var(--ink-soft);
+  stroke-width: 1.6;
+}
+.staff-add svg .plus {
+  stroke: var(--ink-soft);
+  stroke-width: 3;
+  stroke-linecap: round;
+  fill: none;
+}

@@ -1,0 +1,175 @@
+/* Class TV (density: tv). Light by default (cream paper, dark ink), "phòng tối" is the dark option. One thing at a time. */
+.tv-app .sh-content {
+  padding: 0;
+}
+.tv-frame {
+  position: relative;
+  height: 100%;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--tv-ink);
+  background: radial-gradient(ellipse at 50% 30%, var(--tv-bg) 0%, var(--tv-bg-2) 130%);
+}
+.tv-lock {
+  position: absolute;
+  top: 22px;
+  left: 32px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 20px;
+  border-radius: 40px;
+  background: var(--topic-ink);
+  color: var(--ink-on-dark);
+  font: 700 26px var(--font-body);
+}
+.tv-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  text-align: center;
+}
+.tv-h1 {
+  margin: 0;
+  font: 700 88px / 1.05 var(--font-display);
+}
+.tv-h2 {
+  margin: 0;
+  font: 700 56px / 1.1 var(--font-display);
+}
+.tv-hint {
+  margin: 0;
+  font-size: 44px;
+  font-weight: 600;
+  color: var(--tv-accent);
+}
+.tv-notes {
+  display: flex;
+  gap: 16px;
+}
+.tv-notes span {
+  min-width: 140px;
+  height: 120px;
+  display: grid;
+  place-items: center;
+  border-radius: 28px;
+  font: 700 48px var(--font-display);
+  color: var(--ink-primary);
+}
+.tv-piano {
+  width: 100%;
+  height: 100%;
+  padding: 44px 40px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: center;
+}
+.tv-piano-box {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+}
+.tv-piano-box > .piano {
+  flex: 1;
+  --piano-h: 400px;
+}
+.tv-piano-box .key-white {
+  font-size: 24px;
+}
+.tv-piano-box .piano-map {
+  display: none;
+}
+.tv-showcase {
+  width: 100%;
+  padding: 40px 56px 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.tv-who {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+}
+.tv-paper {
+  background: var(--tv-paper);
+  color: var(--ink-primary);
+  border: 3px solid var(--tv-dot);
+  border-radius: 28px;
+  padding: 20px 28px;
+  min-height: 300px;
+}
+.tv-board {
+  width: 100%;
+  height: 100%;
+  padding: 44px 80px 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.tv-bars {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  gap: 48px;
+  justify-content: center;
+}
+.tv-bar {
+  flex: 1;
+  max-width: 220px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.tv-bar b {
+  font: 700 64px / 1 var(--font-display);
+}
+.tv-track {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  border-bottom: 4px solid var(--tv-ink);
+}
+.tv-track i {
+  display: block;
+  width: 100%;
+  border-radius: 20px 20px 0 0;
+}
+.tv-bar span {
+  font: 700 36px var(--font-display);
+}
+.tv-clock {
+  font: 700 240px / 1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.tv-center[data-low="true"] .tv-clock {
+  color: var(--tv-low);
+}
+.tv-dots {
+  position: absolute;
+  bottom: 22px;
+  display: flex;
+  gap: 14px;
+}
+.tv-dots i {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--tv-dot);
+}
+.tv-dots i[data-on="true"] {
+  background: var(--tv-dot-on);
+}

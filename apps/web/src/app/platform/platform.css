@@ -1,0 +1,18 @@
+/* Link back from the notebook to the student home. */
+.nb-home {
+  position: fixed;
+  left: 10px;
+  bottom: calc(var(--dock-h, 0px) + 10px);
+  z-index: var(--z-chrome, 30);
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--sh-surface-glass);
+  border: 3px solid var(--border-card);
+  box-shadow: 0 3px 0 var(--card-lip);
+}
+.nb-home:active {
+  transform: translateY(2px);
+}

@@ -1,0 +1,1 @@
+export { PianoStrip } from './PianoStrip'

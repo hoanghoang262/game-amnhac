@@ -1,0 +1,204 @@
+import {
+  barCapacity,
+  type KeySig,
+  type RhythmHit,
+  type Score,
+  type ScoreNote,
+  scoreBarCapacity,
+} from '@vonhac/contracts'
+import { midiToStep, stepToMidi } from '../music/staff'
+
+/** Number of bars in the score (the pickup bar counts). */
+export function barCount(s: Score): number {
+  return s.melody.bars.length
+}
+
+export function hasPickup(s: Score): boolean {
+  return s.pickupTicks > 0
+}
+
+/** Capacity of a bar in sixteenths (the pickup bar holds `pickupTicks`). */
+export function capacityOf(s: Score, bar: number): number {
+  return scoreBarCapacity(s, bar)
+}
+
+export function ticksUsed(items: readonly { d: number }[]): number {
+  return items.reduce((sum, n) => sum + n.d, 0)
+}
+
+/** Absolute start tick of a bar (tick 0 = start of the first bar, which may be the pickup). */
+export function barStartTick(s: Score, bar: number): number {
+  let t = 0
+  for (let i = 0; i < bar; i++) t += capacityOf(s, i)
+  return t
+}
+
+/** Total length of all bars in sixteenths. */
+export function scoreTotalTicks(s: Score): number {
+  return barStartTick(s, barCount(s))
+}
+
+/** Index of the last bar holding a note, a rest or a rhythm hit, or -1. */
+export function lastUsedBar(s: Score): number {
+  for (let i = barCount(s) - 1; i >= 0; i--) {
+    if ((s.melody.bars[i] ?? []).length > 0) return i
+    if (s.rhythm.some((r) => (r.bars[i] ?? []).length > 0)) return i
+  }
+  return -1
+}
+
+/** A rhythm-only piece: no melody item at all and at least one rhythm hit (not a rest). */
+export function isRhythmOnly(s: Score): boolean {
+  return (
+    s.melody.bars.every((b) => b.length === 0) &&
+    s.rhythm.some((r) => r.bars.some((b) => b.some((h) => !h.rest)))
+  )
+}
+
+/** Start tick of each item in a bar, relative to the bar. */
+export function startTicks(items: readonly { d: number }[]): number[] {
+  const out: number[] = []
+  let t = 0
+  for (const it of items) {
+    out.push(t)
+    t += it.d
+  }
+  return out
+}
+
+export type NoteRef = { bar: number; index: number }
+
+/**
+ * The note a tie from (bar, index) connects to: the next note of the bar, or (for the last note of
+ * a full bar) the first note of the next bar. Nothing else: no skipping over empty bars or gaps.
+ */
+export function nextNoteRef(s: Score, bar: number, index: number): NoteRef | null {
+  const here = s.melody.bars[bar]
+  if (!here || index < 0 || index >= here.length) return null
+  if (index + 1 < here.length) return { bar, index: index + 1 }
+  if (ticksUsed(here) === capacityOf(s, bar) && (s.melody.bars[bar + 1] ?? []).length > 0) {
+    return { bar: bar + 1, index: 0 }
+  }
+  return null
+}
+
+export function noteAt(s: Score, ref: NoteRef): ScoreNote | undefined {
+  return s.melody.bars[ref.bar]?.[ref.index]
+}
+
+// ---- key signature and pitch ----
+
+/** Accidental the key signature puts on a natural pitch class: F: B flat, G: F sharp, D: F and C sharp. */
+export function keyAccidental(key: KeySig, midi: number): -1 | 0 | 1 {
+  const pc = ((midi % 12) + 12) % 12
+  if (key === 'F') return pc === 11 ? -1 : 0
+  if (key === 'G') return pc === 5 ? 1 : 0
+  if (key === 'D') return pc === 5 || pc === 0 ? 1 : 0
+  return 0
+}
+
+/** Sounding MIDI of a written pitch: key signature applied, then transposed (semitones). */
+export function soundingMidi(written: number, key: KeySig, transpose: number): number {
+  return written + keyAccidental(key, written) + transpose
+}
+
+/** Key-signature glyphs in staff order: `step` is the staff step (E4 = 0). */
+export function keySignatureGlyphs(key: KeySig): { kind: 'flat' | 'sharp'; step: number }[] {
+  if (key === 'F') return [{ kind: 'flat', step: 4 }] // B4
+  if (key === 'G') return [{ kind: 'sharp', step: 8 }] // F5
+  if (key === 'D')
+    return [
+      { kind: 'sharp', step: 8 }, // F5
+      { kind: 'sharp', step: 5 }, // C5
+    ]
+  return []
+}
+
+/** The pitch `steps` diatonic steps away (written pitches are naturals, the same in every key). */
+export function stepPitch(midi: number, steps: number): number | null {
+  const s = midiToStep(midi)
+  return s === null ? null : stepToMidi(s + steps)
+}
+
+/** Beat length in sixteenths (quarter note). */
+export const BEAT_TICKS = 4
+
+/** Is this item a rest? (melody note or hit) */
+export const isScoreRest = (n: ScoreNote | RhythmHit): boolean =>
+  'p' in n ? n.p === null : n.rest === true
+
+export { barCapacity }
+
+/** Is the note at (bar, index) the continuation of a tie from the note before it? */
+export function isTieContinuation(s: Score, bar: number, index: number): boolean {
+  const prev: NoteRef | null =
+    index > 0
+      ? { bar, index: index - 1 }
+      : bar > 0 && (s.melody.bars[bar - 1] ?? []).length > 0
+        ? { bar: bar - 1, index: (s.melody.bars[bar - 1] as ScoreNote[]).length - 1 }
+        : null
+  if (!prev) return false
+  const pn = noteAt(s, prev)
+  const nx = nextNoteRef(s, prev.bar, prev.index)
+  return !!pn?.tie && nx?.bar === bar && nx.index === index
+}
+
+/** Can this note carry a syllable? Pitched, and not the second half of a tie. */
+export function isLyricSlot(s: Score, bar: number, index: number): boolean {
+  const n = noteAt(s, { bar, index })
+  return !!n && n.p !== null && !isTieContinuation(s, bar, index)
+}
+
+/** All notes that take a syllable, in order. */
+export function lyricSlots(s: Score): NoteRef[] {
+  const out: NoteRef[] = []
+  for (let b = 0; b < s.melody.bars.length; b++) {
+    for (let i = 0; i < (s.melody.bars[b] ?? []).length; i++) {
+      if (isLyricSlot(s, b, i)) out.push({ bar: b, index: i })
+    }
+  }
+  return out
+}
+
+/** The next (dir 1) or previous (dir -1) lyric slot after `from` (which need not be one), or null. */
+export function stepLyricSlot(s: Score, from: NoteRef, dir: 1 | -1): NoteRef | null {
+  const slots = lyricSlots(s)
+  const key = (r: NoteRef) => r.bar * 1000 + r.index
+  const f = key(from)
+  if (dir === 1) return slots.find((r) => key(r) > f) ?? null
+  for (let i = slots.length - 1; i >= 0; i--)
+    if (key(slots[i] as NoteRef) < f) return slots[i] as NoteRef
+  return null
+}
+
+/** Per-bar summary for the overview strip. */
+export interface BarSummary {
+  bar: number
+  isPickup: boolean
+  ticks: number
+  /** Melody ticks used / capacity, 0..1. */
+  fill: number
+  hasMelody: boolean
+  rows: { rowId: string; fill: number; has: boolean }[]
+}
+
+export function summarizeBars(s: Score): BarSummary[] {
+  return s.melody.bars.map((notes, bar) => {
+    const cap = capacityOf(s, bar)
+    return {
+      bar,
+      isPickup: s.pickupTicks > 0 && bar === 0,
+      ticks: cap,
+      fill: Math.min(1, ticksUsed(notes) / cap),
+      hasMelody: notes.some((n) => n.p !== null),
+      rows: s.rhythm.map((r) => {
+        const hits = r.bars[bar] ?? []
+        return {
+          rowId: r.id,
+          fill: Math.min(1, ticksUsed(hits) / cap),
+          has: hits.some((h) => !h.rest),
+        }
+      }),
+    }
+  })
+}

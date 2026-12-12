@@ -1,0 +1,89 @@
+.overview {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 clamp(16px, 3vw, 48px);
+  box-sizing: border-box;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ov-page {
+  display: flex;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 12px;
+  box-shadow: 0 0 0 2px transparent;
+  transition: box-shadow 200ms;
+  min-width: 0;
+}
+.ov-page[data-current="true"] {
+  background: var(--paper);
+  box-shadow: 0 0 0 2px var(--ink-soft);
+}
+.ov-bar {
+  position: relative;
+  width: clamp(14px, 2.2vw, 34px);
+  height: 30px;
+  border-radius: 7px;
+  background: var(--ov-empty);
+  overflow: hidden;
+  cursor: pointer;
+}
+.ov-bar[data-pickup] {
+  width: clamp(8px, 1.1vw, 16px);
+}
+.ov-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 60%;
+  background: var(--ov-fill);
+  transform-origin: left center;
+}
+.ov-rows {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ov-row {
+  height: 3px;
+  border-radius: 2px;
+  background: transparent;
+}
+.ov-row[data-has="true"] {
+  background: var(--ink-soft);
+  opacity: 0.55;
+}
+.ov-bar[data-range] {
+  box-shadow: inset 0 0 0 2.5px var(--hl);
+}
+.ov-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--hl);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.ov-bar[data-now]::after {
+  opacity: 0.85;
+}
+.ov-clear {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--chrome);
+  box-shadow: 0 0 0 1px var(--chrome-line);
+  font: 700 1.4rem var(--font-body);
+  color: var(--ink-soft);
+  cursor: pointer;
+}

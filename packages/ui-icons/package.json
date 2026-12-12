@@ -1,0 +1,23 @@
+{
+  "name": "@vonhac/ui-icons",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "scripts": {
+    "typecheck": "tsc -b",
+    "gallery": "bun scripts/gallery.tsx && bun scripts/screenshot.ts"
+  }
+}

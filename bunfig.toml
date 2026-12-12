@@ -1,0 +1,3 @@
+[install]
+# Hoisted node_modules (npm-compatible layout) so Node/npm tooling and css url() paths keep working.
+linker = "hoisted"

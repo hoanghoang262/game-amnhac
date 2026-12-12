@@ -1,0 +1,16 @@
+{
+  "name": "@vonhac/api",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "VONHAC_ENV=development VONHAC_DEV_TEACHER_EMAIL=${VONHAC_DEV_TEACHER_EMAIL:-dev@vonhac.local} PORT=${PORT:-4000} bun --watch src/main.ts",
+    "start": "bun src/main.ts",
+    "test": "vitest run",
+    "test:bun": "bun test bun-tests"
+  },
+  "dependencies": {
+    "@vonhac/contracts": "workspace:*",
+    "hono": "^5.0.1"
+  }
+}

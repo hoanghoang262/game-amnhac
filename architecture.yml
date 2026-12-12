@@ -1,0 +1,72 @@
+# Single source of truth for the vonhac workspace architecture.
+# Enforced mechanically by .dependency-cruiser.cjs (bun run depcheck) and tests/guards/*.test.ts.
+# Never weaken a rule here to bypass a failing guard; fix the dependency or update the design explicitly.
+
+version: 1
+
+rings:
+  # Ring 0: pure contracts & kernel logic. Zero I/O, zero framework imports, zero clock/random.
+  # contracts is the innermost package; core may import contracts, never the other way round.
+  ring0:
+    - packages/contracts
+    - packages/core
+
+  # Ring 1: runtime adapters & apps. The ONLY places allowed to touch the browser (DOM, Web Audio,
+  # localStorage), React, Vite, Hono or Bun. apps/web and apps/api never import each other;
+  # they share only packages/contracts (and apps/web also packages/core).
+  ring1:
+    - apps/web
+    - apps/api
+
+# Purity classification. Pure globs must never import I/O libraries, Node/Bun APIs, React, Hono,
+# or use nondeterministic / environment globals (Date.now, new Date(), Math.random, performance.now,
+# window, document, localStorage).
+pure_globs:
+  - "packages/contracts/src/**/*.ts"
+  - "packages/core/src/**/*.ts"
+
+# Framework isolation.
+hono_allowed_globs:
+  - "apps/api/src/**/*.ts"
+bun_runtime_allowed_globs:
+  - "apps/api/src/main.ts"
+
+# Every workspace package/app (single source for dependency-cruiser's forbidden lists).
+workspace_packages:
+  - packages/contracts
+  - packages/core
+  - packages/ui-icons
+  - apps/web
+  - apps/api
+
+# Which workspace packages each app may import.
+allowed_workspace_deps:
+  apps/web:
+    - packages/contracts
+    - packages/core
+    - packages/ui-icons
+  apps/api:
+    - packages/contracts
+
+# Frontend Feature-Sliced Design (FSD) boundaries.
+# Higher layers may import ONLY strictly lower layers (shared -> entities -> features -> widgets -> pages -> app).
+# Slices of entities/, features/ and widgets/ never import each other (compose them in a page or app); a slice is imported from outside only
+# through its index.ts (public API). A slice may import any slice of a lower layer. `testing.ts` helpers of a slice may be imported only by `*.test.ts(x)` files.
+frontend:
+  root: apps/web/src
+  fsd_layers:
+    - shared
+    - entities
+    - features
+    - widgets
+    - pages
+    - app
+  cross_slice_isolated_layers:
+    - entities
+    - features
+    - widgets
+  sliced_layers:
+    - entities
+    - features
+    - widgets
+    - pages

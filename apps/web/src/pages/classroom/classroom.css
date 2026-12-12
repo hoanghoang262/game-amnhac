@@ -1,0 +1,89 @@
+.classroom {
+  /* thin chrome: the score gets every pixel it can (targets stay --hit) */
+  --top-h: calc(var(--hit) + 6px);
+  --ov-h: 38px;
+  --dock-h: calc(var(--hit) * 1.2 + 12px);
+  --piano-h: clamp(56px, 10vh, 112px);
+  --panel-w: min(420px, 38vw);
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: var(--top-h) var(--ov-h) minmax(0, 1fr) var(--dock-h) var(--piano-h);
+  overflow: hidden;
+}
+.classroom[data-piano="closed"] {
+  --piano-h: 52px;
+}
+.cr-top,
+.cr-overview,
+.cr-dock,
+.cr-piano {
+  position: relative;
+  min-width: 0;
+}
+/* stacking: menus over everything, the dock's controls over the (growing) paper, the note
+   handle over the overview strip */
+.cr-top {
+  z-index: 6;
+}
+.cr-dock {
+  z-index: 4;
+}
+.cr-overview,
+.cr-piano {
+  z-index: 2;
+}
+.cr-stage {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  z-index: 3;
+}
+/* a side panel takes the right of the stage: the score re-fits beside it, never under it */
+.classroom[data-panel="open"] .cr-overview,
+.classroom[data-panel="open"] .cr-stage {
+  padding-right: calc(var(--panel-w) + 16px);
+}
+
+/* performance moment */
+.cr-dock .dock-values,
+.cr-dock .dock-perc {
+  transition:
+    opacity 360ms var(--ease-calm),
+    transform 360ms var(--ease-calm);
+}
+.cr-dock .dock-play,
+.cr-dock .dock-tempo,
+.cr-dock .loop-chip {
+  transition:
+    opacity 360ms var(--ease-calm),
+    transform 420ms var(--ease-calm);
+}
+.cr-dock .dock[data-playing="true"] .dock-values,
+.cr-dock .dock[data-playing="true"] .dock-perc {
+  opacity: 0;
+  transform: translateY(14px);
+  pointer-events: none;
+}
+.cr-dock .dock[data-playing="true"] .dock-play,
+.cr-dock .dock[data-playing="true"] .dock-tempo,
+.cr-dock .dock[data-playing="true"] .loop-chip {
+  transform: translateY(16px) scale(0.86);
+}
+.cr-dock .dock[data-playing="true"] .dock-tempo,
+.cr-dock .dock[data-playing="true"] .loop-chip {
+  opacity: 0.6;
+}
+.cr-dock .dock[data-playing="true"] .dock-tempo:hover,
+.cr-dock .dock[data-playing="true"] .loop-chip:hover {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cr-dock .dock-values,
+  .cr-dock .dock-perc,
+  .cr-dock .dock-play,
+  .cr-dock .dock-tempo,
+  .cr-dock .loop-chip {
+    transition: none;
+  }
+}

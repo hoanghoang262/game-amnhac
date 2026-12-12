@@ -1,0 +1,123 @@
+/* /thiet-ke: developer-only page. Uses the shell tokens, nothing of its own beyond layout. */
+.ds-section {
+  margin-bottom: 36px;
+}
+.ds-section h2 {
+  font-family: var(--font-display);
+  font-size: var(--sh-fs-h2);
+  margin: 0 0 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--sh-divider);
+}
+.ds-section h3 {
+  font-size: var(--sh-fs);
+  margin: 18px 0 8px;
+  color: var(--ink-secondary);
+}
+.ds-toc {
+  display: flex;
+  gap: 14px;
+}
+.ds-swatches {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ds-swatch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 190px;
+  font-size: var(--sh-fs-small);
+}
+.ds-chip {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  flex: none;
+}
+.ds-densities {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.ds-density {
+  background: var(--surface-sheet);
+  border: 1px solid var(--border-card);
+  border-radius: 10px;
+  padding: 14px;
+  /* keep the specimen in teacher size while the tokens shown are its own */
+  font-size: 14px;
+}
+.ds-density h3 {
+  margin: 0 0 8px;
+}
+.ds-density table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.ds-density th,
+.ds-density td {
+  text-align: left;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--sh-divider);
+}
+.ds-density-sample {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+.ds-density[data-density="student"] .ds-density-sample button,
+.ds-density[data-density="tv"] .ds-density-sample button {
+  min-height: var(--sh-hit);
+  font-size: min(var(--sh-fs), 22px);
+}
+.ds-filter {
+  max-width: 320px;
+  margin-bottom: 10px;
+}
+.ds-icons {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+}
+.ds-icons li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 6px;
+  border: 1px solid var(--border-card);
+  border-radius: 10px;
+  background: var(--surface-sheet);
+  font-size: 12px;
+  text-align: center;
+}
+.ds-icons code {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+.ds-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.ds-state {
+  margin: 12px 0;
+  min-height: 120px;
+}
+@media (max-width: 1100px) {
+  .ds-densities {
+    grid-template-columns: 1fr;
+  }
+}

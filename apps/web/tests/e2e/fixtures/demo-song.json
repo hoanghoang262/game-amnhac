@@ -1,0 +1,126 @@
+{
+  "kind": "vo-nhac-sang-tao",
+  "version": 3,
+  "title": "Bài ca buổi sáng",
+  "preset": "lop2",
+  "timeSig": "2/4",
+  "key": "C",
+  "bpm": 96,
+  "pickupTicks": 0,
+  "verses": 2,
+  "melody": {
+    "instrument": "piano",
+    "bars": [
+      [
+        { "p": 60, "d": 2, "lyric": ["Sáng", "Gió"] },
+        { "p": 64, "d": 2, "lyric": ["nay", "đưa"] },
+        { "p": 67, "d": 4, "lyric": ["em", "hương"] }
+      ],
+      [
+        { "p": 67, "d": 2, "lyric": ["đến", "lúa"] },
+        { "p": 69, "d": 2, "lyric": ["trường", "đồng"] },
+        { "p": 67, "d": 4, "lyric": ["vui", "xa"] }
+      ],
+      [
+        { "p": 65, "d": 2, "lyric": ["chim", "mây"] },
+        { "p": 64, "d": 2, "lyric": ["hót", "trắng"] },
+        { "p": 62, "d": 2, "lyric": ["trên", "bay"] },
+        { "p": 64, "d": 2, "lyric": ["cành", "lững"] }
+      ],
+      [{ "p": 60, "d": 8, "lyric": ["cây", "lờ"] }],
+      [
+        { "p": 64, "d": 2, "lyric": ["Nắng", "Tiếng"] },
+        { "p": 67, "d": 2, "lyric": ["lên", "ca"] },
+        { "p": 72, "d": 4, "lyric": ["xanh", "vang"] }
+      ],
+      [
+        { "p": 69, "d": 2, "lyric": ["biếc", "khắp"] },
+        { "p": 67, "d": 2, "lyric": ["trời", "sân"] },
+        { "p": 64, "d": 4, "lyric": ["cao", "trường"] }
+      ],
+      [
+        { "p": 65, "d": 2, "lyric": ["em", "ai"] },
+        { "p": 65, "d": 2, "lyric": ["hát", "cũng"] },
+        { "p": 64, "d": 2, "lyric": ["cùng", "vui"] },
+        { "p": 62, "d": 2, "lyric": ["bạn", "cùng"] }
+      ],
+      [{ "p": 67, "d": 8, "lyric": ["bè", "em"] }],
+      [
+        { "p": 67, "d": 4, "lyric": ["Ta", "Ta"] },
+        { "p": 69, "d": 2, "lyric": ["cùng", "cùng"] },
+        { "p": 67, "d": 2, "lyric": ["nhau", "nhau"] }
+      ],
+      [{ "p": 64, "d": 4, "lyric": ["múa", "hát"] }, { "p": 60, "d": 4, "lyric": ["vui", "vang"] }],
+      [
+        { "p": 62, "d": 2, "lyric": ["tay", "chân"] },
+        { "p": 64, "d": 2, "lyric": ["vỗ", "giậm"] },
+        { "p": 65, "d": 2, "lyric": ["nhịp", "nhịp"] },
+        { "p": 62, "d": 2, "lyric": ["đều", "đều"] }
+      ],
+      [{ "p": 64, "d": 4, "lyric": ["Lá", "Lá"] }, { "p": null, "d": 4 }],
+      [
+        { "p": 72, "d": 2, "lyric": ["cây", "cây"] },
+        { "p": 69, "d": 2, "lyric": ["reo", "reo"] },
+        { "p": 67, "d": 2, "lyric": ["vang", "vang"] },
+        { "p": 64, "d": 2, "lyric": ["khúc", "khúc"] }
+      ],
+      [{ "p": 65, "d": 4, "lyric": ["ca", "ca"] }, { "p": 62, "d": 4, "lyric": ["ca", "ca"] }],
+      [
+        { "p": 64, "d": 2, "lyric": ["vang", "vang"] },
+        { "p": 62, "d": 2, "lyric": ["ca", "ca"] },
+        { "p": 64, "d": 2, "lyric": ["vang", "vang"] },
+        { "p": 62, "d": 2, "lyric": ["mãi", "mãi"] }
+      ],
+      [{ "p": 60, "d": 8 }]
+    ]
+  },
+  "rhythm": [
+    {
+      "id": "r1",
+      "instrument": "trong",
+      "bars": [
+        [{ "d": 4, "syllable": "ta" }, { "d": 4, "syllable": "ta" }],
+        [{ "d": 4, "syllable": "ta" }, { "d": 4, "syllable": "ta" }],
+        [{ "d": 4, "syllable": "ta" }, { "d": 4, "syllable": "ta" }],
+        [{ "d": 4, "syllable": "ta" }, { "d": 4, "rest": true, "syllable": "um" }],
+        [{ "d": 4, "syllable": "ta" }, { "d": 4, "syllable": "ta" }],
+        [{ "d": 4, "syllable": "ta" }, { "d": 4, "syllable": "ta" }],
+        [{ "d": 4, "syllable": "ta" }, { "d": 4, "syllable": "ta" }],
+        [{ "d": 4, "syllable": "ta" }, { "d": 4, "rest": true, "syllable": "um" }],
+        [{ "d": 4, "syllable": "ta" }, { "d": 4, "syllable": "ta" }],
+        [{ "d": 4, "syllable": "ta" }, { "d": 4, "syllable": "ta" }],
+        [{ "d": 4, "syllable": "ta" }, { "d": 4, "syllable": "ta" }],
+        [{ "d": 4, "syllable": "ta" }, { "d": 4, "rest": true, "syllable": "um" }],
+        [{ "d": 4, "syllable": "ta" }, { "d": 4, "syllable": "ta" }],
+        [{ "d": 4, "syllable": "ta" }, { "d": 4, "syllable": "ta" }],
+        [{ "d": 4, "syllable": "ta" }, { "d": 4, "syllable": "ta" }],
+        [{ "d": 4, "syllable": "ta" }, { "d": 4, "rest": true, "syllable": "um" }]
+      ]
+    },
+    {
+      "id": "r2",
+      "instrument": "thanh-phach",
+      "bars": [
+        [{ "d": 2, "rest": true }, { "d": 2 }, { "d": 2, "rest": true }, { "d": 2 }],
+        [{ "d": 2, "rest": true }, { "d": 2 }, { "d": 2, "rest": true }, { "d": 2 }],
+        [{ "d": 2, "rest": true }, { "d": 2 }, { "d": 2, "rest": true }, { "d": 2 }],
+        [{ "d": 2, "rest": true }, { "d": 2 }, { "d": 2, "rest": true }, { "d": 2 }],
+        [{ "d": 2, "rest": true }, { "d": 2 }, { "d": 2, "rest": true }, { "d": 2 }],
+        [{ "d": 2, "rest": true }, { "d": 2 }, { "d": 2, "rest": true }, { "d": 2 }],
+        [{ "d": 2, "rest": true }, { "d": 2 }, { "d": 2, "rest": true }, { "d": 2 }],
+        [{ "d": 2, "rest": true }, { "d": 2 }, { "d": 2, "rest": true }, { "d": 2 }],
+        [{ "d": 2, "rest": true }, { "d": 2 }, { "d": 2, "rest": true }, { "d": 2 }],
+        [{ "d": 2, "rest": true }, { "d": 2 }, { "d": 2, "rest": true }, { "d": 2 }],
+        [{ "d": 2, "rest": true }, { "d": 2 }, { "d": 2, "rest": true }, { "d": 2 }],
+        [{ "d": 2, "rest": true }, { "d": 2 }, { "d": 2, "rest": true }, { "d": 2 }],
+        [{ "d": 2, "rest": true }, { "d": 2 }, { "d": 2, "rest": true }, { "d": 2 }],
+        [{ "d": 2, "rest": true }, { "d": 2 }, { "d": 2, "rest": true }, { "d": 2 }],
+        [{ "d": 2, "rest": true }, { "d": 2 }, { "d": 2, "rest": true }, { "d": 2 }],
+        [{ "d": 2, "rest": true }, { "d": 2 }, { "d": 2, "rest": true }, { "d": 2 }]
+      ]
+    }
+  ],
+  "transpose": 0,
+  "volumes": { "melody": 0.8, "rows": { "r1": 0.8, "r2": 0.8 } },
+  "tempoWord": "Vui tươi"
+}

@@ -1,0 +1,12 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./packages/contracts" },
+    { "path": "./packages/core" },
+    { "path": "./packages/ui-icons" },
+    { "path": "./apps/api" },
+    { "path": "./apps/web" },
+    { "path": "./apps/web/tests" },
+    { "path": "./tests" }
+  ]
+}

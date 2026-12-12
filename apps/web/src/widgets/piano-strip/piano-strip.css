@@ -1,0 +1,186 @@
+.piano-strip {
+  position: relative;
+  height: 100%;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  padding: 0 clamp(12px, 2vw, 32px) 8px;
+  box-sizing: border-box;
+}
+.piano-toggle {
+  flex: none;
+  width: 52px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--chrome);
+  box-shadow: 0 0 0 1px var(--chrome-line);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.piano-strip[data-open="false"] .piano-toggle {
+  width: 100%;
+  max-width: 120px;
+  margin: 0 auto;
+}
+.piano-board {
+  --bw: calc(100% / 22 * 0.6);
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.piano-keys {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--chrome-line);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pkey {
+  cursor: pointer;
+}
+.pkey-white {
+  position: relative;
+  flex: 1;
+  border-right: 1px solid #00000014;
+  background: linear-gradient(
+    180deg,
+    #fffdf8 0 40%,
+    color-mix(in srgb, var(--key) 32%, #fffdf8) 100%
+  );
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.pkey-white::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--key);
+  opacity: 0;
+  transition: opacity 90ms ease-out;
+}
+.pkey-white[data-lit]::after,
+.pkey-white[data-down]::after {
+  opacity: 0.85;
+}
+.pkey-name {
+  position: relative;
+  z-index: 1;
+  padding-bottom: 4px;
+  font: 600 11px var(--font-body);
+  color: var(--ink-soft);
+  opacity: 0.8;
+}
+.pkey-black {
+  position: absolute;
+  top: 0;
+  width: var(--bw);
+  height: 58%;
+  border-radius: 0 0 6px 6px;
+  background: #2f2620;
+  z-index: 2;
+}
+.pkey-black::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--lit);
+  opacity: 0;
+  transition: opacity 90ms ease-out;
+}
+.pkey-black[data-lit]::after,
+.pkey-black[data-down]::after {
+  opacity: 0.9;
+}
+/* performance moment: the piano gives way to a slim strip of coloured key tops (26 px, rounded
+   bottom) that lights up with the melody; the keys come back when the music stops */
+.piano-slim {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 26px;
+  display: flex;
+  border-radius: 4px 4px 13px 13px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px var(--chrome-line),
+    0 6px 14px -10px #3a281855;
+  opacity: 0;
+  transform: translateY(12px);
+  pointer-events: none;
+}
+.ps-key {
+  position: relative;
+  flex: 1;
+  background: color-mix(in srgb, var(--key) 30%, #fffdf8);
+  border-right: 1px solid #00000012;
+}
+.ps-key::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--key);
+  opacity: 0;
+  transition: opacity 90ms ease-out;
+}
+.ps-key[data-lit]::after {
+  opacity: 1;
+}
+.ps-black {
+  position: absolute;
+  top: 0;
+  width: var(--bw);
+  height: 52%;
+  border: 0;
+  border-radius: 0 0 4px 4px;
+  background: #2f2620;
+  z-index: 1;
+}
+.ps-black::after {
+  border-radius: inherit;
+  background: var(--lit);
+}
+.piano-keys,
+.piano-toggle,
+.piano-slim {
+  transition:
+    transform 380ms var(--ease-calm),
+    opacity 300ms var(--ease-calm);
+}
+/* no pointer-events switch on the keys here: it is inherited, and restyling ~40 keys costs a
+   long task on a weak PC at the very moment Play is pressed (presses are ignored in JS instead) */
+.piano-strip[data-playing="true"] .piano-keys {
+  opacity: 0;
+  transform: translateY(28px);
+}
+.piano-strip[data-playing="true"] .piano-toggle {
+  opacity: 0;
+  transform: translateY(28px);
+  pointer-events: none;
+}
+.piano-strip[data-playing="true"] .piano-slim {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .piano-keys,
+  .piano-toggle,
+  .piano-slim,
+  .ps-key::after {
+    transition: none;
+  }
+  .pkey-white::after,
+  .pkey-black::after {
+    transition: none;
+  }
+}
+.classroom-app .pkey:focus-visible {
+  outline-offset: -4px;
+}

@@ -1,0 +1,46 @@
+[Unit]
+Description=vonhac API and web platform (Bun)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=vonhac
+Group=vonhac
+WorkingDirectory=/opt/vonhac/current
+EnvironmentFile=/etc/vonhac.env
+ExecStart=/usr/local/bin/bun /opt/vonhac/current/apps/api/src/main.ts
+Restart=on-failure
+RestartSec=3
+StateDirectory=vonhac
+StateDirectoryMode=0750
+
+# Hardening
+NoNewPrivileges=yes
+UMask=0077
+ProtectProc=invisible
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=no
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/var/lib/vonhac
+
+[Install]
+WantedBy=multi-user.target

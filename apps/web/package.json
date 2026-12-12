@@ -1,0 +1,39 @@
+{
+  "name": "@vonhac/web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "e2e:only": "playwright test",
+    "dev:platform": "vite --config vite.platform.config.ts",
+    "build:platform": "vite build --config vite.platform.config.ts",
+    "preview:platform": "vite preview --config vite.platform.config.ts --outDir dist-platform",
+    "dev:parked": "vite --config vite.parked.config.ts --mode mock",
+    "build:parked:mock": "vite build --config vite.parked.config.ts --mode mock",
+    "e2e:parked": "playwright test --config playwright.parked.config.ts"
+  },
+  "dependencies": {
+    "@fontsource/be-vietnam-pro": "^5.3.1",
+    "@fontsource/quicksand": "^5.3.1",
+    "@vonhac/contracts": "workspace:*",
+    "@vonhac/core": "workspace:*",
+    "@vonhac/ui-icons": "workspace:*",
+    "lucide-react": "^1.89.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.2",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

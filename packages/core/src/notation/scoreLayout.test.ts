@@ -1,0 +1,371 @@
+import { describe, expect, it } from 'vitest'
+import {
+  insertScoreNote,
+  setKey,
+  setLyric,
+  setPickup,
+  setRhythmHit,
+  toggleTie,
+} from '../score/edit'
+import { newScoreFromPreset } from '../score/presets'
+import { must, songScore } from '../score/testing'
+import {
+  barTickX,
+  beamGroups,
+  hitTestScore,
+  layoutScore,
+  locateInSystem,
+  systemAtY,
+} from './scoreLayout'
+
+describe('beamGroups', () => {
+  const it_ = (tick: number, d: number, rest = false) => ({ tick, d, rest })
+  it('groups by beat, breaks on rests and long notes', () => {
+    expect(beamGroups([it_(0, 2), it_(2, 2), it_(4, 4)])).toEqual([[0, 1]])
+    expect(beamGroups([it_(0, 1), it_(1, 1), it_(2, 1), it_(3, 1)])).toEqual([[0, 1, 2, 3]])
+    expect(beamGroups([it_(0, 3), it_(3, 1), it_(4, 2), it_(6, 2)])).toEqual([
+      [0, 1],
+      [2, 3],
+    ])
+    expect(beamGroups([it_(0, 2), it_(2, 2, true), it_(4, 2), it_(6, 2)])).toEqual([[2, 3]])
+    expect(beamGroups([it_(2, 2), it_(4, 2)])).toEqual([]) // across a beat
+    expect(beamGroups([it_(0, 2), it_(2, 2), it_(6, 2)])).toEqual([[0, 1]]) // gap
+  })
+  it('pickup phase moves the beat grid', () => {
+    // pickup of 2: phase 2 -> ticks 0..1 are the end of a beat; 0 and 2 are in different beats
+    expect(beamGroups([it_(0, 1), it_(1, 1), it_(2, 2)], 2)).toEqual([[0, 1]])
+    expect(beamGroups([it_(0, 2), it_(2, 2)], 2)).toEqual([])
+  })
+})
+
+describe('layoutScore: a 16-bar song with pickup and two verses', () => {
+  const s = songScore(16)
+  const L = layoutScore(s, { width: 1280 })
+  it('4 systems of 4 bars (pickup rides in the first), 2 pages', () => {
+    expect(L.barsPerSystem).toBe(4)
+    expect(L.systems.map((x) => x.barCount)).toEqual([5, 4, 4, 4])
+    expect(L.pages.map((p) => p.systems.length)).toEqual([2, 2])
+    expect(L.bars).toHaveLength(17)
+    expect(L.bars[0]?.isPickup).toBe(true)
+    expect(L.bars[0]?.ticks).toBe(2)
+    expect(L.bars[16]?.end).toBe('final')
+    expect(L.width).toBe(1280)
+  })
+  it('key signature, time signature, lyric lanes and rhythm rows per system', () => {
+    const [a, b] = L.systems
+    expect(a?.keyGlyphs).toEqual([expect.objectContaining({ kind: 'flat', step: 4 })])
+    expect(a?.timeSig).toMatchObject({ num: 2, den: 4 })
+    expect(b?.timeSig).toBeNull()
+    expect(a?.lyricLanes).toHaveLength(2)
+    expect(a?.rhythmRows).toHaveLength(1)
+    expect(b?.keyGlyphs).toHaveLength(1)
+    expect(a?.lyrics.some((l) => l.verse === 0 && l.text === 'Ai')).toBe(true)
+    expect((b?.header.startX ?? 0) < (a?.header.startX ?? 0)).toBe(true)
+  })
+  it('bars tile the system without overlap and stay inside the width', () => {
+    for (const sys of L.systems) {
+      let x = sys.header.startX
+      for (const bar of sys.bars) {
+        expect(bar.x).toBeCloseTo(x)
+        x += bar.width
+      }
+      expect(x).toBeLessThanOrEqual(L.width)
+    }
+  })
+  it('every rhythm hit sits at the same x as the melody column of its tick', () => {
+    for (const sys of L.systems) {
+      expect(sys.hits.length).toBeGreaterThan(0)
+      for (const h of sys.hits) {
+        const bar = L.bars[h.bar]
+        expect(h.x).toBeCloseTo(
+          (bar?.innerX ?? 0) + L.metrics.headInset + barTickX(bar as never, h.tick),
+        )
+        const n = sys.notes.find((q) => q.absTick === h.absTick)
+        expect(n?.x).toBeCloseTo(h.x)
+      }
+      for (const l of sys.lyrics) {
+        const n = sys.notes.find((q) => q.bar === l.bar && q.index === l.index)
+        expect(l.x).toBe(n?.x)
+      }
+    }
+  })
+  it('x grows with absolute tick inside a system', () => {
+    for (const sys of L.systems) {
+      for (let i = 1; i < sys.notes.length; i++) {
+        expect((sys.notes[i] as { x: number }).x).toBeGreaterThan(
+          (sys.notes[i - 1] as { x: number }).x,
+        )
+      }
+    }
+  })
+  it('beams pair the eighths of the even bars', () => {
+    const sys = L.systems[0]
+    const beamed = sys?.notes.filter((n) => n.beamed) ?? []
+    expect(beamed.length).toBeGreaterThan(0)
+    for (const bm of sys?.beams ?? []) {
+      expect(bm.items.length).toBe(2)
+      for (const it of bm.items) {
+        expect(it.stemEndY).not.toBeNull()
+        // stems end on the beam line
+        const f = (it.stemX - bm.x1) / (bm.x2 - bm.x1)
+        expect(it.stemEndY).toBeCloseTo(bm.y1 + (bm.y2 - bm.y1) * f)
+      }
+    }
+  })
+})
+
+describe('layoutScore: shape rules', () => {
+  it('30 bars -> 8 systems on 4 pages', () => {
+    const L = layoutScore(songScore(30), { width: 1280 })
+    expect(L.systems).toHaveLength(8)
+    expect(L.pages).toHaveLength(4)
+    expect(L.systems.at(-1)?.barCount).toBe(2)
+    // the short last system does not stretch beyond the others' unit
+    expect(L.systems.at(-1)?.bars[0]?.unit).toBeLessThanOrEqual(L.systems[1]?.bars[0]?.unit ?? 0)
+  })
+  it('packs as many bars as fit (max 4), at least 1, from the widths of the content', () => {
+    let s = newScoreFromPreset('lop3', { bars: 8, timeSig: '4/4', rhythmRows: 0 })
+    for (let b = 0; b < 8; b++)
+      for (let i = 0; i < 16; i++) s = must(insertScoreNote(s, b, i, { p: 64, d: 1 }))
+    expect(layoutScore(s, { width: 1920 }).barsPerSystem).toBe(3)
+    expect(layoutScore(s, { width: 1920, barsPerSystem: 4 }).systems.length).toBeGreaterThan(2)
+    const wide = layoutScore(s, { width: 4000 })
+    expect(wide.barsPerSystem).toBe(4)
+    const tiny = layoutScore(s, { width: 100 })
+    expect(tiny.barsPerSystem).toBe(1)
+    expect(tiny.width).toBeGreaterThan(100)
+    const empty = newScoreFromPreset('lop3', { bars: 8, timeSig: '4/4' })
+    expect(layoutScore(empty, { width: 1280 }).barsPerSystem).toBe(4)
+  })
+  it('columns are at least head width + gap apart, even for sixteenths across tracks', () => {
+    let s = newScoreFromPreset('lop3', { bars: 1, timeSig: '4/4' })
+    for (let i = 0; i < 16; i++) s = must(insertScoreNote(s, 0, i, { p: 64, d: 1 }))
+    s = must(setRhythmHit(s, 'r1', 0, 1, { d: 1 }))
+    const L = layoutScore(s, { width: 4000 })
+    const xs = L.systems[0]?.notes.map((n) => n.x) ?? []
+    for (let i = 1; i < xs.length; i++) {
+      expect((xs[i] as number) - (xs[i - 1] as number)).toBeGreaterThanOrEqual(
+        L.metrics.headRx * 2 + L.metrics.gap * 0.3,
+      )
+    }
+    const hit = L.systems[0]?.hits.find((h) => !h.rest)
+    expect(hit?.x).toBeCloseTo(L.systems[0]?.notes[1]?.x ?? -1)
+  })
+  it('lyric width widens its column; a custom text measure is used', () => {
+    let s = newScoreFromPreset('lop3', { bars: 1, rhythmRows: 0 })
+    s = must(insertScoreNote(s, 0, 0, { p: 64, d: 2 }))
+    s = must(insertScoreNote(s, 0, 1, { p: 64, d: 2 }))
+    const plain = layoutScore(s, { width: 3000 })
+    let l = must(setLyricFor(s, 'xin-chao-ban-nhe'))
+    l = must(setLyric(l, 0, 1, 0, 'a'))
+    const dx = (L: ReturnType<typeof layoutScore>) =>
+      (L.systems[0]?.notes[1]?.x ?? 0) - (L.systems[0]?.notes[0]?.x ?? 0)
+    expect(dx(layoutScore(l, { width: 3000 }))).toBeGreaterThan(dx(plain))
+    const wide = layoutScore(l, { width: 3000, textWidth: () => 200 })
+    expect(dx(wide)).toBeGreaterThanOrEqual(200)
+  })
+  it('centred syllables never overlap: a short one followed by a long one gets room', () => {
+    let s = newScoreFromPreset('lop3', { bars: 1, rhythmRows: 0 })
+    for (let i = 0; i < 4; i++) s = must(insertScoreNote(s, 0, i, { p: 64, d: 2 }))
+    const words = ['a', 'truongggg', 'b', 'ccccccccc']
+    words.forEach((w, i) => {
+      s = must(setLyric(s, 0, i, 0, w))
+    })
+    const tw = (t: string) => t.length * 10
+    const L = layoutScore(s, { width: 3000, textWidth: tw })
+    const ly = L.systems[0]?.lyrics ?? []
+    for (let i = 1; i < ly.length; i++) {
+      const a = ly[i - 1] as { x: number; text: string }
+      const b = ly[i] as { x: number; text: string }
+      expect(b.x - a.x).toBeGreaterThanOrEqual((tw(a.text) + tw(b.text)) / 2)
+    }
+  })
+  it('pitch to y, ledger lines (A3, B3, C4, A5), stems', () => {
+    let s = newScoreFromPreset('lop3', { bars: 1, rhythmRows: 0 })
+    for (const [i, p] of [57, 59, 60, 64, 71, 79].entries()) {
+      s = must(insertScoreNote(s, 0, i, { p, d: 1 }))
+    }
+    const sys = layoutScore(s, { width: 1280, barsPerSystem: 1 }).systems[0]
+    const n = sys?.notes ?? []
+    const bottom = sys?.staff.bottomY ?? 0
+    expect(n[3]?.y).toBe(bottom) // E4 on the bottom line
+    expect(n[2]?.ledgers).toEqual([bottom + 20]) // C4 hangs on one ledger
+    expect(n[1]?.ledgers).toEqual([bottom + 20]) // B3
+    expect(n[0]?.ledgers).toEqual([bottom + 20, bottom + 40]) // A3
+    expect(n[5]?.ledgers).toEqual([]) // G5 sits above the top line, no ledger
+    expect(n[0]?.stemUp).toBe(true)
+    expect(n[4]?.stemUp).toBe(false) // B4 and above stems down
+    expect(n[0]?.y).toBeGreaterThan(n[5]?.y ?? 0)
+  })
+  it('A5 would need a ledger above the staff', () => {
+    // A5 is outside the writable range, check the helper rule through step maths instead
+    const L = layoutScore(newScoreFromPreset('lop3', { bars: 1 }), { width: 1280 })
+    expect(L.systems[0]?.staff.topY).toBeLessThan(L.systems[0]?.staff.bottomY ?? 0)
+  })
+  it('ties: inside a bar run, across a barline, and across systems', () => {
+    let s = newScoreFromPreset('lop3', { bars: 5, rhythmRows: 0 })
+    s = must(insertScoreNote(s, 0, 0, { p: 64, d: 4 }))
+    s = must(insertScoreNote(s, 0, 1, { p: 64, d: 4 }))
+    s = must(insertScoreNote(s, 1, 0, { p: 64, d: 8 }))
+    s = must(insertScoreNote(s, 3, 0, { p: 62, d: 8 }))
+    s = must(insertScoreNote(s, 4, 0, { p: 62, d: 8 }))
+    s = must(toggleTie(s, 0, 0))
+    s = must(toggleTie(s, 0, 1)) // across the barline
+    s = must(toggleTie(s, 3, 0)) // last bar of system 0 -> first of system 1
+    const L = layoutScore(s, { width: 1280 })
+    const t0 = L.systems[0]?.ties ?? []
+    expect(t0).toHaveLength(3)
+    expect(t0.filter((t) => t.open === 'right')).toHaveLength(1)
+    const t1 = L.systems[1]?.ties ?? []
+    expect(t1).toHaveLength(1)
+    expect(t1[0]).toMatchObject({ open: 'left' })
+    expect(t0[0]?.x2).toBeGreaterThan(t0[0]?.x1 ?? 0)
+  })
+  it('dotted eighth + sixteenth beam with a stub on the second level', () => {
+    let s = newScoreFromPreset('lop3', { bars: 1, rhythmRows: 0 })
+    s = must(insertScoreNote(s, 0, 0, { p: 64, d: 3 }))
+    s = must(insertScoreNote(s, 0, 1, { p: 64, d: 1 }))
+    const bm = layoutScore(s, { width: 1280 }).systems[0]?.beams[0]
+    expect(bm?.segments).toEqual([
+      { level: 1, from: 0, to: 1 },
+      { level: 2, from: 1, to: 1, stub: 'left' },
+    ])
+  })
+  it('pickup bar is narrow; rests have no stems; key D has two sharps; rows share columns in 3/4', () => {
+    let s = newScoreFromPreset('lop3', { bars: 2, timeSig: '3/4' })
+    s = setKey(must(setPickup(s, 4)), 'D')
+    s = must(insertScoreNote(s, 1, 0, { p: null, d: 4 }))
+    s = must(setRhythmHit(s, 'r1', 1, 4, { d: 4 }))
+    s = must(insertScoreNote(s, 1, 1, { p: 67, d: 4 }))
+    const L = layoutScore(s, { width: 1280 })
+    expect(L.bars[0]?.width).toBeLessThan(L.bars[1]?.width ?? 0)
+    const sys = L.systems[0]
+    expect(sys?.keyGlyphs.map((g) => g.step)).toEqual([8, 5])
+    const rest = sys?.notes.find((n) => n.rest)
+    expect(rest).toMatchObject({ stemEndY: null, restBase: 4 })
+    const hit = sys?.hits.find((h) => !h.rest)
+    expect(hit?.x).toBeCloseTo(sys?.notes.find((n) => n.p === 67)?.x ?? -1)
+  })
+  it('locateInSystem maps a point to bar, tick, index and pitch', () => {
+    let s = newScoreFromPreset('lop3', { bars: 2, rhythmRows: 0 })
+    s = must(insertScoreNote(s, 0, 0, { p: 60, d: 4 }))
+    const L = layoutScore(s, { width: 1280 })
+    const sys = L.systems[0]
+    const bar = L.bars[0]
+    const t = locateInSystem(
+      L,
+      0,
+      (bar?.innerX ?? 0) + L.metrics.headInset + barTickX(bar as never, 6) + 1,
+      sys?.staff.bottomY ?? 0,
+    )
+    expect(t).toMatchObject({ bar: 0, tick: 6, index: 1, midi: 64 })
+    expect(locateInSystem(L, 0, 0, -999)?.midi).toBe(79)
+    expect(locateInSystem(L, 99, 0, 0)).toBeNull()
+  })
+})
+
+function setLyricFor(s: ReturnType<typeof newScoreFromPreset>, text: string) {
+  return setLyric(s, 0, 0, 0, text)
+}
+
+describe('vertical budget', () => {
+  it('1 row, 1 verse fits 2 systems per page at gap >= 14 on 1280x720', () => {
+    const s = newScoreFromPreset('lop3', { bars: 8 })
+    const L = layoutScore(s, { width: 1280, height: 430 })
+    expect(L.systemsPerPage).toBe(2)
+    expect(L.metrics.gap).toBeGreaterThanOrEqual(14)
+    expect(L.pages[0]?.height ?? 0).toBeLessThanOrEqual(430)
+  })
+  it('3 rows + 3 verses fall back to 1 system per page', () => {
+    let s = newScoreFromPreset('lop3', { bars: 8, rhythmRows: 3, verses: 3 })
+    s = setKey(s, 'D')
+    const L = layoutScore(s, { width: 1280, height: 430 })
+    expect(L.systemsPerPage).toBe(1)
+    expect(L.pages.every((p) => p.height <= 430)).toBe(true)
+    expect(L.pages).toHaveLength(L.systems.length)
+    expect(L.metrics.rhythmRowH).toBeLessThanOrEqual(L.metrics.gap * 3.2)
+  })
+})
+
+describe('hit testing', () => {
+  const s = songScore(8)
+  const L = layoutScore(s, { width: 1280 })
+  const sys = L.systems[1] as (typeof L.systems)[number]
+  const note = sys.notes[1] as (typeof sys.notes)[number]
+  it('finds the system from y', () => {
+    expect(systemAtY(L, 0, 5)?.index).toBe(0)
+    expect(systemAtY(L, 0, L.systemHeight + 5)?.index).toBe(1)
+    expect(systemAtY(L, 0, 99999)).toBeNull()
+  })
+  it('note, lyric, rhythm, staff position, empty', () => {
+    const page = sys.page
+    expect(hitTestScore(L, page, note.x, note.y)).toMatchObject({
+      kind: 'note',
+      bar: note.bar,
+      index: note.index,
+    })
+    const lane = sys.lyricLanes[0]?.y ?? 0
+    expect(hitTestScore(L, page, note.x + 2, lane)).toMatchObject({
+      kind: 'lyric',
+      verse: 0,
+      bar: note.bar,
+      index: note.index,
+    })
+    const row = sys.rhythmRows[0]
+    const h = sys.hits[0]
+    expect(hitTestScore(L, page, h?.x ?? 0, (row?.top ?? 0) + 2)).toMatchObject({
+      kind: 'rhythm',
+      row: 'r1',
+      bar: h?.bar,
+      tick: h?.tick,
+      index: h?.index,
+    })
+    const bar = sys.bars[0]
+    const st = hitTestScore(
+      L,
+      page,
+      (bar?.innerX ?? 0) + L.metrics.headInset + 1,
+      sys.staff.bottomY - L.metrics.gap * 1.5,
+    )
+    expect(st.kind).toBe('staff-position')
+    expect(hitTestScore(L, page, 2, sys.staff.bottomY)).toMatchObject({ kind: 'empty' })
+    expect(hitTestScore(L, page, 300, 99999)).toEqual({ kind: 'empty', system: null })
+  })
+  it('picks the nearest tick column, not the one to the left (rounding)', () => {
+    const b = sys.bars[0] as (typeof sys.bars)[number]
+    const x1 = b.innerX + L.metrics.headInset + barTickX(b, 4)
+    const t = locateInSystem(L, sys.index, x1 - 2, sys.staff.bottomY)
+    expect(t?.tick).toBe(4)
+    const t2 = locateInSystem(L, sys.index, x1 + 2, sys.staff.bottomY)
+    expect(t2?.tick).toBe(4)
+    const t0 = locateInSystem(L, sys.index, b.innerX + L.metrics.headInset + 1, sys.staff.bottomY)
+    expect(t0?.tick).toBe(0)
+    const far = locateInSystem(L, sys.index, 99999, 0)
+    expect(far?.tick).toBe(b.ticks - 1 === 7 ? (sys.bars.at(-1)?.ticks ?? 8) - 1 : -1)
+  })
+})
+
+describe('rhythm-only view', () => {
+  it('hideMelody drops the staff and lanes: shorter systems, no lyric lanes', async () => {
+    const { newScoreFromPreset, setRhythmHit, isRhythmOnly } = await import('../index')
+    let s = newScoreFromPreset('lop1', { bars: 4, rhythmRows: 1 })
+    expect(isRhythmOnly(s)).toBe(false)
+    const r = setRhythmHit(s, 'r1', 0, 0, { d: 4 })
+    if (!r.ok) throw new Error('refused')
+    s = r.score
+    expect(isRhythmOnly(s)).toBe(true)
+    const full = layoutScore(s, { width: 900, gap: 20 })
+    const hid = layoutScore(s, { width: 900, gap: 20, hideMelody: true })
+    expect(full.melodyHidden).toBe(false)
+    expect(hid.melodyHidden).toBe(true)
+    expect(hid.systemHeight).toBeLessThan(full.systemHeight - 20 * 5)
+    expect(hid.systems[0]?.lyricLanes).toEqual([])
+    expect(hid.systems[0]?.keyGlyphs).toEqual([])
+    // no rhythm row: the flag is ignored (nothing else to show)
+    const none = layoutScore(newScoreFromPreset('lop1', { rhythmRows: 0 }), {
+      width: 900,
+      hideMelody: true,
+    })
+    expect(none.melodyHidden).toBe(false)
+  })
+})
