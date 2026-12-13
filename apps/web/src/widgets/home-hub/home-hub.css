@@ -1,0 +1,791 @@
+/* =====================================================================
+   V8 Storybook Meadow Home Hub (`widgets/home-hub`)
+   - Floats gracefully over the sunny sky + lush wildflower meadow backdrop.
+   - Only `transform` and `opacity` animate; respects `prefers-reduced-motion`.
+   - Zero external network requests, zero OS emojis.
+   ===================================================================== */
+
+.hh-stage {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  position: relative;
+}
+
+.hh-inner {
+  width: 100%;
+  max-width: 1120px;
+  margin: auto;
+  padding: clamp(12px, 2.2vh, 24px) clamp(14px, 2.2vw, 24px) clamp(12px, 2vh, 22px);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(14px, 2.2vh, 22px);
+}
+
+.hh-svg-inline {
+  display: block;
+  flex: none;
+}
+
+/* ---------- HERO BANNER + RADIANT CIRCULAR LOGO MEDALLION ---------- */
+.hh-hero {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 2.8vw, 32px);
+  padding: clamp(14px, 2.2vh, 22px) clamp(20px, 3vw, 34px);
+  border-radius: 28px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 253, 246, 0.94) 0%,
+    rgba(255, 249, 232, 0.92) 55%,
+    rgba(244, 253, 248, 0.92) 100%
+  );
+  border: 2px solid #ebd3a2;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.95),
+    0 5px 0 #dfc38b,
+    0 20px 38px -18px rgba(72, 46, 12, 0.34);
+  backdrop-filter: blur(8px);
+  box-sizing: border-box;
+}
+
+.hh-hero::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 28px;
+  right: 28px;
+  height: 5px;
+  border-radius: 0 0 999px 999px;
+  background: var(
+    --grad-navbar-ribbon,
+    linear-gradient(90deg, #ef4444, #f97316, #facc15, #10b981, #06b6d4, #8b5cf6)
+  );
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+/* Radiant circular medallion stage */
+.hh-logo-stage {
+  position: relative;
+  flex: none;
+  width: 146px;
+  height: 146px;
+  display: grid;
+  place-items: center;
+}
+
+.hh-sunburst-wrap {
+  position: absolute;
+  inset: -17px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.hh-sunburst-svg {
+  width: 180px;
+  height: 180px;
+  display: block;
+  animation: hh-sun-spin 30s linear infinite;
+  will-change: transform;
+}
+
+.hh-logo-medallion {
+  position: relative;
+  z-index: 2;
+  width: 124px;
+  height: 124px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 240ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+
+.hh-logo-medallion:hover {
+  transform: scale(1.07) rotate(-2deg);
+}
+
+.hh-logo-medallion:active {
+  transform: scale(0.95) rotate(2deg);
+}
+
+.hh-logo-medallion:focus-visible {
+  outline: 3px solid #d97706;
+  outline-offset: 6px;
+}
+
+.hh-logo-ring-gold {
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 3.5px solid #f59e0b;
+  box-shadow:
+    0 0 0 6px rgba(255, 224, 130, 0.45),
+    0 14px 28px -8px rgba(217, 119, 6, 0.52);
+  pointer-events: none;
+}
+
+.hh-logo-ring-white {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 4px solid #ffffff;
+  background: #ffffff;
+  overflow: hidden;
+  display: block;
+  box-sizing: border-box;
+  box-shadow: inset 0 2px 6px rgba(180, 110, 20, 0.14);
+}
+
+.hh-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: 50%;
+}
+
+.hh-logo-shine {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 34%,
+    rgba(255, 255, 255, 0.68) 50%,
+    transparent 66%
+  );
+  transform: translateX(-120%);
+  animation: hh-logo-gleam 5.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Floating animated vector musical notes & sparkles orbiting the logo */
+.hh-orbit {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  will-change: transform, opacity;
+}
+
+.hh-orbit-1 {
+  top: -4px;
+  left: -6px;
+  animation: hh-float-a 3.8s ease-in-out infinite;
+}
+
+.hh-orbit-2 {
+  top: 2px;
+  right: -6px;
+  animation: hh-twinkle 2.8s ease-in-out infinite;
+}
+
+.hh-orbit-3 {
+  bottom: 4px;
+  right: -12px;
+  animation: hh-float-b 4.2s ease-in-out infinite;
+}
+
+.hh-orbit-4 {
+  bottom: 0;
+  left: -4px;
+  animation: hh-twinkle 3.2s ease-in-out 0.9s infinite;
+}
+
+.hh-orbit-5 {
+  top: 44%;
+  left: -18px;
+  animation: hh-float-a 4.6s ease-in-out 0.5s infinite;
+}
+
+.hh-logo-stage[data-burst="true"] .hh-logo-medallion {
+  animation: hh-medallion-pop 540ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+
+.hh-logo-stage[data-burst="true"] .hh-orbit {
+  animation: hh-orbit-burst 640ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+
+/* Hero Copy Column */
+.hh-hero-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hh-ribbon-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #fef3c7 0%, #dcfce7 100%);
+  border: 1.5px solid #e5b84b;
+  color: #14532d;
+  font: 800 clamp(0.8rem, 1.05vw, 0.92rem) / 1.3 var(--font-body);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    0 2px 8px -4px rgba(180, 118, 12, 0.35);
+}
+
+.hh-title {
+  margin: 0;
+  font: 800 clamp(1.75rem, 3.1vw, 2.45rem) / 1.12 var(--font-display);
+  color: #5c1f19;
+  letter-spacing: -0.015em;
+  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.85);
+}
+
+.hh-tagline {
+  margin: 0;
+  max-width: 60ch;
+  font: 600 clamp(0.92rem, 1.15vw, 1.04rem) / 1.45 var(--font-body);
+  color: #5a493c;
+}
+
+/* ---------- 4 CREATIVE STORYBOOK PORTAL CARDS ---------- */
+.hh-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(12px, 1.5vw, 18px);
+  align-items: stretch;
+}
+
+.hh-card {
+  --card-accent: #f97316;
+  --card-accent-deep: #c2410c;
+  --card-border: #f3c496;
+  --card-lip: #e3a76f;
+  --card-stage-bg: linear-gradient(180deg, #fff5e6 0%, #ffedd5 100%);
+  --card-cta-bg: linear-gradient(180deg, #fb923c 0%, #ea580c 100%);
+  --card-cta-lip: #9a3412;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  padding: 14px 14px 16px;
+  border-radius: 24px;
+  background: linear-gradient(180deg, #fffefb 0%, #fffaf0 100%);
+  border: 2px solid var(--card-border);
+  box-shadow:
+    inset 0 2px 0 #ffffff,
+    0 5px 0 var(--card-lip),
+    0 16px 30px -16px rgba(56, 36, 12, 0.32);
+  color: var(--ink, #2b221c);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  overflow: hidden;
+  box-sizing: border-box;
+  transition: transform 220ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
+  will-change: transform;
+}
+
+.hh-card:hover {
+  transform: translateY(-6px) scale(1.015);
+}
+
+.hh-card:active {
+  transform: translateY(2px) scale(0.985);
+}
+
+.hh-card:focus-visible {
+  outline: 3px solid var(--card-accent-deep);
+  outline-offset: 4px;
+}
+
+.hh-card-stripe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 6px;
+  background: var(--card-cta-bg);
+  pointer-events: none;
+}
+
+/* Card themes */
+.hh-card-compose {
+  --card-accent: #f97316;
+  --card-accent-deep: #c2410c;
+  --card-border: #f3c496;
+  --card-lip: #e3a76f;
+  --card-stage-bg: linear-gradient(180deg, #fff7eb 0%, #ffedd5 100%);
+  --card-cta-bg: linear-gradient(180deg, #fb923c 0%, #ea580c 100%);
+  --card-cta-lip: #9a3412;
+  padding: 0;
+  cursor: default;
+}
+
+.hh-card-instruments {
+  --card-accent: #10b981;
+  --card-accent-deep: #047857;
+  --card-border: #99dfc2;
+  --card-lip: #6ec4a1;
+  --card-stage-bg: linear-gradient(180deg, #ecfdf5 0%, #d1fae5 100%);
+  --card-cta-bg: linear-gradient(180deg, #22c55e 0%, #059669 100%);
+  --card-cta-lip: #065f46;
+}
+
+.hh-card-library {
+  --card-accent: #0ea5e9;
+  --card-accent-deep: #0369a1;
+  --card-border: #9bd4f5;
+  --card-lip: #6eb7e6;
+  --card-stage-bg: linear-gradient(180deg, #f0f9ff 0%, #dbeafe 100%);
+  --card-cta-bg: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  --card-cta-lip: #075985;
+}
+
+.hh-card-external {
+  --card-accent: #8b5cf6;
+  --card-accent-deep: #6d28d9;
+  --card-border: #cbb4f7;
+  --card-lip: #a78bfa;
+  --card-stage-bg: linear-gradient(135deg, #f5f3ff 0%, #fef3c7 100%);
+  --card-cta-bg: linear-gradient(135deg, #8b5cf6 0%, #d97706 100%);
+  --card-cta-lip: #5b21b6;
+}
+
+/* Card 1 internal split so primary hit area and secondary button are never nested buttons */
+.hh-card-hit {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  padding: 14px 14px 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.hh-card-hit:focus-visible {
+  outline: 3px solid var(--card-accent-deep);
+  outline-offset: -3px;
+  border-radius: 22px 22px 8px 8px;
+}
+
+.hh-sublink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 14px 12px;
+  padding: 6px 10px;
+  border: 1.5px dashed #ebb987;
+  border-radius: 999px;
+  background: #fff7ed;
+  color: #9a3412;
+  font: 700 0.8rem / 1.2 var(--font-display);
+  cursor: pointer;
+  transition: transform 180ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+
+.hh-sublink:hover {
+  background: #ffedd5;
+  transform: translateY(-1px);
+}
+
+.hh-sublink:active {
+  transform: translateY(1px);
+}
+
+.hh-sublink:focus-visible {
+  outline: 2px solid #c2410c;
+  outline-offset: 2px;
+}
+
+/* Card Icon / Illustration Stage */
+.hh-card-stage {
+  position: relative;
+  width: 100%;
+  height: 104px;
+  margin-top: 4px;
+  border-radius: 17px;
+  background: var(--card-stage-bg);
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  box-shadow: inset 0 2px 8px rgba(120, 82, 34, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transition: transform 240ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+
+.hh-card:hover .hh-card-stage {
+  transform: scale(1.03);
+}
+
+.hh-art-svg {
+  width: 100%;
+  max-width: 184px;
+  height: 92px;
+  display: block;
+}
+
+/* Card 2 Instrument Trio Arc Badge */
+.hh-wheel-badge {
+  position: relative;
+  width: 172px;
+  height: 92px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hh-wheel-arc {
+  position: absolute;
+  width: 132px;
+  height: 132px;
+  top: 16px;
+  border-radius: 50%;
+  border: 3px dashed #34d399;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.92) 0%, rgba(167, 243, 208, 0.45) 100%);
+  pointer-events: none;
+}
+
+.hh-inst-slot {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1.5px solid #a7f3d0;
+  box-shadow: 0 5px 12px -6px rgba(6, 95, 70, 0.28);
+  transition: transform 240ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+
+.hh-inst-left {
+  padding: 4px;
+  transform: translate(6px, 8px) rotate(-10deg);
+}
+
+.hh-inst-center {
+  z-index: 2;
+  padding: 5px;
+  border-color: #34d399;
+  transform: translateY(-4px);
+}
+
+.hh-inst-right {
+  padding: 4px;
+  transform: translate(-6px, 8px) rotate(10deg);
+}
+
+.hh-card-instruments:hover .hh-inst-left {
+  transform: translate(2px, 5px) rotate(-14deg);
+}
+
+.hh-card-instruments:hover .hh-inst-center {
+  transform: translateY(-9px) scale(1.06);
+}
+
+.hh-card-instruments:hover .hh-inst-right {
+  transform: translate(-2px, 5px) rotate(14deg);
+}
+
+/* External portal corner badge */
+.hh-ext-badge {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  z-index: 2;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #7c3aed 0%, #d97706 100%);
+  color: #ffffff;
+  font: 800 0.68rem / 1.3 var(--font-display);
+  letter-spacing: 0.01em;
+  box-shadow: 0 2px 6px rgba(91, 33, 182, 0.28);
+}
+
+/* Card Copy */
+.hh-card-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 2px 12px;
+}
+
+.hh-card-title {
+  margin: 0;
+  font: 800 1.08rem / 1.24 var(--font-display);
+  color: #2b221c;
+}
+
+.hh-card-desc {
+  margin: 0;
+  font: 600 0.86rem / 1.42 var(--font-body);
+  color: #5b4d42;
+}
+
+/* Glossy 3D tactile pill CTA */
+.hh-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--card-cta-bg);
+  color: #ffffff;
+  font: 800 0.9rem / 1.2 var(--font-display);
+  letter-spacing: 0.01em;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.35),
+    0 3px 0 var(--card-cta-lip),
+    0 8px 16px -8px rgba(43, 34, 28, 0.45);
+  box-sizing: border-box;
+  transition: transform 180ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+
+.hh-card:hover .hh-cta {
+  transform: translateY(-1px);
+}
+
+/* ---------- COMPACT PRIDE FOOTER ---------- */
+.hh-footer {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.hh-footer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(255, 252, 244, 0.86);
+  border: 1.5px solid rgba(226, 204, 160, 0.92);
+  color: #5a483a;
+  font: 700 0.82rem / 1.3 var(--font-body);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 6px 16px -10px rgba(60, 42, 16, 0.32);
+  backdrop-filter: blur(6px);
+  text-align: center;
+}
+
+/* ---------- KEYFRAMES (transform & opacity ONLY) ---------- */
+@keyframes hh-sun-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes hh-logo-gleam {
+  0%,
+  72% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(130%);
+  }
+}
+
+@keyframes hh-float-a {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-6deg);
+    opacity: 0.92;
+  }
+  50% {
+    transform: translate3d(0, -7px, 0) rotate(6deg);
+    opacity: 1;
+  }
+}
+
+@keyframes hh-float-b {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(8deg);
+    opacity: 0.88;
+  }
+  50% {
+    transform: translate3d(3px, -6px, 0) rotate(-6deg);
+    opacity: 1;
+  }
+}
+
+@keyframes hh-twinkle {
+  0%,
+  100% {
+    transform: scale(0.86) rotate(0deg);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scale(1.18) rotate(18deg);
+    opacity: 1;
+  }
+}
+
+@keyframes hh-medallion-pop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.14) rotate(-5deg);
+  }
+  70% {
+    transform: scale(0.96) rotate(3deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes hh-orbit-burst {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  45% {
+    transform: scale(1.42) translateY(-10px) rotate(16deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) translateY(0) rotate(0deg);
+    opacity: 0.92;
+  }
+}
+
+/* ---------- HIGH CONTRAST & REDUCED MOTION ---------- */
+[data-contrast="high"] .hh-hero,
+[data-contrast="high"] .hh-card,
+[data-contrast="high"] .hh-footer-pill {
+  background: #ffffff;
+  border-color: #000000;
+  box-shadow: none;
+  color: #000000;
+}
+
+[data-contrast="high"] .hh-title,
+[data-contrast="high"] .hh-tagline,
+[data-contrast="high"] .hh-card-title,
+[data-contrast="high"] .hh-card-desc,
+[data-contrast="high"] .hh-footer-pill {
+  color: #000000;
+}
+
+[data-contrast="high"] .hh-ribbon-pill {
+  background: #ffe08a;
+  border-color: #000000;
+  color: #000000;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hh-sunburst-svg,
+  .hh-logo-shine,
+  .hh-orbit,
+  .hh-logo-stage[data-burst="true"] .hh-logo-medallion,
+  .hh-logo-stage[data-burst="true"] .hh-orbit {
+    animation: none;
+  }
+  .hh-logo-medallion,
+  .hh-card,
+  .hh-card-stage,
+  .hh-inst-slot,
+  .hh-cta,
+  .hh-sublink {
+    transition: none;
+  }
+}
+
+/* ---------- RESPONSIVE LAYOUT ---------- */
+/* Tight desktop heights (e.g. 1280×680): keep zero-scroll clean fit */
+@media (max-height: 700px) and (min-width: 1024px) {
+  .hh-inner {
+    padding-top: 10px;
+    padding-bottom: 10px;
+    gap: 12px;
+  }
+  .hh-hero {
+    padding: 12px 26px;
+  }
+  .hh-logo-stage {
+    width: 132px;
+    height: 132px;
+  }
+  .hh-logo-medallion {
+    width: 116px;
+    height: 116px;
+  }
+  .hh-card-stage {
+    height: 94px;
+  }
+  .hh-card-body {
+    padding: 10px 2px 10px;
+  }
+}
+
+/* Tablet (e.g. 820×1180): 2×2 portal grid */
+@media (max-width: 1023px) {
+  .hh-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .hh-hero {
+    padding: 18px 22px;
+  }
+  .hh-logo-stage {
+    width: 134px;
+    height: 134px;
+  }
+  .hh-logo-medallion {
+    width: 116px;
+    height: 116px;
+  }
+}
+
+/* Phone / narrow portrait: stacked hero + 1-col cards */
+@media (max-width: 639px) {
+  .hh-hero {
+    flex-direction: column;
+    text-align: center;
+    padding: 18px 16px;
+    gap: 14px;
+  }
+  .hh-hero-copy {
+    align-items: center;
+  }
+  .hh-ribbon-pill {
+    justify-content: center;
+    text-align: center;
+  }
+  .hh-grid {
+    grid-template-columns: 1fr;
+  }
+}
