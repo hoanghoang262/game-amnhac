@@ -21,10 +21,11 @@ export interface DecorPaletteProps {
 }
 
 const MODES: readonly {
-  id: Exclude<DecorMode, 'off'>
+  id: DecorMode
   label: string
-  icon: 've' | 'tay' | 'hinh-dan'
+  icon: 'not-nhac' | 've' | 'tay' | 'hinh-dan'
 }[] = [
+  { id: 'off', label: 'Tắt', icon: 'not-nhac' },
   { id: 'draw', label: 'Bút vẽ', icon: 've' },
   { id: 'erase', label: 'Tẩy', icon: 'tay' },
   { id: 'sticker', label: 'Sticker', icon: 'hinh-dan' },
@@ -75,7 +76,9 @@ export function DecorPalette({ className }: DecorPaletteProps) {
                 className="cd-mode-btn"
                 data-mode={m.id}
                 aria-pressed={active}
-                onClick={() => setDecorTool({ mode: active ? 'off' : m.id })}
+                onClick={() =>
+                  setDecorTool({ mode: m.id === 'off' ? 'off' : active ? 'off' : m.id })
+                }
               >
                 <Icon name={m.icon} size={18} />
                 <span>{m.label}</span>

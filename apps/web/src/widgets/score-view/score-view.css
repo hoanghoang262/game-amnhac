@@ -7,7 +7,7 @@
   min-height: 0;
   display: flex;
   justify-content: center;
-  padding: 12px 18px 8px 10px;
+  padding: 16px 24px 8px;
   box-sizing: border-box;
   overflow: hidden;
 }
@@ -19,16 +19,20 @@
 
 .notebook-sheet {
   position: relative;
-  width: min(100%, 1160px);
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
   height: 100%;
   display: flex;
   flex-direction: column;
-  border-radius: 12px 12px 22px 22px;
+  border-radius: 14px 14px 22px 22px;
   background: var(--paper);
   border: 1.5px solid var(--paper-border);
   box-shadow: var(--paper-shadow);
   box-sizing: border-box;
   z-index: var(--z-page);
+  contain: layout style;
+  transform: translateZ(0);
 }
 
 .notebook-sheet::before {
@@ -134,14 +138,14 @@
 .sv-meta-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 32px;
-  padding: 0 11px;
+  gap: 6px;
+  height: 36px;
+  padding: 0 13px;
   border: 1px solid transparent;
   border-radius: 999px;
   background: transparent;
   color: var(--ink-soft);
-  font: 700 0.84rem var(--font-display);
+  font: 700 0.94rem var(--font-display);
   cursor: pointer;
 }
 .sv-meta-chip:hover,
@@ -151,18 +155,18 @@
   color: var(--ink);
 }
 .sv-meta-caret {
-  font-size: 0.75em;
+  font-size: 0.78em;
   opacity: 0.7;
 }
 
 .sv-focus-chip {
-  height: 32px;
-  padding: 0 12px;
+  height: 36px;
+  padding: 0 14px;
   border: 1px solid var(--nav-border);
   border-radius: 999px;
   background: var(--paper);
   color: var(--ink-soft);
-  font: 700 0.8rem var(--font-display);
+  font: 700 0.9rem var(--font-display);
   cursor: pointer;
 }
 .sv-focus-chip[aria-pressed="true"] {
@@ -174,14 +178,14 @@
 .sv-add-band-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 34px;
-  padding: 0 13px;
+  gap: 6px;
+  height: 38px;
+  padding: 0 16px;
   border: 1.5px solid var(--accent);
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--ink);
-  font: 800 0.82rem var(--font-display);
+  font: 800 0.94rem var(--font-display);
   cursor: pointer;
   box-shadow: 0 2px 0 rgba(201, 140, 18, 0.25);
 }
@@ -396,7 +400,7 @@
   background: var(--chrome-hover);
 }
 
-/* Scrollable vertical sheet viewport */
+/* Scrollable vertical sheet viewport with warm custom scrollbar inset away from corner florals */
 .notebook-scroll {
   position: relative;
   z-index: 5;
@@ -404,11 +408,33 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 4px 20px 24px 12px;
+  margin-right: 6px;
+  padding: 6px 22px 44px 16px;
   scroll-behavior: smooth;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(180, 148, 102, 0.45) transparent;
+  scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
   align-items: center;
+}
+.notebook-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+.notebook-scroll::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 26px 0;
+}
+.notebook-scroll::-webkit-scrollbar-thumb {
+  background: rgba(180, 148, 102, 0.45);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+.notebook-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(154, 118, 70, 0.68);
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
 
 .sv-empty-banner {
@@ -442,18 +468,18 @@
 .sv-lane-badge-wrap {
   position: absolute;
   left: 0;
-  right: 6px;
+  right: 8px;
   transform: translateY(-50%);
 }
 .sv-lane-badge {
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 3px 3px 3px 5px;
-  border-radius: 12px;
-  background: rgba(255, 253, 246, 0.88);
-  border: 1px solid var(--paper-border);
-  box-shadow: 0 2px 6px -4px rgba(60, 42, 16, 0.25);
+  gap: 3px;
+  padding: 5px 4px 5px 6px;
+  border-radius: 14px;
+  background: rgba(255, 253, 246, 0.94);
+  border: 1.5px solid var(--paper-border);
+  box-shadow: 0 3px 8px -5px rgba(60, 42, 16, 0.28);
   transition: transform 110ms ease-out;
   contain: layout style;
 }
@@ -469,8 +495,8 @@
 }
 .sv-lane-accent {
   flex: none;
-  width: 3px;
-  height: 22px;
+  width: 3.5px;
+  height: 26px;
   border-radius: 3px;
 }
 .sv-lane-main {
@@ -479,15 +505,15 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1px;
+  gap: 2px;
   padding: 2px 1px;
   border: 0;
   background: transparent;
   cursor: pointer;
 }
 .sv-lane-name {
-  font: 700 0.65rem / 1.05 var(--font-display);
-  color: var(--ink-soft);
+  font: 700 0.84rem / 1.15 var(--font-display);
+  color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -884,7 +910,7 @@
 
 /* Footer + Thêm 4 ô nhịp */
 .sv-footer-add {
-  padding: 10px 0 6px;
+  padding: 16px 0 18px;
   display: flex;
   justify-content: center;
 }
@@ -892,13 +918,13 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 38px;
-  padding: 0 16px;
+  min-height: 42px;
+  padding: 0 18px;
   border: 1.5px dashed var(--paper-border);
   border-radius: 999px;
   background: transparent;
   color: var(--ink-soft);
-  font: 700 0.84rem var(--font-display);
+  font: 700 0.94rem var(--font-display);
   cursor: pointer;
 }
 .sv-add-bars-btn:hover {

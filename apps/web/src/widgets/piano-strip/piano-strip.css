@@ -59,10 +59,12 @@
   white-space: nowrap;
 }
 
-/* ---- Expanded tactile wooden case ---- */
+/* ---- Expanded tactile wooden case (Layer 3, aligned cleanly with centered workspace) ---- */
 .piano-case {
   position: relative;
   flex: 1;
+  width: 100%;
+  max-width: 1580px;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -82,7 +84,7 @@
   box-shadow:
     inset 0 2px 0 #f4cf8e88,
     inset 0 0 0 2px #d8a45c66,
-    0 -6px 20px -10px #3c2a1055,
+    0 -10px 28px -10px rgba(43, 34, 28, 0.4),
     0 8px 18px -12px #3c2a1077;
   box-sizing: border-box;
   overflow: hidden;

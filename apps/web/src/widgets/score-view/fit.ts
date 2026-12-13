@@ -182,7 +182,19 @@ export function fitScrollableScore(
   opts: { hideMelody?: boolean; focusTrackId?: string } = {},
 ): Fit {
   const isEnsemble = !opts.focusTrackId && score.extraMelodies.length > 0
-  const targetScale = zoom === 'fit' ? 0.72 : zoom === 'large' ? 1.08 : isEnsemble ? 0.78 : 0.85
+  const wide = w >= 1150
+  const targetScale =
+    zoom === 'fit'
+      ? 0.72
+      : zoom === 'large'
+        ? 1.08
+        : isEnsemble
+          ? wide
+            ? 0.86
+            : 0.78
+          : wide
+            ? 0.94
+            : 0.85
 
   const metrics: Partial<ScoreMetrics> = {
     ...SCROLL_METRICS,

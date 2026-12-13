@@ -82,7 +82,16 @@ export interface ScoreViewProps {
 }
 
 const PAD = 14
-const LANE_COL_W = 86
+const LANE_COL_W = 104
+
+/** True when a verse-0 lyric syllable duplicates the note's Vietnamese solfège name (including Fa/Pha). */
+function matchesNoteSolfege(lyric: string | undefined, midi: number): boolean {
+  if (!lyric) return false
+  const clean = lyric.trim().toLowerCase()
+  if (!clean) return false
+  const expected = noteName(midi).toLowerCase()
+  return clean === expected || (expected === 'pha' && clean === 'fa')
+}
 
 type Ghost =
   | { kind: 'note'; x: number; y: number; p: number; rest: boolean; ledgers: number[] }
@@ -194,10 +203,10 @@ export function ScoreView({
           vh: window.innerHeight,
         })
       } else {
-        // .notebook-sheet is min(100%, 1160px) inside .sv-stage (28px pad); .notebook-scroll has 32px pad + scrollbar
-        const sheetW = Math.min(r.width - 28, 1160)
+        // .notebook-sheet is centered inside .sv-stage (24px horizontal pad each side), capped at 1440px
+        const sheetW = Math.min(Math.max(320, r.width - 48), 1440)
         setSize({
-          w: Math.max(320, sheetW - 64 - laneReserve),
+          w: Math.max(320, sheetW - 56 - laneReserve),
           h: Math.max(180, r.height - 24),
           vh: window.innerHeight,
         })
@@ -1402,6 +1411,7 @@ function MelodyNotesLayer({
   selection,
   dragging,
   showNoteNames,
+  verse0Lyrics,
 }: {
   notes: readonly ScoreNoteLayout[]
   trackId: string
@@ -1410,6 +1420,7 @@ function MelodyNotesLayer({
   selection: ReturnType<typeof getEditor>['selection']
   dragging: boolean
   showNoteNames: boolean
+  verse0Lyrics?: ReadonlyMap<string, string>
 }) {
   const midY = bottomY - 2 * G
   const solfegeY = bottomY + G * 2.05
@@ -1427,6 +1438,10 @@ function MelodyNotesLayer({
         const color = n.p === null ? undefined : (noteColor(n.p) ?? undefined)
         const open = n.head === 'open' || n.head === 'whole'
         const solfegeInk = n.p !== null ? (SOLFEGE_INK[n.p % 12] ?? '#2b221c') : undefined
+        const redundantWithLyric =
+          n.p !== null &&
+          verse0Lyrics !== undefined &&
+          matchesNoteSolfege(verse0Lyrics.get(`${n.bar}:${n.index}`), n.p)
 
         return (
           <g
@@ -1489,8 +1504,8 @@ function MelodyNotesLayer({
                     />
                   )}
                 </g>
-                {/* Smooth, evenly aligned solfège label cleanly BELOW the staff */}
-                {showNoteNames && n.p !== null && (
+                {/* Smooth, evenly aligned solfège label cleanly BELOW the staff (skipped if verse-0 lyric already shows the exact same solfège) */}
+                {showNoteNames && n.p !== null && !redundantWithLyric && (
                   <text className="solfege-below" x={n.x} y={solfegeY} style={{ fill: solfegeInk }}>
                     {noteName(n.p)}
                   </text>
@@ -1724,6 +1739,16 @@ function SystemImpl({
       ? lastExtra.staff.bottomY
       : bottomY
 
+  // Build verse-0 lyric lookup so showNoteNames never stacks duplicate solfège over identical verse-0 lyrics
+  const verse0Lyrics = useMemo(() => {
+    if (!score.showLyrics || sys.lyrics.length === 0) return undefined
+    const map = new Map<string, string>()
+    for (const l of sys.lyrics) {
+      if (l.verse === 0) map.set(`${l.bar}:${l.index}`, l.text)
+    }
+    return map.size > 0 ? map : undefined
+  }, [score.showLyrics, sys.lyrics])
+
   return (
     <g className="system" data-system={sys.index}>
       {/* Whole-bar ensemble playback highlight across ALL lanes */}
@@ -1921,6 +1946,7 @@ function SystemImpl({
         selection={selection}
         dragging={dragging}
         showNoteNames={showNoteNames}
+        verse0Lyrics={verse0Lyrics}
       />
 
       {/* Quiet hollow note silhouette ONLY on empty score (Bar 1 Beat 1) */}
@@ -1989,18 +2015,21 @@ function SystemImpl({
         const picY = rl.top + rl.height * 0.72
         const sylY = rl.top + rl.height * 0.94
         const hits = sys.hits.filter((h) => h.rowId === rl.rowId)
+        const bandX = hidden ? sys.header.startX - G * 0.4 : sys.staff.left
+        const bandRight = last ? last.x + last.width : sys.staff.right
+        const iconCenterX = hidden ? rl.iconX : sys.header.clefX + G * 0.75
         return (
           <g key={rl.rowId} className="rrow" data-row={rl.rowId}>
             <rect
               className="rrow-band"
-              x={sys.header.startX - G * 0.4}
+              x={bandX}
               y={rl.top + G * 0.18}
-              width={(last ? last.x + last.width : sys.staff.right) - sys.header.startX + G * 0.4}
+              width={Math.max(0, bandRight - bandX)}
               height={rl.height - G * 0.3}
               rx={G * 0.5}
             />
             <g
-              transform={`translate(${rl.iconX - G * 0.95} ${rl.top + rl.height * 0.5 - G * 0.95}) scale(${(G * 1.9) / 64})`}
+              transform={`translate(${iconCenterX - G * 0.95} ${rl.top + rl.height * 0.5 - G * 0.95}) scale(${(G * 1.9) / 64})`}
               className="rrow-icon"
             >
               <use href={`#sv-perc-${pageIndex}-${row.instrument}`} />

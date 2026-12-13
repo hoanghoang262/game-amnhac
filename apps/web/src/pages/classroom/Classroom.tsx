@@ -65,6 +65,7 @@ export function Classroom({
       data-mode={mode}
       data-theme={scoreTheme}
       data-piano={pianoOpen ? 'open' : 'closed'}
+      data-sidebar={openTab ? 'open' : 'collapsed'}
     >
       <div className="studio-top">
         <TopBar
@@ -98,6 +99,11 @@ export function Classroom({
             <Toolbox
               openTab={openTab}
               onOpenTab={onOpenTab}
+              onOpenPianoAndRecord={() => {
+                onPianoOpen(true)
+                if (!recording) toggleRecording()
+              }}
+              onExportPng={handleExportPng}
               mobileOpen={mobileToolboxOpen}
               onMobileClose={() => setMobileToolboxOpen(false)}
             />

@@ -50,15 +50,20 @@ test.describe('multi-instrument band and rhythm rows', () => {
     )
   })
 
-  test('apply a 1-tap Beat Preset and Motif Lego from the Ban nhạc flyout', async ({ app: p }) => {
-    await p.locator('.tbx-rail-btn[data-tbx-tab="band"]').click()
+  test('apply a 1-tap Beat Preset and Motif Lego from the Ghép mẫu sidebar tab', async ({
+    app: p,
+  }) => {
+    await p.locator('.tbx-rail-btn[data-tbx-tab="patterns"]').click()
     await p
       .locator('.tbx-flyout')
       .getByRole('button', { name: /Vui tươi/ })
       .click()
     await expectStored(p, (s) => rows(s).length === 2)
 
-    await p.locator('.tbx-flyout').getByRole('tab', { name: 'Câu nhạc' }).click()
+    await p
+      .locator('.tbx-flyout')
+      .getByRole('tab', { name: /Câu nhạc/ })
+      .click()
     await p.locator('.tbx-flyout').locator('.cb-motif-card').first().click()
     await expectStored(p, (s) => ((s.melody as { bars: unknown[][] }).bars[0]?.length ?? 0) > 0)
   })

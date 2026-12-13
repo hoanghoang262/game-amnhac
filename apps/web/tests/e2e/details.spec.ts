@@ -84,7 +84,6 @@ test('all creative tools (Móc kép, Chấm dôi, 3 themes, watercolor decor) ar
   app: p,
 }) => {
   await p.locator('.tbx-rail-btn[data-tbx-tab="notes"]').click()
-  await p.getByRole('button', { name: 'Nốt nâng cao' }).click()
   await expect(p.getByRole('radio', { name: 'Móc kép' })).toBeVisible()
   await expect(p.getByRole('button', { name: /^Chấm dôi/ })).toBeVisible()
 

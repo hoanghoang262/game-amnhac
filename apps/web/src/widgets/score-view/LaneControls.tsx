@@ -401,7 +401,7 @@ export function LaneBadgesOverlay({ items }: { items: readonly LaneBadgeItem[] }
                   setOpenId((cur) => (cur === item.id ? null : item.id))
                 }}
               >
-                <InstrumentArt id={item.instrument} size={24} />
+                <InstrumentArt id={item.instrument} size={26} />
                 <span className="sv-lane-name">{label}</span>
               </button>
               <button

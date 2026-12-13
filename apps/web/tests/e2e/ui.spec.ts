@@ -9,7 +9,7 @@ test.describe('V5 responsive layout & chrome discipline', () => {
   ] as const) {
     test.describe(`${w}x${h}`, () => {
       test.use({ viewport: { width: w, height: h }, seed: demoSeed() })
-      test('nothing clipped, zero overflow, 64px rail leaves generous room for spiral notebook', async ({
+      test('nothing clipped, zero overflow, flush collapsible push sidebar never overlaps score', async ({
         app: p,
       }) => {
         await expectNoClipping(p)
@@ -17,11 +17,16 @@ test.describe('V5 responsive layout & chrome discipline', () => {
         expect((stage?.width ?? 0) / w).toBeGreaterThanOrEqual(0.84)
         expect((stage?.height ?? 0) / h).toBeGreaterThanOrEqual(0.75)
 
-        // Each of the 4 rail flyouts opens cleanly without clipping and closes on Escape
-        for (const tab of ['notes', 'band', 'decor', 'settings']) {
+        // Each of the 5 push sidebar tabs opens cleanly IN-FLOW with ZERO overlap over the notebook and closes on Escape
+        for (const tab of ['notes', 'band', 'patterns', 'decor', 'settings']) {
           await p.locator(`.tbx-rail-btn[data-tbx-tab="${tab}"]`).click()
           await expect(p.locator(`.tbx-flyout[data-flyout="${tab}"]`)).toBeVisible()
           await expectNoClipping(p)
+          const sidebar = await p.locator('.tbx-rail-wood').boundingBox()
+          const sheet = await p.locator('.notebook-sheet').boundingBox()
+          if (sidebar && sheet) {
+            expect(sheet.x).toBeGreaterThanOrEqual(sidebar.x + sidebar.width - 1)
+          }
         }
         await p.keyboard.press('Escape')
         await expect(p.locator('.tbx-flyout')).toHaveCount(0)

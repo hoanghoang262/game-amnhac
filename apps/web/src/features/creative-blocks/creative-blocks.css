@@ -6,11 +6,11 @@
 
 .cb-beat-card {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   width: 100%;
-  min-height: 48px;
-  padding: 7px 10px;
+  min-height: 56px;
+  padding: 10px 12px;
   border-radius: 14px;
   border: 1.5px solid var(--border-card, #dec99e);
   background: var(--surface-card, #fffdf8);
@@ -52,29 +52,30 @@
 }
 
 .cb-beat-name {
-  font-size: 0.88rem;
+  font-size: 0.94rem;
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1.25;
   color: var(--ink, #2b221c);
 }
 
 .cb-beat-sub {
   font-family: var(--font-body, "Be Vietnam Pro", system-ui, sans-serif);
-  font-size: 0.72rem;
-  line-height: 1.2;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  margin-top: 2px;
   color: var(--ink-soft, #5e5045);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 .cb-beat-meter {
   flex-shrink: 0;
-  padding: 2px 7px;
+  margin-top: 2px;
+  padding: 3px 8px;
   border-radius: 999px;
   background: var(--bg-linen, #f4ead6);
   border: 1px solid var(--border-subtle, #dec99e);
-  font-size: 0.74rem;
+  font-size: 0.78rem;
   font-weight: 800;
   color: var(--ink-soft, #5e5045);
 }

@@ -18,8 +18,10 @@
   --z-fx: 90;
   --z-ghost: 95;
 
-  /* Default theme: meadow */
-  --bg-canvas: linear-gradient(180deg, #d8eef7cc, #f7eed8cc), var(--art-backdrop) center / cover;
+  /* Default theme: meadow — vivid watercolour sky & wildflowers clearly visible */
+  --bg-canvas:
+    linear-gradient(180deg, rgba(255, 253, 246, 0.1), rgba(255, 250, 238, 0.14)),
+    var(--art-backdrop) center bottom / cover no-repeat;
   --paper: #fffdf6;
   --paper-edge: #dfc99e;
   --paper-border: #dfc99e;
@@ -70,8 +72,8 @@
   --flora-filter: none;
   --flora-display: block;
 
-  /* Responsive left wooden icon rail width (64px sleek rail -> ~90% width for notebook!) */
-  --toolbox-w: 64px;
+  /* Flush left-edge collapsible push sidebar width (64px collapsed <-> 296px expanded) */
+  --sidebar-w: 64px;
 
   position: relative;
   width: 100%;
@@ -83,8 +85,8 @@
 
 .studio-app[data-theme="festival"] {
   --bg-canvas:
-    linear-gradient(180deg, rgba(255, 240, 214, 0.48), rgba(253, 224, 210, 0.54)),
-    var(--art-backdrop-dusk) center / cover;
+    linear-gradient(180deg, rgba(255, 240, 214, 0.16), rgba(253, 224, 210, 0.22)),
+    var(--art-backdrop-dusk) center bottom / cover no-repeat;
   --paper: #fffcf5;
   --paper-edge: #e7b98a;
   --paper-border: #e7b98a;
@@ -195,13 +197,32 @@
 }
 
 /* Shell grid: TopNav (52px) | Main Workspace (1fr) | Unified Bottom Region (auto) */
-.studio-shell {
+.studio-shell,
+.studio-app .studio-shell,
+.studio-app .studio-shell.classroom {
   position: relative;
   height: 100dvh;
   width: 100%;
   overflow: hidden;
   display: grid;
   grid-template-rows: 52px 1fr auto;
+  background: #eef4e6;
+}
+
+/* Layer 0: GPU-cached watercolour meadow / festival backdrop (zero repaints during playback!) */
+.studio-app .studio-shell::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-backdrop);
+  background: var(--bg-canvas);
+  pointer-events: none;
+  contain: strict;
+  transform: translateZ(0);
+}
+
+[data-contrast="high"] .studio-app .studio-shell,
+[data-contrast="high"] .studio-app .studio-shell.classroom {
   background: var(--bg-canvas);
 }
 
@@ -215,17 +236,23 @@
   z-index: var(--z-chrome);
 }
 
+/* Flush left push sidebar (64px collapsed <-> 296px expanded) + right stage centering the notebook */
 .studio-workspace {
   position: relative;
   z-index: var(--z-page);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
   display: grid;
-  grid-template-columns: var(--toolbox-w) 1fr;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+  gap: 0;
   min-height: 0;
   overflow: hidden;
 }
 
-.studio-shell[data-toolbox="collapsed"] .studio-workspace {
-  --toolbox-w: 56px;
+.studio-shell[data-sidebar="open"] .studio-workspace {
+  --sidebar-w: 296px;
 }
 
 .studio-stage {
@@ -241,6 +268,7 @@
   position: relative;
   z-index: var(--z-chrome);
   flex: none;
+  transform: translateZ(0);
 }
 
 .studio-full-area {
@@ -256,20 +284,8 @@
   display: none;
 }
 
-/* Responsive Breakpoints */
-@media (max-width: 1320px) {
-  .studio-app {
-    --toolbox-w: 64px;
-  }
-}
-
-@media (max-width: 1120px) {
-  .studio-app {
-    --toolbox-w: 60px;
-  }
-}
-
-@media (max-width: 720px) {
+/* Responsive Breakpoints: desktop > 900px is always in-flow push layout; <= 900px is overlay drawer */
+@media (max-width: 900px) {
   .studio-workspace {
     grid-template-columns: 1fr;
   }

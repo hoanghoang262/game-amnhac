@@ -301,6 +301,56 @@ describe('migration from v3 / v2 / v1 to v4', () => {
     expect(r.score.showNoteNames).toBe(true)
     expect(r.score.decor).toEqual(defaultScoreDecor('meadow'))
   })
+  it('v3 with pure solfège verse-0 lyrics migrates to v4 with showLyrics=false and preserves lyric data', () => {
+    const base = score()
+    base.verses = 1
+    base.pickupTicks = 0
+    base.melody.bars = [
+      [
+        { p: 64, d: 4, lyric: ['Mi'] },
+        { p: 62, d: 4, lyric: ['Rê'] },
+      ],
+      [
+        { p: 60, d: 4, lyric: ['Đô'] },
+        { p: 65, d: 2, lyric: ['Pha'] },
+        { p: 65, d: 2, lyric: ['Fa'] },
+      ],
+      [
+        { p: 67, d: 2, lyric: ['Son'] },
+        { p: 69, d: 2, lyric: ['La'] },
+        { p: 71, d: 4, lyric: ['Si'] },
+      ],
+    ]
+    const { showLyrics: _sl, showNoteNames: _sn, decor: _d, ...v3Base } = toStoredScore(base)
+    const v3 = { ...v3Base, version: 3 }
+    const r = parseStoredScore(v3)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.score.version).toBe(4)
+    expect(r.score.showLyrics).toBe(false)
+    expect(r.score.showNoteNames).toBe(true)
+    expect(r.score.melody.bars[0]?.[0]?.lyric).toEqual(['Mi'])
+    expect(r.score.melody.bars[1]?.[0]?.lyric).toEqual(['Đô'])
+  })
+  it('v3 with mixed solfège and real sung words migrates to v4 with showLyrics=true', () => {
+    const base = score()
+    base.verses = 1
+    base.pickupTicks = 0
+    base.melody.bars = [
+      [
+        { p: 60, d: 4, lyric: ['Đô'] },
+        { p: 64, d: 4, lyric: ['sáng'] },
+      ],
+      [],
+      [],
+    ]
+    const { showLyrics: _sl, showNoteNames: _sn, decor: _d, ...v3Base } = toStoredScore(base)
+    const v3 = { ...v3Base, version: 3 }
+    const r = parseStoredScore(v3)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.score.showLyrics).toBe(true)
+  })
   it('v2: eighth ticks double, level becomes preset, bpm kept, migrated to v4', () => {
     const r = parseStoredScore(page)
     expect(r.ok).toBe(true)

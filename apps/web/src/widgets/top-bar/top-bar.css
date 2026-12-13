@@ -70,7 +70,7 @@
   border-color: var(--nav-border);
 }
 .tb-title-text {
-  font: 700 1rem var(--font-display);
+  font: 700 1.05rem var(--font-display);
   color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
@@ -105,7 +105,7 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  height: 38px;
+  height: 40px;
   padding: 3px;
   border-radius: 999px;
   background: var(--pill-track);
@@ -118,13 +118,13 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 30px;
-  padding: 0 14px;
+  height: 32px;
+  padding: 0 15px;
   border: 1px solid transparent;
   border-radius: 999px;
   background: transparent;
   color: var(--ink-soft);
-  font: 700 0.88rem var(--font-display);
+  font: 700 0.95rem var(--font-display);
   cursor: pointer;
   white-space: nowrap;
   transition: transform 100ms ease-out;
@@ -170,7 +170,7 @@
   border-radius: 12px;
   background: transparent;
   color: var(--ink);
-  font: 700 0.88rem var(--font-display);
+  font: 700 0.95rem var(--font-display);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -218,7 +218,7 @@
   border-radius: 12px;
   background: transparent;
   color: var(--ink);
-  font: 600 0.95rem var(--font-body);
+  font: 600 1rem var(--font-body);
   text-align: left;
   cursor: pointer;
 }

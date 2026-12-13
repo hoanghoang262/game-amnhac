@@ -1,29 +1,63 @@
 import { setShowLyrics, setShowNoteNames, setVerses } from '@vonhac/core'
-import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react'
+import { type PointerEvent as ReactPointerEvent, useRef } from 'react'
 import { commit, getEditor, setEraseMode, setTool, useEditor } from '@/entities/score'
 import { DecorPalette, setDecorTool } from '@/features/canvas-decor'
 import { canTie, toggleTieSelected } from '@/features/edit-note'
 import { VerseEditor } from '@/features/lyrics-edit'
 import { beginDockPress } from '@/features/place-note'
-import { Icon, type IconName, NoteGlyph, valueName } from '@/shared/ui'
+import { Icon, type IconName, InstrumentArt, NoteGlyph, valueName } from '@/shared/ui'
 import { BandTab } from './BandTab'
+import { PatternsTab } from './PatternsTab'
 import { SettingsTab } from './SettingsTab'
 import './toolbox.css'
 
-export type ToolboxTabId = 'notes' | 'band' | 'decor' | 'settings'
+export type ToolboxTabId = 'notes' | 'band' | 'patterns' | 'decor' | 'settings'
 
 export interface ToolboxProps {
   openTab: ToolboxTabId | null
   onOpenTab: (tab: ToolboxTabId | null) => void
+  onOpenPianoAndRecord?: () => void
+  onExportPng?: () => void
   mobileOpen?: boolean
   onMobileClose?: () => void
 }
 
-const RAIL_ITEMS: { id: ToolboxTabId; icon: IconName; label: string; title: string }[] = [
-  { id: 'notes', icon: 'not-nhac', label: 'Nốt', title: 'Chọn nốt nhạc' },
-  { id: 'band', icon: 'ghep', label: 'Ban nhạc', title: 'Ban nhạc & mẫu ghép' },
-  { id: 'decor', icon: 've', label: 'Trang trí', title: 'Vẽ màu nước & lời bài hát' },
-  { id: 'settings', icon: 'cai-dat', label: 'Cài đặt', title: 'Nhịp, giọng & âm lượng' },
+const RAIL_ITEMS: {
+  id: ToolboxTabId
+  icon: IconName
+  label: string
+  shortLabel: string
+  title: string
+}[] = [
+  { id: 'notes', icon: 'not-nhac', label: 'Nốt', shortLabel: 'Nốt', title: 'Chọn nốt nhạc' },
+  {
+    id: 'band',
+    icon: 'trong',
+    label: 'Ban nhạc',
+    shortLabel: 'Nhạc',
+    title: 'Quản lý nhạc cụ trong ban nhạc',
+  },
+  {
+    id: 'patterns',
+    icon: 'ghep',
+    label: 'Ghép mẫu',
+    shortLabel: 'Mẫu',
+    title: 'Mẫu nhịp và câu nhạc gợi ý',
+  },
+  {
+    id: 'decor',
+    icon: 've',
+    label: 'Trang trí',
+    shortLabel: 'Vẽ',
+    title: 'Lời bài hát, vẽ màu nước & hình dán',
+  },
+  {
+    id: 'settings',
+    icon: 'cai-dat',
+    label: 'Bài nhạc',
+    shortLabel: 'Bài',
+    title: 'Nhịp, giọng, xuất ảnh & tệp bài',
+  },
 ]
 
 const BASIC_NOTES = [
@@ -38,13 +72,20 @@ const EXT_NOTES = [
 ] as const
 
 /**
- * Ultra-Clean 64px Wooden Icon Rail + Floating Flyout Popover Layer (Layer 2).
- * At rest, ONLY 4 tactile icon buttons sit in the 64px wooden rail so the spiral notebook
- * enjoys ~90% of viewport width. Clicking a rail icon glides open a crisp 276px cream flyout.
+ * V5 Flush Left-Edge Collapsible Push Sidebar (5 focused tabs, ZERO overlap with music score):
+ * - Collapsed (`64px`): clean `»` expand button + 5 labeled icon tiles flush on the left edge.
+ * - Expanded (`296px`): ONE unified panel with 5-tab top header bar + `‹` collapse button,
+ *   pushing the spiral notebook cleanly in-flow to the right so Bar 1, clefs & lane badges
+ *   stay 100% visible.
  */
-export function Toolbox({ openTab, onOpenTab, mobileOpen = false, onMobileClose }: ToolboxProps) {
-  const [showAdvanced, setShowAdvanced] = useState(false)
-  const [pinned, setPinned] = useState(false)
+export function Toolbox({
+  openTab,
+  onOpenTab,
+  onOpenPianoAndRecord,
+  onExportPng,
+  mobileOpen = false,
+  onMobileClose,
+}: ToolboxProps) {
   const wrapRef = useRef<HTMLElement>(null)
 
   const score = useEditor((s) => s.score)
@@ -52,23 +93,7 @@ export function Toolbox({ openTab, onOpenTab, mobileOpen = false, onMobileClose 
   const eraseMode = useEditor((s) => s.eraseMode)
   const selection = useEditor((s) => s.selection)
 
-  // Close floating flyout when clicking outside (unless pinned)
-  useEffect(() => {
-    if (!openTab || pinned) return
-    const onDown = (e: PointerEvent) => {
-      const target = e.target as HTMLElement | null
-      if (!target) return
-      if (wrapRef.current?.contains(target)) return
-      // Keep flyout open if user is dragging a note chip or inside a dialog
-      if (document.body.dataset.dragging === 'true') return
-      if (target.closest('.dialog-backdrop')) return
-      onOpenTab(null)
-    }
-    window.addEventListener('pointerdown', onDown, true)
-    return () => window.removeEventListener('pointerdown', onDown, true)
-  }, [openTab, pinned, onOpenTab])
-
-  const handleRailClick = (id: ToolboxTabId) => {
+  const handleTabClick = (id: ToolboxTabId) => {
     const next = openTab === id ? null : id
     onOpenTab(next)
     if (next !== 'decor') setDecorTool({ mode: 'off' })
@@ -97,9 +122,15 @@ export function Toolbox({ openTab, onOpenTab, mobileOpen = false, onMobileClose 
         setDecorTool({ mode: 'off' })
         const keepDot = tool.dot && base !== 1 && base !== 16
         setTool({ base, dot: keepDot })
-        if (!pinned) onOpenTab(null)
       },
     )
+  }
+
+  const renderTabIcon = (id: ToolboxTabId, size: number) => {
+    if (id === 'notes') return <NoteGlyph d={tool.base} rest={tool.rest} size={size} />
+    if (id === 'band') return <InstrumentArt id="trong" size={size + 2} />
+    const item = RAIL_ITEMS.find((r) => r.id === id)
+    return <Icon name={item?.icon ?? 'not-nhac'} size={size} />
   }
 
   const canDot = tool.base !== 1 && tool.base !== 16
@@ -118,81 +149,101 @@ export function Toolbox({ openTab, onOpenTab, mobileOpen = false, onMobileClose 
   return (
     <aside
       ref={wrapRef}
-      className="tbx-wrap"
+      className="tbx-wrap tbx-rail-wood"
       data-open={openTab ? 'true' : 'false'}
       data-mobile-open={mobileOpen ? 'true' : 'false'}
       aria-label="Hộp công cụ sáng tác"
     >
-      {/* Layer 1: Sleek 64px Carved Wooden Vertical Rail (ONLY 4 large tactile icon buttons!) */}
-      <nav className="tbx-rail-wood" aria-label="Nhóm công cụ">
-        <div className="tbx-rail-inner">
-          {RAIL_ITEMS.map((item) => {
-            const active = openTab === item.id
-            return (
+      {openTab === null ? (
+        /* Collapsed 64px Flush Left Edge Rail */
+        <nav className="tbx-rail-col" aria-label="Nhóm công cụ">
+          <button
+            type="button"
+            className="tbx-expand-btn"
+            aria-label="Mở bảng công cụ"
+            title="Mở bảng công cụ"
+            onClick={() => onOpenTab('notes')}
+          >
+            <span aria-hidden="true">»</span>
+          </button>
+
+          <div className="tbx-rail-inner">
+            {RAIL_ITEMS.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 className="tbx-rail-btn"
                 data-tbx-tab={item.id}
                 aria-label={item.label}
-                aria-expanded={active}
-                data-active={active ? 'true' : undefined}
+                aria-expanded={false}
                 title={item.title}
-                onClick={() => handleRailClick(item.id)}
+                onClick={() => handleTabClick(item.id)}
               >
-                {item.id === 'notes' ? (
-                  <NoteGlyph d={tool.base} rest={tool.rest} size={24} />
-                ) : (
-                  <Icon name={item.icon} size={24} />
-                )}
-                <span className="tbx-rail-tip" aria-hidden="true">
-                  {item.label}
+                <span className="tbx-rail-icon" aria-hidden="true">
+                  {renderTabIcon(item.id, 22)}
                 </span>
+                <span className="tbx-rail-label">{item.label}</span>
               </button>
-            )
-          })}
-        </div>
-      </nav>
-
-      {/* Layer 2: Crisp Floating Cream Flyout Card beside the rail (zero layout shift on paper!) */}
-      {openTab && (
+            ))}
+          </div>
+        </nav>
+      ) : (
+        /* Expanded 296px Unified In-Flow Push Panel (NO double rail, NO overlap!) */
         <div
           className="tbx-flyout"
           data-flyout={openTab}
           role="region"
           aria-label={activeMeta?.title ?? 'Công cụ'}
         >
-          <div className="tbx-flyout-head">
+          <div className="tbx-panel-top">
+            <nav className="tbx-head-tabs" aria-label="Nhóm công cụ">
+              {RAIL_ITEMS.map((item) => {
+                const active = openTab === item.id
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="tbx-rail-btn tbx-head-tab"
+                    data-tbx-tab={item.id}
+                    aria-label={item.label}
+                    aria-expanded={active}
+                    data-active={active ? 'true' : undefined}
+                    title={item.title}
+                    onClick={() => handleTabClick(item.id)}
+                  >
+                    <span className="tbx-head-icon" aria-hidden="true">
+                      {renderTabIcon(item.id, 19)}
+                    </span>
+                    <span className="tbx-head-label">{item.shortLabel}</span>
+                  </button>
+                )
+              })}
+            </nav>
+
+            <button
+              type="button"
+              className="tbx-collapse-btn"
+              aria-label="Thu gọn bảng công cụ"
+              title="Thu gọn"
+              onClick={() => {
+                onOpenTab(null)
+                setDecorTool({ mode: 'off' })
+                onMobileClose?.()
+              }}
+            >
+              <span aria-hidden="true">‹</span>
+            </button>
+          </div>
+
+          <div className="tbx-panel-subhead">
             <span className="tbx-flyout-title">{activeMeta?.label}</span>
-            <div className="tbx-flyout-acts">
-              <button
-                type="button"
-                className="tbx-flyout-pin"
-                aria-pressed={pinned}
-                aria-label={pinned ? 'Bỏ ghim bảng' : 'Ghim bảng mở'}
-                title={pinned ? 'Bỏ ghim' : 'Ghim bảng luôn mở'}
-                onClick={() => setPinned((p) => !p)}
-              >
-                {pinned ? 'Đã ghim' : 'Ghim'}
-              </button>
-              <button
-                type="button"
-                className="tbx-flyout-close"
-                aria-label="Đóng bảng công cụ"
-                onClick={() => {
-                  onOpenTab(null)
-                  onMobileClose?.()
-                }}
-              >
-                <Icon name="dong" size={16} />
-              </button>
-            </div>
           </div>
 
           <div className="tbx-flyout-body">
             {openTab === 'notes' && (
               <div className="tbx-stack">
-                <div className="tbx-basic-grid" role="radiogroup" aria-label="Trường độ nốt">
+                {/* 2x2 big primary durations */}
+                <div className="tbx-basic-grid" role="radiogroup" aria-label="Trường độ nốt chính">
                   {BASIC_NOTES.map((item) => {
                     const checked = !eraseMode && tool.base === item.base
                     return (
@@ -232,86 +283,86 @@ export function Toolbox({ openTab, onOpenTab, mobileOpen = false, onMobileClose 
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  className="tbx-disclosure"
-                  aria-expanded={showAdvanced}
-                  onClick={() => setShowAdvanced((v) => !v)}
-                >
-                  <span>Nốt nâng cao</span>
-                  <span aria-hidden="true">{showAdvanced ? '▴' : '▾'}</span>
-                </button>
-
-                {showAdvanced && (
-                  <div className="tbx-basic-grid">
-                    {EXT_NOTES.map((item) => {
-                      const checked = !eraseMode && tool.base === item.base
-                      return (
-                        <button
-                          key={item.base}
-                          type="button"
-                          role="radio"
-                          aria-checked={checked}
-                          aria-label={item.label}
-                          className="tbx-tile tbx-tile-sm value-chip"
-                          onPointerDown={(e) => startValuePress(e, item.base)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault()
-                              setDecorTool({ mode: 'off' })
-                              setTool({ base: item.base, dot: false })
-                            }
-                          }}
-                        >
-                          <NoteGlyph d={item.base} rest={tool.rest} size={24} />
-                          <span>{item.label}</span>
-                        </button>
-                      )
-                    })}
-                    <button
-                      type="button"
-                      className="tbx-tile tbx-tile-sm dot-chip"
-                      aria-pressed={!eraseMode && tool.dot}
-                      disabled={!canDot}
-                      aria-label={
-                        canDot
-                          ? `Chấm dôi: ${valueName((tool.base * 3) / 2, tool.rest)}`
-                          : 'Chấm dôi'
-                      }
-                      onClick={() => {
-                        setDecorTool({ mode: 'off' })
-                        setTool({ dot: !tool.dot })
-                      }}
-                    >
-                      <span className="tbx-dot-sym" aria-hidden="true">
-                        •
-                      </span>
-                      <span>Chấm dôi</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="tbx-tile tbx-tile-sm"
-                      aria-pressed={selectedTied}
-                      disabled={!tieAvailable}
-                      aria-label="Dấu nối"
-                      title="Chọn một nốt liền trước nốt cùng cao độ để nối"
-                      onClick={toggleTieSelected}
-                    >
-                      <svg viewBox="0 0 36 16" width={26} height={14} aria-hidden="true">
-                        <path
-                          d="M4 5c7 9 21 9 28 0"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth={2.8}
-                          strokeLinecap="round"
-                        />
-                      </svg>
-                      <span>Dấu nối</span>
-                    </button>
-                  </div>
-                )}
+                {/* Extended 4-button row visible immediately (no hidden accordion!) */}
+                <div className="tbx-ext-grid" role="group" aria-label="Nốt mở rộng">
+                  {EXT_NOTES.map((item) => {
+                    const checked = !eraseMode && tool.base === item.base
+                    return (
+                      <button
+                        key={item.base}
+                        type="button"
+                        role="radio"
+                        aria-checked={checked}
+                        aria-label={item.label}
+                        className="tbx-tile tbx-tile-sm value-chip"
+                        onPointerDown={(e) => startValuePress(e, item.base)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            setDecorTool({ mode: 'off' })
+                            setTool({ base: item.base, dot: false })
+                          }
+                        }}
+                      >
+                        <NoteGlyph d={item.base} rest={tool.rest} size={22} />
+                        <span>{item.label}</span>
+                      </button>
+                    )
+                  })}
+                  <button
+                    type="button"
+                    className="tbx-tile tbx-tile-sm dot-chip"
+                    aria-pressed={!eraseMode && tool.dot}
+                    disabled={!canDot}
+                    aria-label={
+                      canDot ? `Chấm dôi: ${valueName((tool.base * 3) / 2, tool.rest)}` : 'Chấm dôi'
+                    }
+                    onClick={() => {
+                      setDecorTool({ mode: 'off' })
+                      setTool({ dot: !tool.dot })
+                    }}
+                  >
+                    <span className="tbx-dot-sym" aria-hidden="true">
+                      •
+                    </span>
+                    <span>Chấm dôi</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="tbx-tile tbx-tile-sm"
+                    aria-pressed={selectedTied}
+                    disabled={!tieAvailable}
+                    aria-label="Dấu nối"
+                    title="Chọn một nốt liền trước nốt cùng cao độ để nối"
+                    onClick={toggleTieSelected}
+                  >
+                    <svg viewBox="0 0 36 16" width={24} height={14} aria-hidden="true">
+                      <path
+                        d="M4 5c7 9 21 9 28 0"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={2.8}
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                    <span>Dấu nối</span>
+                  </button>
+                </div>
 
                 <div className="tbx-divider" aria-hidden="true" />
+
+                <button
+                  type="button"
+                  className="tbx-tile tbx-tile-row"
+                  aria-pressed={eraseMode}
+                  onClick={() => {
+                    setDecorTool({ mode: 'off' })
+                    setEraseMode(!eraseMode)
+                  }}
+                >
+                  <Icon name="tay" size={18} />
+                  <span>Tẩy nốt</span>
+                </button>
 
                 <button
                   type="button"
@@ -327,22 +378,22 @@ export function Toolbox({ openTab, onOpenTab, mobileOpen = false, onMobileClose 
                   />
                 </button>
 
-                <button
-                  type="button"
-                  className="tbx-tile tbx-tile-row"
-                  aria-pressed={eraseMode}
-                  onClick={() => {
-                    setDecorTool({ mode: 'off' })
-                    setEraseMode(!eraseMode)
-                  }}
-                >
-                  <Icon name="tay" size={18} />
-                  <span>Tẩy nốt</span>
-                </button>
+                {onOpenPianoAndRecord && (
+                  <button
+                    type="button"
+                    className="tbx-piano-rec-btn"
+                    onClick={onOpenPianoAndRecord}
+                  >
+                    <Icon name="dan" size={20} />
+                    <span>Mở đàn &amp; Ghi nốt</span>
+                  </button>
+                )}
               </div>
             )}
 
             {openTab === 'band' && <BandTab />}
+
+            {openTab === 'patterns' && <PatternsTab />}
 
             {openTab === 'decor' && (
               <div className="tbx-stack">
@@ -384,7 +435,7 @@ export function Toolbox({ openTab, onOpenTab, mobileOpen = false, onMobileClose 
               </div>
             )}
 
-            {openTab === 'settings' && <SettingsTab />}
+            {openTab === 'settings' && <SettingsTab onExportPng={onExportPng} />}
           </div>
         </div>
       )}

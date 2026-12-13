@@ -15,13 +15,12 @@ import {
   setTempoWord,
   setTimeSig,
   setTranspose,
-  setVolume,
 } from '@vonhac/core'
-import { apply, commit, getEditor, setMuted, useEditor } from '@/entities/score'
-import { setLiveTrack } from '@/features/playback'
-import { melodyMeta, percMeta } from '@/shared/lib/bandMeta'
+import { useRef } from 'react'
+import { apply, commit, getEditor, useEditor } from '@/entities/score'
+import { exportScore, importFile } from '@/features/library'
 import { setPrefs, usePrefs } from '@/shared/settings/prefs'
-import { InstrumentArt } from '@/shared/ui'
+import { Icon } from '@/shared/ui'
 
 const TIME_SIGS: ScoreTimeSig[] = ['2/4', '3/4', '4/4']
 const KEYS: { id: KeySig; short: string; label: string; acc: string }[] = [
@@ -32,11 +31,18 @@ const KEYS: { id: KeySig; short: string; label: string; acc: string }[] = [
 ]
 const TEMPO_WORDS = ['Vui tươi', 'Vừa phải', 'Chậm rãi', 'Nhanh vừa', 'Tha thiết']
 
-/** Flyout 4 ("Cài đặt"): meter, key, bar count, pickup, tempo words, per-track mixer & transpose. */
-export function SettingsTab() {
+export interface SettingsTabProps {
+  onExportPng?: () => void
+}
+
+/**
+ * Tab 5 ("Bài nhạc"): meter, key, bar count, pickup, tempo words, transpose,
+ * metronome & count-in toggles, plus direct 1-tap Export PNG / Print / Save / Open actions.
+ */
+export function SettingsTab({ onExportPng }: SettingsTabProps) {
   const score = useEditor((s) => s.score)
-  const muted = useEditor((s) => s.muted)
   const prefs = usePrefs()
+  const fileRef = useRef<HTMLInputElement>(null)
 
   const pickup = hasPickup(score)
   const normalBars = barCount(score) - (pickup ? 1 : 0)
@@ -60,26 +66,6 @@ export function SettingsTab() {
     const s = getEditor().score
     apply(removeBar(s, barCount(s) - 1))
   }
-
-  const handleVolume = (trackId: 'melody' | string, value: number) => {
-    commit(setVolume(getEditor().score, trackId, value), { history: false })
-    setLiveTrack(trackId, { volume: value })
-  }
-
-  const handleMute = (trackId: string) => {
-    const next = !muted[trackId]
-    setMuted(trackId, next)
-    setLiveTrack(trackId, { muted: next })
-  }
-
-  const allMelodies = [
-    { id: 'melody', instrument: score.melody.instrument, vol: score.volumes.melody },
-    ...score.extraMelodies.map((m) => ({
-      id: m.id,
-      instrument: m.instrument,
-      vol: score.volumes.rows[m.id] ?? 0.8,
-    })),
-  ]
 
   return (
     <div className="tbx-stack">
@@ -194,76 +180,6 @@ export function SettingsTab() {
         </div>
       </section>
 
-      <section className="tbx-sec" aria-label="Âm lượng các nhạc cụ">
-        <div className="tbx-sec-head">
-          <span className="tbx-sec-title">Âm lượng</span>
-        </div>
-        <div className="tbx-mixer-list">
-          {allMelodies.map((track) => {
-            const meta = melodyMeta(track.instrument)
-            const isMuted = !!muted[track.id]
-            return (
-              <div key={track.id} className="tbx-vol-row">
-                <button
-                  type="button"
-                  className="tbx-mini-btn"
-                  aria-label={
-                    isMuted ? `Bật tiếng ${meta.shortName}` : `Tắt tiếng ${meta.shortName}`
-                  }
-                  aria-pressed={isMuted}
-                  onClick={() => handleMute(track.id)}
-                >
-                  <InstrumentArt id={track.instrument} size={20} />
-                  {isMuted && <span className="tbx-mute-slash" aria-hidden="true" />}
-                </button>
-                <span className="tbx-vol-label">{meta.shortName}</span>
-                <input
-                  type="range"
-                  className="tbx-slider"
-                  aria-label={`Âm lượng ${meta.shortName}`}
-                  min={0}
-                  max={100}
-                  value={Math.round(track.vol * 100)}
-                  onChange={(e) => handleVolume(track.id, Number(e.target.value) / 100)}
-                />
-              </div>
-            )
-          })}
-
-          {score.rhythm.map((row) => {
-            const meta = percMeta(row.instrument)
-            const isMuted = !!muted[row.id]
-            const vol = score.volumes.rows[row.id] ?? 0.8
-            return (
-              <div key={row.id} className="tbx-vol-row">
-                <button
-                  type="button"
-                  className="tbx-mini-btn"
-                  aria-label={
-                    isMuted ? `Bật tiếng ${meta.shortName}` : `Tắt tiếng ${meta.shortName}`
-                  }
-                  aria-pressed={isMuted}
-                  onClick={() => handleMute(row.id)}
-                >
-                  <InstrumentArt id={row.instrument} size={20} />
-                  {isMuted && <span className="tbx-mute-slash" aria-hidden="true" />}
-                </button>
-                <span className="tbx-vol-label">{meta.shortName}</span>
-                <input
-                  type="range"
-                  className="tbx-slider"
-                  aria-label={`Âm lượng ${meta.shortName}`}
-                  min={0}
-                  max={100}
-                  value={Math.round(vol * 100)}
-                  onChange={(e) => handleVolume(row.id, Number(e.target.value) / 100)}
-                />
-              </div>
-            )
-          })}
-        </div>
-      </section>
-
       <section className="tbx-sec" aria-label="Dịch giọng và nhịp máy">
         <div className="tbx-sec-head">
           <span className="tbx-sec-title">Dịch giọng (bán âm)</span>
@@ -313,6 +229,49 @@ export function SettingsTab() {
           <span>Đếm 1·2 trước khi phát</span>
           <span className="tbx-switch-pill" data-on={prefs.countIn ? 'true' : 'false'} />
         </button>
+      </section>
+
+      <div className="tbx-divider" aria-hidden="true" />
+
+      <section className="tbx-sec" aria-label="Lưu và xuất bản nhạc">
+        <div className="tbx-sec-head">
+          <span className="tbx-sec-title">Xuất & tệp bài</span>
+        </div>
+        <div className="tbx-action-grid">
+          {onExportPng && (
+            <button type="button" className="tbx-action-tile" onClick={onExportPng}>
+              <Icon name="tai-xuong" size={18} />
+              <span>Xuất ảnh PNG</span>
+            </button>
+          )}
+          <button type="button" className="tbx-action-tile" onClick={() => window.print()}>
+            <Icon name="in" size={18} />
+            <span>In bài</span>
+          </button>
+          <button type="button" className="tbx-action-tile" onClick={() => exportScore()}>
+            <Icon name="tai-xuong" size={18} />
+            <span>Lưu tệp</span>
+          </button>
+          <button
+            type="button"
+            className="tbx-action-tile"
+            onClick={() => fileRef.current?.click()}
+          >
+            <Icon name="tai-len" size={18} />
+            <span>Mở tệp</span>
+          </button>
+        </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            if (f) void importFile(f)
+            e.target.value = ''
+          }}
+        />
       </section>
     </div>
   )

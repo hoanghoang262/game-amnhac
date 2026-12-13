@@ -246,10 +246,36 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
-const hasAnyLyric = (bars: readonly ScoreNote[][]): boolean =>
-  bars.some((bar) =>
-    bar.some((n) => n.lyric?.some((s) => typeof s === 'string' && s.trim() !== '')),
-  )
+const SOLFEGE_TOKENS = new Set(['đô', 'rê', 'mi', 'pha', 'fa', 'son', 'la', 'si'])
+
+const isSolfegeToken = (s: string): boolean => SOLFEGE_TOKENS.has(s.trim().toLowerCase())
+
+/**
+ * True when a v3 score has at least one real sung lyric (any lyric on verse > 0, or any verse-0
+ * syllable that is not a pure Vietnamese solfège token). Old v3 examples stored solfège in
+ * `lyric[0]`, so migrating them with `showLyrics: false` avoids duplicating `showNoteNames` while
+ * keeping the underlying lyric data intact.
+ */
+const hasNonSolfegeLyric = (bars: readonly ScoreNote[][]): boolean => {
+  let foundAny = false
+  let allVerse0Solfege = true
+  for (const bar of bars) {
+    for (const n of bar) {
+      if (!n.lyric) continue
+      for (let v = 0; v < n.lyric.length; v++) {
+        const s = n.lyric[v]
+        if (typeof s !== 'string') continue
+        const trimmed = s.trim()
+        if (trimmed === '') continue
+        foundAny = true
+        if (v > 0 || !isSolfegeToken(trimmed)) {
+          allVerse0Solfege = false
+        }
+      }
+    }
+  }
+  return foundAny && !allVerse0Solfege
+}
 
 /**
  * Structural validation of unknown data (storage or an imported file) into a v4 Score. Accepts v4
@@ -562,7 +588,7 @@ function parseV3OrV4(data: Record<string, unknown>, version: number): ScoreParse
   let showNoteNames: boolean
   let decor: ScoreDecor
   if (version === 3) {
-    showLyrics = hasAnyLyric(bars)
+    showLyrics = hasNonSolfegeLyric(bars)
     showNoteNames = true
     decor = defaultScoreDecor()
   } else {
