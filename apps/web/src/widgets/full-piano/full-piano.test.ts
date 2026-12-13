@@ -2,13 +2,17 @@ import { MIDI_C3, MIDI_C4, MIDI_C5, MIDI_C6 } from '@vonhac/core'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { DanBauSurface } from './DanBauSurface'
+import { FluteSurface } from './FluteSurface'
 import { FullPiano } from './FullPiano'
 import {
+  clampKeyFocusOctave,
   codeToMidi,
   codeToOctaveShift,
   codeToPercId,
   defaultFullStartOctave,
   formatFullKeyLabel,
+  formatKeyboardZoneRange,
   getPlaygroundInstrumentMeta,
   graduatedRatio,
   isEditableTarget,
@@ -20,9 +24,11 @@ import {
   percIdToMeta,
   resolvePlaygroundInstrument,
   shiftFullStartOctave,
+  shiftKeyboardFocus,
   sliceFullOctaveWindow,
 } from './keyboardMap'
 import { LiveBeatStage } from './LiveBeatStage'
+import { XylophoneSurface } from './XylophoneSurface'
 
 const OS_EMOJI_RE = /\p{Extended_Pictographic}/u
 
@@ -120,6 +126,94 @@ describe('full-piano computer keyboard to MIDI mapping', () => {
 
     expect(formatFullKeyLabel(65, 'solfege')).toBe('Pha')
     expect(formatFullKeyLabel(60, 'letter')).toBe('C4')
+  })
+
+  it('decouples keyFocusOctave inside 2-octave and 3-octave frames so Z/X reaches every note C3..C6', () => {
+    const ALL_PLAYABLE_CODES = [
+      'KeyA',
+      'KeyW',
+      'KeyS',
+      'KeyE',
+      'KeyD',
+      'KeyF',
+      'KeyT',
+      'KeyG',
+      'KeyY',
+      'KeyH',
+      'KeyU',
+      'KeyJ',
+      'KeyK',
+      'KeyO',
+      'KeyL',
+      'KeyP',
+      'Semicolon',
+      'Quote',
+    ]
+
+    // 2-octave default C4..C6: pressing X moves focus inside the frame to C5..C6 without moving startOctave
+    const s1 = shiftKeyboardFocus(2, 4, 4, 1)
+    expect(s1).toEqual({ startOctave: 4, keyFocusOctave: 5 })
+    // Son 5 (79), La 5 (81), Si 5 (83), Đô 6 (84) and upper black keys now have keycaps!
+    expect(midiToKeyCap(79, s1.keyFocusOctave)).toBe('G')
+    expect(midiToKeyCap(80, s1.keyFocusOctave)).toBe('Y')
+    expect(midiToKeyCap(81, s1.keyFocusOctave)).toBe('H')
+    expect(midiToKeyCap(82, s1.keyFocusOctave)).toBe('U')
+    expect(midiToKeyCap(83, s1.keyFocusOctave)).toBe('J')
+    expect(midiToKeyCap(84, s1.keyFocusOctave)).toBe('K')
+
+    // Pressing Z steps back down inside C4..C6 first, then shifts frame to C3..C5 at the left edge
+    const s2 = shiftKeyboardFocus(2, s1.startOctave, s1.keyFocusOctave, -1)
+    expect(s2).toEqual({ startOctave: 4, keyFocusOctave: 4 })
+    const s3 = shiftKeyboardFocus(2, s2.startOctave, s2.keyFocusOctave, -1)
+    expect(s3).toEqual({ startOctave: 3, keyFocusOctave: 3 })
+    // At global bottom C3, further Z stays clamped
+    expect(shiftKeyboardFocus(2, s3.startOctave, s3.keyFocusOctave, -1)).toEqual({
+      startOctave: 3,
+      keyFocusOctave: 3,
+    })
+
+    // 3-octave C3..C6: Z/X steps smoothly C3 -> C4 -> C5 and back without moving the 3-octave frame
+    const o3Up1 = shiftKeyboardFocus(3, 3, 3, 1)
+    expect(o3Up1).toEqual({ startOctave: 3, keyFocusOctave: 4 })
+    const o3Up2 = shiftKeyboardFocus(3, o3Up1.startOctave, o3Up1.keyFocusOctave, 1)
+    expect(o3Up2).toEqual({ startOctave: 3, keyFocusOctave: 5 })
+    expect(shiftKeyboardFocus(3, o3Up2.startOctave, o3Up2.keyFocusOctave, 1)).toEqual({
+      startOctave: 3,
+      keyFocusOctave: 5,
+    })
+    const o3Down1 = shiftKeyboardFocus(3, o3Up2.startOctave, o3Up2.keyFocusOctave, -1)
+    expect(o3Down1).toEqual({ startOctave: 3, keyFocusOctave: 4 })
+    const o3Down2 = shiftKeyboardFocus(3, o3Down1.startOctave, o3Down1.keyFocusOctave, -1)
+    expect(o3Down2).toEqual({ startOctave: 3, keyFocusOctave: 3 })
+
+    // Verify EVERY chromatic MIDI note from C3 (48) to C6 (84) is reachable in 3-octave & 2-octave modes
+    for (const zoom of [2, 3] as const) {
+      const reachable = new Set<number>()
+      let state = {
+        startOctave: defaultFullStartOctave(zoom),
+        keyFocusOctave: defaultFullStartOctave(zoom),
+      }
+      // Walk all the way down via Z, then all the way up via X
+      for (let i = 0; i < 4; i++)
+        state = shiftKeyboardFocus(zoom, state.startOctave, state.keyFocusOctave, -1)
+      for (let step = 0; step < 4; step++) {
+        for (const code of ALL_PLAYABLE_CODES) {
+          const m = codeToMidi(code, state.keyFocusOctave)
+          if (m !== null) reachable.add(m)
+        }
+        state = shiftKeyboardFocus(zoom, state.startOctave, state.keyFocusOctave, 1)
+      }
+      for (let midi = MIDI_C3; midi <= MIDI_C6; midi++) {
+        expect(reachable.has(midi)).toBe(true)
+      }
+    }
+
+    // Clamp & zone range formatting
+    expect(clampKeyFocusOctave(2, 3, 5)).toBe(4)
+    expect(clampKeyFocusOctave(1, 4, 5)).toBe(4)
+    expect(formatKeyboardZoneRange(4, sliceFullOctaveWindow(2, 4))).toBe('Đô 4 – Pha 5')
+    expect(formatKeyboardZoneRange(5, sliceFullOctaveWindow(2, 4))).toBe('Đô 5 – Đô 6')
+    expect(formatKeyboardZoneRange(3, sliceFullOctaveWindow(3, 3))).toBe('Đô 3 – Pha 4')
   })
 })
 
@@ -241,10 +335,55 @@ describe('FullPiano 5-surface rendering & zero-emoji contract', () => {
       } else {
         // Melodic controls & LiveStaff shown for all 4 melodic surfaces
         expect(html).toContain('fp-controls')
+        expect(html).toContain('Phím tắt')
+        expect(html).toContain('Phím máy tính: Đô 4 – Pha 5 (Z / X đổi quãng)')
         expect(html).toContain('fp-staff-svg')
         expect(html).toContain('data-midi="60"')
       }
     }
+  })
+
+  it('reflects keyFocusOctave and showKeyHints toggle across Xylophone, Flute, and DanBau surfaces', () => {
+    const win = sliceFullOctaveWindow(2, 4) // C4..C6
+    const dummyRef = { current: null }
+
+    const xyloFocused = renderToStaticMarkup(
+      createElement(XylophoneSurface, {
+        surfaceRef: dummyRef,
+        win,
+        labelMode: 'solfege',
+        keyFocusOctave: 5,
+        showKeyHints: true,
+      }),
+    )
+    expect(xyloFocused).toContain('Phím máy tính: Đô 5 – Đô 6 (Z / X đổi quãng)')
+    expect(xyloFocused).toContain('fp-xylo-cap')
+
+    const fluteHidden = renderToStaticMarkup(
+      createElement(FluteSurface, {
+        surfaceRef: dummyRef,
+        win,
+        labelMode: 'solfege',
+        keyFocusOctave: 5,
+        showKeyHints: false,
+      }),
+    )
+    expect(fluteHidden).not.toContain('fp-sao-cap')
+    expect(fluteHidden).not.toContain('fp-key-zone-pill')
+
+    const danBauFocused = renderToStaticMarkup(
+      createElement(DanBauSurface, {
+        surfaceRef: dummyRef,
+        win,
+        labelMode: 'solfege',
+        activeMidis: [],
+        lastNote: null,
+        keyFocusOctave: 5,
+        showKeyHints: true,
+      }),
+    )
+    expect(danBauFocused).toContain('Phím máy tính: Đô 5 – Đô 6 (Z / X đổi quãng)')
+    expect(danBauFocused).toContain('fp-db-cap')
   })
 
   it('renders LiveBeatStage active hit readout and recent hit trail without OS emojis', () => {

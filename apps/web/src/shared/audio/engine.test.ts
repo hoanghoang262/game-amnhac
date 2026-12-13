@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { AudioEngine } from './engine'
+import { AudioEngine, sustainDurationFor, type TimbreId } from './engine'
 
 /** A permissive fake node: any property is a param-like function, so the engine never throws. */
 function node(): unknown {
@@ -80,5 +80,56 @@ describe('AudioEngine voices', () => {
     const inner = internals(e).voices
     expect(inner[0]?.releasing).toBe(true)
     expect(inner[1]?.releasing).toBe(true)
+  })
+
+  it('applies crisp short decay when sustain is off and lush 2.6s–3.2s sustain tail across all 4 melodic timbres', async () => {
+    const melodicTimbres: readonly TimbreId[] = ['piano', 'xylophone', 'sao', 'dan-bau']
+
+    for (const timbre of melodicTimbres) {
+      expect(sustainDurationFor(timbre, false)).toBeGreaterThanOrEqual(0.55)
+      expect(sustainDurationFor(timbre, false)).toBeLessThanOrEqual(0.75)
+      expect(sustainDurationFor(timbre, true)).toBeGreaterThanOrEqual(2.6)
+      expect(sustainDurationFor(timbre, true)).toBeLessThanOrEqual(3.2)
+
+      // Live playNote + quick release: sustain=false vs sustain=true
+      const shortEngine = new AudioEngine()
+      await shortEngine.unlock()
+      const shortVoice = shortEngine.playNote(timbre, 60, { sustain: false })
+      shortVoice?.release()
+      const shortStopAt = internals(shortEngine).voices[0]?.stopAt ?? 0
+
+      const longEngine = new AudioEngine()
+      await longEngine.unlock()
+      longEngine.setSustain(true)
+      const longVoice = longEngine.playNote(timbre, 60, { sustain: true })
+      longVoice?.release()
+      const longStopAt = internals(longEngine).voices[0]?.stopAt ?? 0
+
+      // Sustain OFF: crisp release around 0.55s–0.76s
+      expect(shortStopAt).toBeGreaterThanOrEqual(0.55)
+      expect(shortStopAt).toBeLessThanOrEqual(0.8)
+      // Sustain ON: unmistakable resonant tail >= 2.7s (3.5x–5x longer)
+      expect(longStopAt).toBeGreaterThanOrEqual(2.7)
+      expect(longStopAt).toBeLessThanOrEqual(3.4)
+      expect(longStopAt - shortStopAt).toBeGreaterThanOrEqual(2.0)
+
+      // Turning sustain off damps sustained voices cleanly
+      expect(internals(longEngine).sustained.size).toBe(1)
+      longEngine.setSustain(false)
+      expect(internals(longEngine).sustained.size).toBe(0)
+      expect(internals(longEngine).voices[0]?.stopAt).toBeLessThanOrEqual(0.25)
+
+      // Scheduled noteWith also honors sustain option cleanly
+      const previewShort = new AudioEngine()
+      await previewShort.unlock()
+      previewShort.noteWith(timbre, 72, 0, 0.65, undefined, 0.8, { sustain: false })
+      const previewLong = new AudioEngine()
+      await previewLong.unlock()
+      previewLong.noteWith(timbre, 72, 0, 2.8, undefined, 0.8, { sustain: true })
+      const pShortStop = internals(previewShort).voices[0]?.stopAt ?? 0
+      const pLongStop = internals(previewLong).voices[0]?.stopAt ?? 0
+      expect(pLongStop).toBeGreaterThanOrEqual(2.7)
+      expect(pLongStop - pShortStop).toBeGreaterThanOrEqual(1.6)
+    }
   })
 })

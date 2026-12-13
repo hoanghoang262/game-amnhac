@@ -4,6 +4,7 @@ import {
   type FullLabelMode,
   type FullOctaveWindow,
   formatFullKeyLabel,
+  formatKeyboardZoneRange,
   graduatedRatio,
   midiToKeyCap,
 } from './keyboardMap'
@@ -12,6 +13,9 @@ export interface FluteSurfaceProps {
   surfaceRef: RefObject<HTMLDivElement | null>
   win: FullOctaveWindow
   labelMode: FullLabelMode
+  keyFocusOctave?: number
+  showKeyHints?: boolean
+  keyZoneLabel?: string
 }
 
 /**
@@ -19,13 +23,26 @@ export interface FluteSurfaceProps {
  * Graduated golden bamboo segments with authentic node rings, woven rattan cords across the pipes,
  * rainbow pitch bands with solfège labels, and warm golden breath-shimmer glow at each mouthpiece.
  */
-export function FluteSurface({ surfaceRef, win, labelMode }: FluteSurfaceProps) {
+export function FluteSurface({
+  surfaceRef,
+  win,
+  labelMode,
+  keyFocusOctave = win.startOctave,
+  showKeyHints = true,
+  keyZoneLabel,
+}: FluteSurfaceProps) {
   const count = win.whites.length
+  const zoneText = keyZoneLabel ?? formatKeyboardZoneRange(keyFocusOctave, win)
 
   return (
     <section className="fp-case fp-case-sao" data-surface="sao" aria-label="Sáo trúc đồng quê">
       <div className="fp-case-bar">
         <span className="fp-case-title">Sáo Trúc Đồng Quê</span>
+        {showKeyHints && (
+          <span className="fp-key-zone-pill" data-focus-octave={keyFocusOctave}>
+            Phím máy tính: {zoneText} (Z / X đổi quãng)
+          </span>
+        )}
         <span className="fp-case-range">{win.rangeLabel}</span>
       </div>
 
@@ -42,7 +59,7 @@ export function FluteSurface({ surfaceRef, win, labelMode }: FluteSurfaceProps) 
           onContextMenu={(e) => e.preventDefault()}
         >
           {win.whites.map((k, idx) => {
-            const cap = midiToKeyCap(k.midi, win.startOctave)
+            const cap = showKeyHints ? midiToKeyCap(k.midi, keyFocusOctave) : null
             const heightPct = graduatedRatio(idx, count, 58, 100)
             const color = noteColor(k.midi) ?? '#e53935'
             const ink = noteInk(k.midi)
@@ -52,6 +69,7 @@ export function FluteSurface({ surfaceRef, win, labelMode }: FluteSurfaceProps) 
                 className="fp-sao-pipe"
                 data-midi={k.midi}
                 data-mid-c={k.midi === MIDI_C4 ? 'true' : undefined}
+                data-key-zone={cap ? 'true' : undefined}
                 role="button"
                 tabIndex={-1}
                 aria-label={noteNameWithOctave(k.midi, 'solfege')}

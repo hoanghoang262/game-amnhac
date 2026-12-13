@@ -4,6 +4,7 @@ import {
   type FullLabelMode,
   type FullOctaveWindow,
   formatFullKeyLabel,
+  formatKeyboardZoneRange,
   midiToKeyCap,
 } from './keyboardMap'
 
@@ -13,6 +14,9 @@ export interface DanBauSurfaceProps {
   labelMode: FullLabelMode
   activeMidis: readonly number[]
   lastNote: { midi: number; seq: number } | null
+  keyFocusOctave?: number
+  showKeyHints?: boolean
+  keyZoneLabel?: string
 }
 
 /**
@@ -27,8 +31,12 @@ export function DanBauSurface({
   labelMode,
   activeMidis,
   lastNote,
+  keyFocusOctave = win.startOctave,
+  showKeyHints = true,
+  keyZoneLabel,
 }: DanBauSurfaceProps) {
   const uid = useId().replace(/:/g, '')
+  const zoneText = keyZoneLabel ?? formatKeyboardZoneRange(keyFocusOctave, win)
   const isVibrating = activeMidis.length > 0
   const latestActiveMidi = activeMidis.at(-1)
   const activeColor =
@@ -48,6 +56,11 @@ export function DanBauSurface({
     >
       <div className="fp-case-bar">
         <span className="fp-case-title">Đàn Bầu Việt Nam</span>
+        {showKeyHints && (
+          <span className="fp-key-zone-pill" data-focus-octave={keyFocusOctave}>
+            Phím máy tính: {zoneText} (Z / X đổi quãng)
+          </span>
+        )}
         <span className="fp-case-range">{win.rangeLabel}</span>
       </div>
 
@@ -146,7 +159,7 @@ export function DanBauSurface({
             onContextMenu={(e) => e.preventDefault()}
           >
             {win.whites.map((k) => {
-              const cap = midiToKeyCap(k.midi, win.startOctave)
+              const cap = showKeyHints ? midiToKeyCap(k.midi, keyFocusOctave) : null
               const color = noteColor(k.midi) ?? '#e53935'
               const ink = noteInk(k.midi)
               return (
@@ -155,6 +168,7 @@ export function DanBauSurface({
                   className="fp-db-fret"
                   data-midi={k.midi}
                   data-mid-c={k.midi === MIDI_C4 ? 'true' : undefined}
+                  data-key-zone={cap ? 'true' : undefined}
                   role="button"
                   tabIndex={-1}
                   aria-label={noteNameWithOctave(k.midi, 'solfege')}

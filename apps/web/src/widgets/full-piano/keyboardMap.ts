@@ -224,6 +224,8 @@ export function graduatedRatio(
 
 export const FULL_MIN_OCTAVE = 3
 export const FULL_MAX_OCTAVE = 6
+export const KEY_FOCUS_MIN_OCTAVE = FULL_MIN_OCTAVE
+export const KEY_FOCUS_MAX_OCTAVE = 5
 
 const ALL_KEYS: readonly PianoKey[] = pianoKeys()
 
@@ -295,6 +297,62 @@ export function shiftFullStartOctave(
   delta: -1 | 1,
 ): number {
   return clampFullStartOctave(zoom, startOctave + delta)
+}
+
+/** Clamp the computer-keyboard focus octave inside the currently visible octave window. */
+export function clampKeyFocusOctave(
+  zoom: FullOctaveZoom,
+  startOctave: number,
+  keyFocusOctave: number,
+): number {
+  const start = clampFullStartOctave(zoom, startOctave)
+  const minFocus = start
+  const maxFocus = Math.min(KEY_FOCUS_MAX_OCTAVE, start + zoom - 1)
+  return Math.max(minFocus, Math.min(maxFocus, Math.round(keyFocusOctave)))
+}
+
+/**
+ * Shift computer-keyboard focus (`Z` / `X`) by 1 octave:
+ * Moves `keyFocusOctave` inside the visible 2/3-octave frame FIRST, and only shifts the
+ * visible window `startOctave` once `keyFocusOctave` reaches the edge of the visible frame.
+ */
+export function shiftKeyboardFocus(
+  zoom: FullOctaveZoom,
+  startOctave: number,
+  keyFocusOctave: number,
+  delta: -1 | 1,
+): { startOctave: number; keyFocusOctave: number } {
+  const curStart = clampFullStartOctave(zoom, startOctave)
+  const curFocus = clampKeyFocusOctave(zoom, curStart, keyFocusOctave)
+  const minFocusInFrame = curStart
+  const maxFocusInFrame = Math.min(KEY_FOCUS_MAX_OCTAVE, curStart + zoom - 1)
+  const targetFocus = curFocus + delta
+
+  if (targetFocus >= minFocusInFrame && targetFocus <= maxFocusInFrame) {
+    return { startOctave: curStart, keyFocusOctave: targetFocus }
+  }
+
+  const nextStart = shiftFullStartOctave(zoom, curStart, delta)
+  if (nextStart === curStart) {
+    return { startOctave: curStart, keyFocusOctave: curFocus }
+  }
+
+  const nextFocus = clampKeyFocusOctave(zoom, nextStart, targetFocus)
+  return { startOctave: nextStart, keyFocusOctave: nextFocus }
+}
+
+/** Format the Vietnamese solfège range currently covered by computer keys `A..'` inside `win`. */
+export function formatKeyboardZoneRange(
+  keyFocusOctave: number,
+  win: Pick<FullOctaveWindow, 'minMidi' | 'maxMidi'>,
+): string {
+  const clampedFocus = Math.max(
+    KEY_FOCUS_MIN_OCTAVE,
+    Math.min(KEY_FOCUS_MAX_OCTAVE, Math.round(keyFocusOctave)),
+  )
+  const startMidi = Math.max(win.minMidi, (clampedFocus + 1) * 12)
+  const endMidi = Math.min(win.maxMidi, (FULL_MAX_OCTAVE + 1) * 12, (clampedFocus + 1) * 12 + 17)
+  return `${noteNameWithOctave(startMidi, 'solfege')} – ${noteNameWithOctave(endMidi, 'solfege')}`
 }
 
 export function sliceFullOctaveWindow(zoom: FullOctaveZoom, startOctave: number): FullOctaveWindow {

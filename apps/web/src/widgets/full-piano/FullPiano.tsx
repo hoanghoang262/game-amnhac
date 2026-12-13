@@ -2,12 +2,13 @@ import type { PercId } from '@vonhac/contracts'
 import { MIDI_C4, noteColor, noteNameWithOctave } from '@vonhac/core'
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ART } from '@/shared/assets/art'
-import { audio, previewPerc, type TimbreId } from '@/shared/audio'
+import { audio, previewPerc, type TimbreId, type Voice } from '@/shared/audio'
 import { InstrumentArt } from '@/shared/ui'
 import { DanBauSurface } from './DanBauSurface'
 import { FluteSurface } from './FluteSurface'
 import {
   clampFullStartOctave,
+  clampKeyFocusOctave,
   codeToMidi,
   codeToOctaveShift,
   codeToPercId,
@@ -15,6 +16,7 @@ import {
   type FullLabelMode,
   type FullOctaveZoom,
   formatFullKeyLabel,
+  formatKeyboardZoneRange,
   getPlaygroundInstrumentMeta,
   isEditableTarget,
   type MelodicSurfaceId,
@@ -23,6 +25,7 @@ import {
   type PlaygroundInstrumentId,
   resolvePlaygroundInstrument,
   shiftFullStartOctave,
+  shiftKeyboardFocus,
   sliceFullOctaveWindow,
 } from './keyboardMap'
 import { LiveBeatStage, type PercHitRecord } from './LiveBeatStage'
@@ -69,7 +72,9 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
   )
   const [zoom, setZoom] = useState<FullOctaveZoom>(2)
   const [startOctave, setStartOctave] = useState<number>(() => defaultFullStartOctave(2))
+  const [keyFocusOctave, setKeyFocusOctave] = useState<number>(() => defaultFullStartOctave(2))
   const [sustain, setSustain] = useState(false)
+  const [showKeyHints, setShowKeyHints] = useState(true)
   const [labelMode, setLabelMode] = useState<FullLabelMode>('solfege')
   const [activeMidis, setActiveMidis] = useState<number[]>([])
   const [lastNote, setLastNote] = useState<{ midi: number; seq: number } | null>(null)
@@ -89,6 +94,8 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
   sustainRef.current = sustain
   const startOctaveRef = useRef(startOctave)
   startOctaveRef.current = startOctave
+  const keyFocusOctaveRef = useRef(keyFocusOctave)
+  keyFocusOctaveRef.current = keyFocusOctave
   const zoomRef = useRef(zoom)
   zoomRef.current = zoom
   const onNotePressRef = useRef(onNotePress)
@@ -97,16 +104,39 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
   const isPercussion = surface === 'percussion'
   const currentMeta = getPlaygroundInstrumentMeta(surface)
   const win = useMemo(() => sliceFullOctaveWindow(zoom, startOctave), [zoom, startOctave])
+  const keyZoneLabel = useMemo(
+    () => formatKeyboardZoneRange(keyFocusOctave, win),
+    [keyFocusOctave, win],
+  )
+
+  useEffect(() => {
+    audio.setSustain(sustain)
+  }, [sustain])
+
+  useEffect(() => {
+    return () => {
+      audio.setSustain(false)
+    }
+  }, [])
 
   const handleZoomChange = (nextZoom: FullOctaveZoom) => {
-    setZoom(nextZoom)
-    setStartOctave((prev) =>
+    const nextStart =
       nextZoom === 3
         ? 3
         : zoom === 3
           ? defaultFullStartOctave(nextZoom)
-          : clampFullStartOctave(nextZoom, prev),
+          : clampFullStartOctave(nextZoom, startOctave)
+    setZoom(nextZoom)
+    setStartOctave(nextStart)
+    setKeyFocusOctave((prevFocus) =>
+      nextZoom === 3 ? nextStart : clampKeyFocusOctave(nextZoom, nextStart, prevFocus),
     )
+  }
+
+  const handleWindowShift = (delta: -1 | 1) => {
+    const nextStart = shiftFullStartOctave(zoom, startOctave, delta)
+    setStartOctave(nextStart)
+    setKeyFocusOctave((prevFocus) => clampKeyFocusOctave(zoom, nextStart, prevFocus))
   }
 
   const syncActiveList = useCallback((counts: Map<number, number>) => {
@@ -166,7 +196,10 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
       return
     }
     void audio.unlock()
-    audio.noteWith(next, MIDI_C4, audio.now() + 0.005, sustainRef.current ? 1.8 : 0.7)
+    const isSustain = sustainRef.current
+    audio.noteWith(next, MIDI_C4, audio.now() + 0.005, isSustain ? 2.8 : 0.65, undefined, 0.8, {
+      sustain: isSustain,
+    })
   }
 
   // Melodic surfaces: multitouch pointer + glissando + computer keyboard (A–L / W–P / Z–X)
@@ -176,6 +209,7 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
     if (!keysEl) return
 
     const heldSources = new Map<string, number>()
+    const heldVoices = new Map<string, Voice>()
     const midiCounts = new Map<number, number>()
 
     const paintKey = (midi: number, down: boolean) => {
@@ -195,10 +229,9 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
       seqRef.current += 1
       setLastNote({ midi, seq: seqRef.current })
 
-      void audio.unlock()
       const timbre = surfaceIdRef.current as MelodicSurfaceId
-      const duration = sustainRef.current ? 2.4 : timbre === 'xylophone' ? 0.65 : 0.95
-      audio.noteWith(timbre, midi, audio.now() + 0.005, duration)
+      const voice = audio.playNote(timbre, midi, { sustain: sustainRef.current })
+      if (voice) heldVoices.set(source, voice)
       onNotePressRef.current?.(midi)
     }
 
@@ -206,6 +239,11 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
       const midi = heldSources.get(source)
       if (midi === undefined) return
       heldSources.delete(source)
+      const voice = heldVoices.get(source)
+      if (voice) {
+        heldVoices.delete(source)
+        voice.release()
+      }
       const next = Math.max(0, (midiCounts.get(midi) ?? 1) - 1)
       if (next === 0) {
         midiCounts.delete(midi)
@@ -260,13 +298,20 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || isEditableTarget(e.target)) return
       const shift = codeToOctaveShift(e.code)
       if (shift !== null) {
-        if (zoomRef.current < 3) {
-          e.preventDefault()
-          setStartOctave((o) => shiftFullStartOctave(zoomRef.current, o, shift))
-        }
+        e.preventDefault()
+        const next = shiftKeyboardFocus(
+          zoomRef.current,
+          startOctaveRef.current,
+          keyFocusOctaveRef.current,
+          shift,
+        )
+        startOctaveRef.current = next.startOctave
+        keyFocusOctaveRef.current = next.keyFocusOctave
+        setStartOctave(next.startOctave)
+        setKeyFocusOctave(next.keyFocusOctave)
         return
       }
-      const midi = codeToMidi(e.code, startOctaveRef.current)
+      const midi = codeToMidi(e.code, keyFocusOctaveRef.current)
       if (midi === null) return
       e.preventDefault()
       press(`k${e.code}`, midi)
@@ -335,7 +380,14 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
   } as CSSProperties
 
   return (
-    <div className="full-piano" data-zoom={zoom} data-active-surface={surface} style={woodStyle}>
+    <div
+      className="full-piano"
+      data-zoom={zoom}
+      data-active-surface={surface}
+      data-focus-octave={keyFocusOctave}
+      data-key-hints={showKeyHints ? 'on' : 'off'}
+      style={woodStyle}
+    >
       {/* Top Strip: 5 Large Tactile Instrument Cards + Melodic Controls */}
       <header className="fp-top">
         <div className="fp-instruments" role="radiogroup" aria-label="Chọn nhạc cụ">
@@ -366,7 +418,7 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
                   className="fp-ctrl-btn fp-shift-btn"
                   aria-label="Quãng thấp hơn"
                   disabled={!win.canShiftLeft}
-                  onClick={() => setStartOctave((o) => shiftFullStartOctave(zoom, o, -1))}
+                  onClick={() => handleWindowShift(-1)}
                 >
                   <ChevronIcon dir="left" />
                 </button>
@@ -395,7 +447,7 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
                   className="fp-ctrl-btn fp-shift-btn"
                   aria-label="Quãng cao hơn"
                   disabled={!win.canShiftRight}
-                  onClick={() => setStartOctave((o) => shiftFullStartOctave(zoom, o, 1))}
+                  onClick={() => handleWindowShift(1)}
                 >
                   <ChevronIcon dir="right" />
                 </button>
@@ -409,6 +461,15 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
               onClick={() => setSustain((s) => !s)}
             >
               Ngân
+            </button>
+
+            <button
+              type="button"
+              className="fp-ctrl-btn"
+              aria-pressed={showKeyHints}
+              onClick={() => setShowKeyHints((v) => !v)}
+            >
+              Phím tắt
             </button>
 
             <button
@@ -444,6 +505,11 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
         >
           <div className="fp-case-bar">
             <span className="fp-case-title">Đàn Cầu Vồng</span>
+            {showKeyHints && (
+              <span className="fp-key-zone-pill" data-focus-octave={keyFocusOctave}>
+                Phím máy tính: {keyZoneLabel} (Z / X đổi quãng)
+              </span>
+            )}
             <span className="fp-case-range">{win.rangeLabel}</span>
           </div>
 
@@ -464,13 +530,14 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
               onContextMenu={(e) => e.preventDefault()}
             >
               {win.whites.map((k) => {
-                const cap = midiToKeyCap(k.midi, win.startOctave)
+                const cap = showKeyHints ? midiToKeyCap(k.midi, keyFocusOctave) : null
                 return (
                   <div
                     key={k.midi}
                     className="fp-key fp-key-white"
                     data-midi={k.midi}
                     data-mid-c={k.midi === MIDI_C4 ? 'true' : undefined}
+                    data-key-zone={cap ? 'true' : undefined}
                     role="button"
                     tabIndex={-1}
                     aria-label={noteNameWithOctave(k.midi, 'solfege')}
@@ -487,12 +554,13 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
                 )
               })}
               {win.blacks.map((k) => {
-                const cap = midiToKeyCap(k.midi, win.startOctave)
+                const cap = showKeyHints ? midiToKeyCap(k.midi, keyFocusOctave) : null
                 return (
                   <div
                     key={k.midi}
                     className="fp-key fp-key-black"
                     data-midi={k.midi}
+                    data-key-zone={cap ? 'true' : undefined}
                     role="button"
                     tabIndex={-1}
                     aria-label={noteNameWithOctave(k.midi, 'solfege')}
@@ -512,11 +580,25 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
       )}
 
       {surface === 'xylophone' && (
-        <XylophoneSurface surfaceRef={surfaceRef} win={win} labelMode={labelMode} />
+        <XylophoneSurface
+          surfaceRef={surfaceRef}
+          win={win}
+          labelMode={labelMode}
+          keyFocusOctave={keyFocusOctave}
+          showKeyHints={showKeyHints}
+          keyZoneLabel={keyZoneLabel}
+        />
       )}
 
       {surface === 'sao' && (
-        <FluteSurface surfaceRef={surfaceRef} win={win} labelMode={labelMode} />
+        <FluteSurface
+          surfaceRef={surfaceRef}
+          win={win}
+          labelMode={labelMode}
+          keyFocusOctave={keyFocusOctave}
+          showKeyHints={showKeyHints}
+          keyZoneLabel={keyZoneLabel}
+        />
       )}
 
       {surface === 'dan-bau' && (
@@ -526,6 +608,9 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
           labelMode={labelMode}
           activeMidis={activeMidis}
           lastNote={lastNote}
+          keyFocusOctave={keyFocusOctave}
+          showKeyHints={showKeyHints}
+          keyZoneLabel={keyZoneLabel}
         />
       )}
 

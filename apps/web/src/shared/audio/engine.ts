@@ -78,6 +78,92 @@ const TIMBRES: Record<TimbreId, Instrument> = {
   },
 }
 
+export interface NotePlayOptions {
+  /** Destination AudioNode (default: engine master). */
+  dest?: AudioNode
+  /** Note velocity 0..1. */
+  velocity?: number
+  /**
+   * Warm sustain toggle (`Ngân`):
+   * - `true`: rich resonant sustain tail (~2.7s–3.2s) across all melodic timbres.
+   * - `false`: crisp natural decay (~0.55s–0.75s) releasing cleanly shortly after keyup/pointerup.
+   * - `undefined`: legacy default timbre envelope (preserves band/score playback unchanged).
+   */
+  sustain?: boolean
+}
+
+interface SustainProfile {
+  /** Natural decay (s) when sustain is off. */
+  shortDecay: number
+  /** Minimum hold (s) on quick taps when sustain is off so notes are crisp without clicking. */
+  shortMinHold: number
+  /** Damper release fade (s) when sustain is off. */
+  shortRelease: number
+  /** Warm resonant sustain tail (s) when sustain is on. */
+  longDecay: number
+  /** Fraction of longDecay where the warm resonant body holds before fading out. */
+  longMidRatio: number
+  /** Relative gain at the warm resonant body midpoint (0..1). */
+  longMidGain: number
+}
+
+const SUSTAIN_PROFILES: Record<TimbreId, SustainProfile> = {
+  piano: {
+    shortDecay: 1.05,
+    shortMinHold: 0.28,
+    shortRelease: 0.34,
+    longDecay: 3.2,
+    longMidRatio: 0.34,
+    longMidGain: 0.36,
+  },
+  musicbox: {
+    shortDecay: 0.72,
+    shortMinHold: 0.28,
+    shortRelease: 0.32,
+    longDecay: 2.8,
+    longMidRatio: 0.32,
+    longMidGain: 0.32,
+  },
+  xylophone: {
+    shortDecay: 0.58,
+    shortMinHold: 0.25,
+    shortRelease: 0.3,
+    longDecay: 2.7,
+    longMidRatio: 0.33,
+    longMidGain: 0.3,
+  },
+  flute: {
+    shortDecay: 6,
+    shortMinHold: 0.3,
+    shortRelease: 0.28,
+    longDecay: 2.8,
+    longMidRatio: 0.32,
+    longMidGain: 0.34,
+  },
+  sao: {
+    shortDecay: 6,
+    shortMinHold: 0.3,
+    shortRelease: 0.28,
+    longDecay: 2.8,
+    longMidRatio: 0.32,
+    longMidGain: 0.34,
+  },
+  'dan-bau': {
+    shortDecay: 1.15,
+    shortMinHold: 0.38,
+    shortRelease: 0.34,
+    longDecay: 3.1,
+    longMidRatio: 0.35,
+    longMidGain: 0.38,
+  },
+}
+
+/** Expected audible duration (s) for a timbre under sustain on vs off. */
+export function sustainDurationFor(timbre: TimbreId, sustain: boolean): number {
+  const p = SUSTAIN_PROFILES[timbre]
+  return sustain ? p.longDecay : Number((p.shortMinHold + p.shortRelease).toFixed(2))
+}
+
 export interface Voice {
   /** Start the release (fade-out) at audio time `when` (default: now). */
   release(when?: number): void
@@ -90,6 +176,8 @@ interface VoiceInternal extends Voice {
   stopAt: number
   /** A release or cut was started (it is on its way out). */
   releasing: boolean
+  /** Smoothly damp a voice held by sustain when the sustain button/pedal is turned off. */
+  damp(): void
   /** Release if sounding, or cancel entirely if it has not started yet (used by stop). */
   cut(): void
 }
@@ -215,7 +303,7 @@ export class AudioEngine implements Sink {
   setSustain(on: boolean): void {
     this.sustainOn = on
     if (!on) {
-      for (const v of this.sustained) v.release()
+      for (const v of this.sustained) v.damp()
       this.sustained.clear()
     }
   }
@@ -310,9 +398,51 @@ export class AudioEngine implements Sink {
     duration: number,
     dest?: AudioNode,
     velocity = 0.8,
-  ): void {
-    const v = this.startVoice(midi, Math.max(when, this.now()), velocity, timbre, dest)
-    v?.release(when + duration)
+    options?: Pick<NotePlayOptions, 'sustain'>,
+  ): Voice | null {
+    const start = Math.max(when, this.now())
+    const sustain = options?.sustain
+    const v = this.startVoice(midi, start, velocity, timbre, dest, sustain)
+    if (!v) return null
+    if (sustain === true) {
+      if (TIMBRES[timbre].sustained) {
+        // Wind instruments hold a short breath then bloom into their ~2.6s warm resonant tail (~2.85s total).
+        v.release(start + Math.min(duration, 0.28))
+      } else {
+        const targetDur = Math.max(duration, SUSTAIN_PROFILES[timbre].longDecay)
+        v.release(start + targetDur)
+      }
+    } else {
+      v.release(when + duration)
+    }
+    return v
+  }
+
+  /**
+   * Play an interactive live note with explicit timbre and sustain handling (`Ngân` button).
+   * Call `voice.release()` on `pointerup` / `keyup`:
+   * - `sustain: false`: crisp natural decay (~0.55s–0.75s) releasing cleanly after keyup.
+   * - `sustain: true`: warm resonant sustain tail (~2.7s–3.2s) across piano, xylophone, sao, dan-bau.
+   */
+  playNote(timbre: TimbreId, midi: number, options?: NotePlayOptions): Voice | null {
+    if (this.ctx?.state !== 'running') void this.unlock()
+    const sustain = options?.sustain ?? this.sustainOn
+    const velocity = options?.velocity ?? 0.85
+    const v = this.startVoice(midi, this.now(), velocity, timbre, options?.dest, sustain)
+    if (!v) return null
+    const baseRelease = v.release
+    v.release = (when) => {
+      if (sustain && when === undefined) {
+        this.sustained.add(v)
+        if (TIMBRES[timbre].sustained) {
+          // Wind instruments (sao/flute) bloom into a warm resonant echo tail on keyup instead of droning forever.
+          baseRelease(when)
+        }
+        return
+      }
+      baseRelease(when)
+    }
+    return v
   }
 
   /** Cut only the voices routed to `dest` (a band track bus); the piano dock keeps ringing. */
@@ -326,7 +456,8 @@ export class AudioEngine implements Sink {
     velocity: number,
     timbre: TimbreId = this.instrument,
     dest?: AudioNode,
-  ): Voice | null {
+    sustain?: boolean,
+  ): VoiceInternal | null {
     const ctx = this.ctx
     const master = dest ?? this.master
     if (!ctx || !master) return null
@@ -334,13 +465,19 @@ export class AudioEngine implements Sink {
     if (this.voices.length >= MAX_VOICES) {
       // Steal the oldest voice that is still held; ones already fading out are almost gone anyway.
       const victim = this.voices.find((v) => !v.releasing) ?? this.voices[0]
-      victim?.release(ctx.currentTime)
+      victim?.damp()
       this.sustained.delete(victim as VoiceInternal)
     }
 
     const inst = TIMBRES[timbre]
+    const profile = SUSTAIN_PROFILES[timbre]
     const freq = midiToFreq(midi)
-    const decay = inst.decay(midi)
+    const decay =
+      sustain === true
+        ? profile.longDecay
+        : sustain === false
+          ? profile.shortDecay
+          : inst.decay(midi)
     const out = ctx.createGain()
     // Separate gain for the release so cancelling it never disturbs the decay envelope on `out`.
     const rel = ctx.createGain()
@@ -349,11 +486,22 @@ export class AudioEngine implements Sink {
     lp.Q.value = 0.4
     const bright = Math.min(9000, 1800 + freq * 6)
     lp.frequency.setValueAtTime(bright, start)
-    lp.frequency.exponentialRampToValueAtTime(Math.max(500, freq * 1.5), start + decay * 0.8)
+    if (sustain === true) {
+      lp.frequency.exponentialRampToValueAtTime(Math.max(700, freq * 1.8), start + decay * 0.85)
+    } else {
+      lp.frequency.exponentialRampToValueAtTime(Math.max(500, freq * 1.5), start + decay * 0.8)
+    }
     out.gain.setValueAtTime(0.0001, start)
     out.gain.linearRampToValueAtTime(PEAK * velocity, start + inst.attack)
-    if (!inst.sustained)
-      out.gain.exponentialRampToValueAtTime(PEAK * velocity * 0.0008, start + decay)
+    if (!inst.sustained) {
+      if (sustain === true) {
+        const midTime = Math.max(start + inst.attack + 0.05, start + decay * profile.longMidRatio)
+        out.gain.exponentialRampToValueAtTime(PEAK * velocity * profile.longMidGain, midTime)
+        out.gain.exponentialRampToValueAtTime(PEAK * velocity * 0.001, start + decay)
+      } else {
+        out.gain.exponentialRampToValueAtTime(PEAK * velocity * 0.0008, start + decay)
+      }
+    }
     lp.connect(out)
     out.connect(rel)
     rel.connect(master)
@@ -392,8 +540,15 @@ export class AudioEngine implements Sink {
       }
       const g = ctx.createGain()
       g.gain.setValueAtTime(amp, start)
-      if (!inst.sustained)
-        g.gain.exponentialRampToValueAtTime(amp * 0.05, start + decay / (1 + i * 0.6))
+      if (!inst.sustained) {
+        if (sustain === true) {
+          // Keep xylophone's high mallet-clack partial crisp while fundamental & warm overtones ring.
+          const partialDecay = timbre === 'xylophone' && i >= 2 ? 0.45 : decay / (1 + i * 0.45)
+          g.gain.exponentialRampToValueAtTime(amp * 0.06, start + partialDecay)
+        } else {
+          g.gain.exponentialRampToValueAtTime(amp * 0.05, start + decay / (1 + i * 0.6))
+        }
+      }
       osc.connect(g)
       g.connect(lp)
       osc.onended = () => {
@@ -418,20 +573,63 @@ export class AudioEngine implements Sink {
         }
       }
     }
+    const baseRelease = (when = ctx.currentTime) => {
+      if (released) return
+      released = true
+      voice.releasing = true
+      if (sustain === true && inst.sustained) {
+        const t = Math.max(when, start + 0.22)
+        const tail = Math.max(2.4, profile.longDecay - 0.2)
+        rel.gain.setValueAtTime(1, t)
+        rel.gain.exponentialRampToValueAtTime(profile.longMidGain, t + tail * profile.longMidRatio)
+        rel.gain.exponentialRampToValueAtTime(0.0005, t + tail)
+        stopOscs(t + tail + 0.04)
+        voice.stopAt = Math.min(voice.stopAt, t + tail + 0.04)
+        return
+      }
+      if (sustain === true) {
+        const t = Math.max(when, start + profile.longDecay - 0.18)
+        rel.gain.setValueAtTime(1, t)
+        rel.gain.exponentialRampToValueAtTime(0.0001, t + 0.2)
+        stopOscs(t + 0.22)
+        voice.stopAt = Math.min(voice.stopAt, t + 0.22)
+        return
+      }
+      if (sustain === false) {
+        const t = Math.max(when, start + profile.shortMinHold)
+        const fade = profile.shortRelease
+        rel.gain.setValueAtTime(1, t)
+        rel.gain.exponentialRampToValueAtTime(0.0001, t + fade)
+        stopOscs(t + fade + 0.02)
+        voice.stopAt = Math.min(voice.stopAt, t + fade + 0.02)
+        return
+      }
+      const t = Math.max(when, start + 0.01)
+      rel.gain.setValueAtTime(1, t)
+      rel.gain.exponentialRampToValueAtTime(0.0001, t + 0.14)
+      stopOscs(t + 0.16)
+      voice.stopAt = Math.min(voice.stopAt, t + 0.16)
+    }
     const voice: VoiceInternal = {
       midi,
       dest: master,
       stopAt: inst.sustained ? Number.POSITIVE_INFINITY : start + decay + 0.1,
       releasing: false,
-      release: (when = ctx.currentTime) => {
-        if (released) return
+      release: baseRelease,
+      damp: () => {
+        const now = ctx.currentTime
+        if (!released && sustain === undefined) {
+          baseRelease(now)
+          return
+        }
         released = true
         voice.releasing = true
-        const t = Math.max(when, start + 0.01)
-        rel.gain.setValueAtTime(1, t)
-        rel.gain.exponentialRampToValueAtTime(0.0001, t + 0.14)
-        stopOscs(t + 0.16)
-        voice.stopAt = Math.min(voice.stopAt, t + 0.16)
+        const cur = Math.max(0.0001, rel.gain.value || 1)
+        rel.gain.cancelScheduledValues(now)
+        rel.gain.setValueAtTime(cur, now)
+        rel.gain.exponentialRampToValueAtTime(0.0001, now + 0.16)
+        stopOscs(now + 0.18)
+        voice.stopAt = Math.min(voice.stopAt, now + 0.18)
       },
       cut: () => {
         const now = ctx.currentTime
@@ -446,7 +644,7 @@ export class AudioEngine implements Sink {
           // Sounding (possibly with a release already scheduled): fade out fast right now.
           released = true
           voice.releasing = true
-          const cur = rel.gain.value
+          const cur = Math.max(0.0001, rel.gain.value || 1)
           rel.gain.cancelScheduledValues(now)
           rel.gain.setValueAtTime(cur, now)
           rel.gain.exponentialRampToValueAtTime(0.0001, now + 0.06)

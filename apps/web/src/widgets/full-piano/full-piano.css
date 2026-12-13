@@ -598,6 +598,19 @@
   color: #fbe5be;
   text-shadow: 0 1px 2px #3b200a99;
 }
+.fp-key-zone-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: #3b200a5c;
+  border: 1px solid #f4cf8e55;
+  color: #fff6e2;
+  font: 700 0.8rem / 1.15 var(--font-body);
+  white-space: nowrap;
+  text-shadow: 0 1px 1px #2b160588;
+}
 
 /* =====================================================================
    Surface 1: Đàn Piano (Chunky 3D Wooden Rainbow Piano)
@@ -1607,7 +1620,8 @@
   .fp-black-cap,
   .fp-xylo-cap,
   .fp-sao-cap,
-  .fp-db-cap {
+  .fp-db-cap,
+  .fp-key-zone-pill {
     display: none;
   }
   .fp-case-perc {
@@ -1651,6 +1665,12 @@
 }
 [data-contrast="high"] .fp-case-title,
 [data-contrast="high"] .fp-case-range {
+  color: #000000;
+  text-shadow: none;
+}
+[data-contrast="high"] .fp-key-zone-pill {
+  background: #ffffff;
+  border-color: #000000;
   color: #000000;
   text-shadow: none;
 }
