@@ -301,4 +301,72 @@ describe('BandPlayer', () => {
     s.advance(1)
     expect(at - (s.log[0]?.when ?? 0)).toBeGreaterThanOrEqual(0.2 - 0.001)
   })
+
+  it('plays 3 simultaneous melodic tracks + 3 percussion tracks on dedicated buses with independent timbres, volumes and mutes', () => {
+    const events: PlayEvent[] = [
+      ev('melody', 0, 4, { midi: 60, instrument: 'piano' }),
+      ev('m2', 0, 4, { midi: 64, instrument: 'sao' }),
+      ev('m3', 0, 4, { midi: 67, instrument: 'dan-bau' }),
+      ev('r1', 0, 4, { midi: null, perc: 'trong' }),
+      ev('r2', 0, 4, { midi: null, perc: 'thanh-phach' }),
+      ev('r3', 0, 4, { midi: null, perc: 'song-loan' }),
+      ev('melody', 4, 4, { midi: 62, instrument: 'piano' }),
+      ev('m2', 4, 4, { midi: 65, instrument: 'sao' }),
+      ev('m3', 4, 4, { midi: 69, instrument: 'dan-bau' }),
+    ]
+    const s = setup(events)
+    s.player.start({
+      events,
+      bpm: 120,
+      tracks: {
+        melody: { volume: 0.9 },
+        m2: { volume: 0.6 }, // uses ev.instrument ('sao')
+        m3: { volume: 0.5, instrument: 'xylophone' }, // overrides ev.instrument
+        r1: { volume: 0.8 },
+        r2: { volume: 0.7 },
+        r3: { volume: 0.4 },
+      },
+    })
+
+    // 6 dedicated buses with independent gains
+    expect(s.buses).toHaveLength(6)
+    expect(s.buses.map((b) => b.gain)).toEqual([0.9, 0.6, 0.5, 0.8, 0.7, 0.4])
+
+    // Live mute on m2 only silences m2's bus; melody, m3, and percussion keep playing
+    s.player.setTrack('m2', { muted: true })
+    expect(s.buses.map((b) => b.gain)).toEqual([0.9, 0, 0.5, 0.8, 0.7, 0.4])
+
+    // Live instrument switch on m2 affects subsequent notes
+    s.player.setTrack('m2', { muted: false, instrument: 'dan-bau' })
+    expect(s.buses[1]?.gain).toBe(0.6)
+
+    s.advance(2)
+
+    const t0 = s.log[0]?.when ?? 0
+    // All 6 tracks at tick 0 scheduled at the exact same audio time with zero lateness
+    const beat0 = s.log.filter((l) => Math.abs(l.when - t0) < 0.001)
+    expect(beat0).toHaveLength(6)
+    expect(new Set(beat0.map((l) => l.track)).size).toBe(6)
+    expect(beat0.filter((l) => l.kind === 'm').map((l) => l.arg)).toEqual([
+      ['piano', 60],
+      ['sao', 64],
+      ['xylophone', 67],
+    ])
+    expect(beat0.filter((l) => l.kind === 'p').map((l) => l.arg)).toEqual([
+      ['trong', true],
+      ['thanh-phach', true],
+      ['song-loan', true],
+    ])
+
+    // Second beat reflects live instrument change on m2 ('dan-bau')
+    const beat1 = s.log.filter((l) => l.when > t0 + 0.1)
+    expect(beat1.map((l) => l.arg)).toEqual([
+      ['piano', 62],
+      ['dan-bau', 65],
+      ['xylophone', 69],
+    ])
+
+    s.player.stop()
+    expect(s.buses.every((b) => b.disposed)).toBe(true)
+  })
 })

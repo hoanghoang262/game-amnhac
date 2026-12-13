@@ -8,7 +8,7 @@ import {
 } from '@vonhac/contracts'
 import { describe, expect, it } from 'vitest'
 import * as E from './edit'
-import { barCount, capacityOf, ticksUsed } from './model'
+import { allMelodyTracks, barCount, capacityOf, lastUsedBar, ticksUsed } from './model'
 import { newScoreFromPreset } from './presets'
 import { must, rng, songScore } from './testing'
 
@@ -18,29 +18,39 @@ const blank = (preset: 'lop1' | 'lop2' | 'lop3' = 'lop3', bars = 4) =>
 function invariants(s: Score) {
   const n = barCount(s)
   expect(n).toBeGreaterThanOrEqual(1)
+  expect(s.extraMelodies.length).toBeLessThanOrEqual(2)
+  expect(s.rhythm.length).toBeLessThanOrEqual(3)
   for (let b = 0; b < n; b++) {
     const cap = capacityOf(s, b)
-    expect(ticksUsed(s.melody.bars[b] ?? [])).toBeLessThanOrEqual(cap)
+    for (const m of allMelodyTracks(s)) {
+      expect(m.bars.length).toBe(n)
+      expect(ticksUsed(m.bars[b] ?? [])).toBeLessThanOrEqual(cap)
+    }
     for (const r of s.rhythm) {
       expect(r.bars.length).toBe(n)
       expect(ticksUsed(r.bars[b] ?? [])).toBeLessThanOrEqual(cap)
     }
   }
-  expect(s.rhythm.length).toBeLessThanOrEqual(3)
-  s.melody.bars.forEach((bar, b) => {
-    bar.forEach((note, i) => {
-      if (note.p === null) expect(note.tie || note.lyric).toBeFalsy()
-      else {
-        expect(note.p).toBeGreaterThanOrEqual(MIN_PITCH)
-        expect(note.p).toBeLessThanOrEqual(MAX_PITCH)
-      }
-      if (note.tie) {
-        const next = bar[i + 1] ?? s.melody.bars.slice(b + 1).find((x) => x.length)?.[0]
-        expect(next?.p).toBe(note.p)
-      }
+  for (const m of allMelodyTracks(s)) {
+    m.bars.forEach((bar, b) => {
+      bar.forEach((note, i) => {
+        if (note.p === null) expect(note.tie || note.lyric).toBeFalsy()
+        else {
+          expect(note.p).toBeGreaterThanOrEqual(MIN_PITCH)
+          expect(note.p).toBeLessThanOrEqual(MAX_PITCH)
+        }
+        if (note.tie) {
+          const next = bar[i + 1] ?? m.bars.slice(b + 1).find((x) => x.length)?.[0]
+          expect(next?.p).toBe(note.p)
+        }
+      })
     })
-  })
-  expect(Object.keys(s.volumes.rows).sort()).toEqual(s.rhythm.map((r) => r.id).sort())
+  }
+  const expectedRowVolIds = [
+    ...s.extraMelodies.map((m) => m.id),
+    ...s.rhythm.map((r) => r.id),
+  ].sort()
+  expect(Object.keys(s.volumes.rows).sort()).toEqual(expectedRowVolIds)
   // every state stays a valid stored score
   expect(parseStoredScore(toStoredScore(s)).ok).toBe(true)
 }
@@ -274,6 +284,127 @@ describe('bars, pickup, signatures', () => {
   })
 })
 
+describe('multi-instrument simultaneous melody tracks', () => {
+  it('add/remove up to MAX_EXTRA_MELODIES, reuses lowest id, updates volumes & instruments', () => {
+    let s = blank('lop3', 4)
+    expect(s.extraMelodies).toEqual([])
+    expect(allMelodyTracks(s).map((m) => m.id)).toEqual(['melody'])
+
+    s = must(E.addMelodyTrack(s, 'sao'))
+    s = must(E.addMelodyTrack(s, 'xylophone'))
+    expect(s.extraMelodies.map((m) => [m.id, m.instrument, m.bars.length])).toEqual([
+      ['m2', 'sao', 4],
+      ['m3', 'xylophone', 4],
+    ])
+    expect(s.volumes.rows.m2).toBe(0.8)
+    expect(s.volumes.rows.m3).toBe(0.8)
+    expect(E.addMelodyTrack(s, 'dan-bau')).toEqual({ ok: false, reason: 'limit' })
+    expect(allMelodyTracks(s).map((m) => m.id)).toEqual(['melody', 'm2', 'm3'])
+
+    // Volume & instrument updates on both primary and extra tracks
+    s = E.setVolume(s, 'm2', 0.45)
+    expect(s.volumes.rows.m2).toBe(0.45)
+    s = must(E.setMelodyTrackInstrument(s, 'melody', 'dan-bau'))
+    s = must(E.setMelodyTrackInstrument(s, 'm2', 'piano'))
+    expect(s.melody.instrument).toBe('dan-bau')
+    expect(s.extraMelodies[0]?.instrument).toBe('piano')
+    expect(E.setMelodyTrackInstrument(s, 'missing', 'sao')).toEqual({
+      ok: false,
+      reason: 'not-found',
+    })
+
+    // Cannot remove primary melody; removing m2 cleans up volume and reuses id m2 on next add
+    expect(E.removeMelodyTrack(s, 'melody')).toEqual({ ok: false, reason: 'invalid' })
+    expect(E.removeMelodyTrack(s, 'm9')).toEqual({ ok: false, reason: 'not-found' })
+    s = must(E.removeMelodyTrack(s, 'm2'))
+    expect(s.volumes.rows.m2).toBeUndefined()
+    expect(s.extraMelodies.map((m) => m.id)).toEqual(['m3'])
+    s = must(E.addMelodyTrack(s, 'dan-bau'))
+    expect(s.extraMelodies.map((m) => m.id)).toEqual(['m3', 'm2'])
+    invariants(s)
+  })
+
+  it('track-targeted note ops: place, move pitch, duration, tie, remove, clearTrackBar', () => {
+    let s = blank('lop3', 4)
+    s = must(E.addMelodyTrack(s, 'sao'))
+    s = must(E.placeNoteOnTrack(s, 'm2', 0, 0, { p: 64, d: 4 }))
+    s = must(E.placeNoteOnTrack(s, 'm2', 0, 4, { p: 64, d: 4 }))
+    s = must(E.placeNoteOnTrack(s, 'm2', 1, 0, { p: 64, d: 8 }))
+    expect(lastUsedBar(s)).toBe(1)
+
+    // Ties work across notes and across barlines on extra tracks
+    s = must(E.toggleTieOnTrack(s, 'm2', 0, 0))
+    s = must(E.toggleTieOnTrack(s, 'm2', 0, 1))
+    expect(s.extraMelodies[0]?.bars[0]?.map((n) => n.tie)).toEqual([true, true])
+
+    // Moving pitch breaks incoming/outgoing tie via normalize
+    s = must(E.moveNotePitchOnTrack(s, 'm2', 0, 1, 67))
+    expect(s.extraMelodies[0]?.bars[0]?.[0]?.tie).toBeUndefined()
+    expect(s.extraMelodies[0]?.bars[0]?.[1]?.tie).toBeUndefined()
+    expect(s.extraMelodies[0]?.bars[0]?.[1]?.p).toBe(67)
+
+    // Duration change & overflow guard
+    s = must(E.setNoteDurationOnTrack(s, 'm2', 0, 1, 2))
+    expect(s.extraMelodies[0]?.bars[0]?.[1]?.d).toBe(2)
+    expect(E.setNoteDurationOnTrack(s, 'm2', 0, 1, 8)).toEqual({ ok: false, reason: 'full' })
+
+    // Remove note and clearTrackBar (leaves primary melody untouched)
+    s = must(E.placeNoteOnTrack(s, 'melody', 0, 0, { p: 60, d: 4 }))
+    s = must(E.removeNoteOnTrack(s, 'm2', 0, 1))
+    expect(s.extraMelodies[0]?.bars[0]).toEqual([{ p: 64, d: 4 }])
+    s = must(E.clearTrackBar(s, 'm2', 0))
+    expect(s.extraMelodies[0]?.bars[0]).toEqual([])
+    expect(s.melody.bars[0]).toEqual([{ p: 60, d: 4 }])
+
+    // clearTrackBar also works on rhythm rows
+    s = must(E.setRhythmHit(s, 'r1', 0, 0, { d: 4 }))
+    s = must(E.clearTrackBar(s, 'r1', 0))
+    expect(s.rhythm[0]?.bars[0]).toEqual([])
+    expect(E.clearTrackBar(s, 'nope', 0)).toEqual({ ok: false, reason: 'not-found' })
+    invariants(s)
+  })
+
+  it('addBar, removeBar, clearBar, duplicateBar, setPickup, setTimeSig keep extraMelodies synchronized', () => {
+    let s = newScoreFromPreset('lop3', { bars: 3, timeSig: '3/4' })
+    s = must(E.addMelodyTrack(s, 'sao'))
+    s = must(E.addMelodyTrack(s, 'xylophone'))
+    s = must(E.placeNoteOnTrack(s, 'melody', 0, 0, { p: 60, d: 4 }))
+    s = must(E.placeNoteOnTrack(s, 'm2', 0, 0, { p: 64, d: 12 }))
+    s = must(E.placeNoteOnTrack(s, 'm3', 1, 0, { p: 67, d: 4 }))
+
+    // setTimeSig refuses overflow on extraMelodies
+    expect(E.setTimeSig(s, '2/4')).toEqual({ ok: false, reason: 'overflow' })
+    s = must(E.setNoteDurationOnTrack(s, 'm2', 0, 0, 8))
+    s = must(E.setTimeSig(s, '2/4'))
+
+    // duplicateBar deep-clones extraMelodies too
+    s = must(E.duplicateBar(s, 0))
+    expect(barCount(s)).toBe(4)
+    expect(s.extraMelodies[0]?.bars).toHaveLength(4)
+    expect(s.extraMelodies[1]?.bars).toHaveLength(4)
+    expect(s.extraMelodies[0]?.bars[1]).toEqual([{ p: 64, d: 8 }])
+    expect(s.extraMelodies[0]?.bars[1]?.[0]).not.toBe(s.extraMelodies[0]?.bars[0]?.[0])
+
+    // addBar & removeBar
+    s = must(E.addBar(s, 2))
+    expect(s.extraMelodies.every((m) => m.bars.length === 5)).toBe(true)
+    s = must(E.removeBar(s, 2))
+    expect(s.extraMelodies.every((m) => m.bars.length === 4)).toBe(true)
+
+    // setPickup prepends, checks overflow and non-empty on extraMelodies
+    s = must(E.setPickup(s, 4))
+    expect(s.extraMelodies.every((m) => m.bars.length === 5)).toBe(true)
+    s = must(E.placeNoteOnTrack(s, 'm2', 0, 0, { p: 72, d: 4 }))
+    expect(E.setPickup(s, 2)).toEqual({ ok: false, reason: 'overflow' })
+    expect(E.setPickup(s, 0)).toEqual({ ok: false, reason: 'not-empty' })
+    s = must(E.clearBar(s, 0))
+    expect(s.extraMelodies[0]?.bars[0]).toEqual([])
+    s = must(E.setPickup(s, 0))
+    expect(s.extraMelodies.every((m) => m.bars.length === 4)).toBe(true)
+    invariants(s)
+  })
+})
+
 describe('property: random edits never break invariants', () => {
   for (const seed of [1, 7, 42, 2026]) {
     it(`seed ${seed}`, () => {
@@ -312,6 +443,32 @@ describe('property: random edits never break invariants', () => {
           () => ({ ok: true, score: E.setVerses(s, pick([1, 2, 3] as const)) }),
           () => E.clearBar(s, bar),
           () => E.duplicateBar(s, bar),
+          () => E.addMelodyTrack(s, pick(['piano', 'sao', 'xylophone', 'dan-bau'] as const)),
+          () => E.removeMelodyTrack(s, pick(['melody', 'm2', 'm3'] as const)),
+          () =>
+            E.placeNoteOnTrack(s, pick(['melody', 'm2', 'm3'] as const), bar, int(17), {
+              p: rand() < 0.2 ? null : 57 + int(20),
+              d: pick(durs),
+            }),
+          () => E.removeNoteOnTrack(s, pick(['melody', 'm2', 'm3'] as const), bar, idx),
+          () =>
+            E.moveNotePitchOnTrack(
+              s,
+              pick(['melody', 'm2', 'm3'] as const),
+              bar,
+              idx,
+              57 + int(23),
+            ),
+          () =>
+            E.setNoteDurationOnTrack(
+              s,
+              pick(['melody', 'm2', 'm3'] as const),
+              bar,
+              idx,
+              pick(durs),
+            ),
+          () => E.toggleTieOnTrack(s, pick(['melody', 'm2', 'm3'] as const), bar, idx),
+          () => E.clearTrackBar(s, pick(['melody', 'm2', 'm3', 'r1'] as const), bar),
         ]
         const r = pick(ops)()
         if (r.ok) {

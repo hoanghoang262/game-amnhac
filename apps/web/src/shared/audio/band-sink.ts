@@ -27,26 +27,57 @@ interface EngineBus extends BandBus {
   readonly node: GainNode
 }
 
-/** The band's sink on the Web Audio engine: one gain node per track feeding the master. */
+/**
+ * Equal-power submix headroom scaling so up to 3 simultaneous melodies + 3 percussion tracks
+ * sum cleanly without clipping or over-driving the master compressor.
+ */
+export function bandHeadroomGain(activeBuses: number): number {
+  return activeBuses <= 2 ? 1 : Math.min(1, 1 / Math.sqrt(activeBuses / 2))
+}
+
+/** The band's sink on the Web Audio engine: one gain node per track feeding a headroom submix bus. */
 export function createEngineSink(engine: AudioEngine): BandSink {
   const nodeOf = (bus: BandBus) => (bus as EngineBus).node
+  let mixNode: GainNode | null = null
+  let mixCtx: AudioContext | null = null
+  let activeBuses = 0
+
+  const ensureMix = (g: { ctx: AudioContext; master: GainNode }): GainNode => {
+    if (!mixNode || mixCtx !== g.ctx) {
+      mixNode = g.ctx.createGain()
+      mixNode.gain.value = 1
+      mixNode.connect(g.master)
+      mixCtx = g.ctx
+      activeBuses = 0
+    }
+    return mixNode
+  }
+
   return {
     createBus() {
       const g = engine.graph()
       if (!g) throw new Error('audio not unlocked')
+      const mix = ensureMix(g)
       const node = g.ctx.createGain()
       node.gain.value = 0
-      node.connect(g.master)
+      node.connect(mix)
+      activeBuses += 1
+      mix.gain.setTargetAtTime(bandHeadroomGain(activeBuses), g.ctx.currentTime, GAIN_SMOOTH)
+      let disposed = false
       return {
         node,
         setGain: (v) => node.gain.setTargetAtTime(v, g.ctx.currentTime, GAIN_SMOOTH),
         dispose: () => {
+          if (disposed) return
+          disposed = true
           // Cut this bus's own voices, drop anything scheduled ahead (perc, clicks) with a short
           // fade, then free the node. Other sound (the piano dock) is untouched.
           engine.cutDest(node)
           const now = g.ctx.currentTime
           node.gain.cancelScheduledValues(now)
           node.gain.setTargetAtTime(0, now, 0.01)
+          activeBuses = Math.max(0, activeBuses - 1)
+          mix.gain.setTargetAtTime(bandHeadroomGain(activeBuses), now, GAIN_SMOOTH)
           setTimeout(() => node.disconnect(), 150)
         },
       } as EngineBus

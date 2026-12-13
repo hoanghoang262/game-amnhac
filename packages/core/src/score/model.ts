@@ -1,6 +1,7 @@
 import {
   barCapacity,
   type KeySig,
+  type MelodyTrack,
   type RhythmHit,
   type Score,
   type ScoreNote,
@@ -38,19 +39,35 @@ export function scoreTotalTicks(s: Score): number {
   return barStartTick(s, barCount(s))
 }
 
-/** Index of the last bar holding a note, a rest or a rhythm hit, or -1. */
+/** All melodic tracks in order: primary `'melody'` followed by every track in `extraMelodies`. */
+export function allMelodyTracks(s: Score): MelodyTrack[] {
+  return [
+    { id: 'melody', instrument: s.melody.instrument, bars: s.melody.bars },
+    ...s.extraMelodies,
+  ]
+}
+
+/** Find a melodic track's bars by id (`'melody'` or an `extraMelodies` id), or null if missing. */
+export function melodyTrackBars(s: Score, trackId: 'melody' | string): ScoreNote[][] | null {
+  if (trackId === 'melody') return s.melody.bars
+  return s.extraMelodies.find((m) => m.id === trackId)?.bars ?? null
+}
+
+/** Index of the last bar holding a note, a rest or a rhythm hit on any track, or -1. */
 export function lastUsedBar(s: Score): number {
   for (let i = barCount(s) - 1; i >= 0; i--) {
     if ((s.melody.bars[i] ?? []).length > 0) return i
+    if (s.extraMelodies.some((m) => (m.bars[i] ?? []).length > 0)) return i
     if (s.rhythm.some((r) => (r.bars[i] ?? []).length > 0)) return i
   }
   return -1
 }
 
-/** A rhythm-only piece: no melody item at all and at least one rhythm hit (not a rest). */
+/** A rhythm-only piece: no melody item on any melodic track and at least one rhythm hit (not a rest). */
 export function isRhythmOnly(s: Score): boolean {
   return (
     s.melody.bars.every((b) => b.length === 0) &&
+    s.extraMelodies.every((m) => m.bars.every((b) => b.length === 0)) &&
     s.rhythm.some((r) => r.bars.some((b) => b.some((h) => !h.rest)))
   )
 }
@@ -69,17 +86,41 @@ export function startTicks(items: readonly { d: number }[]): number[] {
 export type NoteRef = { bar: number; index: number }
 
 /**
- * The note a tie from (bar, index) connects to: the next note of the bar, or (for the last note of
- * a full bar) the first note of the next bar. Nothing else: no skipping over empty bars or gaps.
+ * The note a tie from (bar, index) in `bars` connects to: the next note of the bar, or (for the
+ * last note of a full bar) the first note of the next bar. Nothing else: no skipping over empty
+ * bars or gaps.
  */
-export function nextNoteRef(s: Score, bar: number, index: number): NoteRef | null {
-  const here = s.melody.bars[bar]
+export function nextNoteRefInBars(
+  s: Pick<Score, 'timeSig' | 'pickupTicks'>,
+  bars: readonly ScoreNote[][],
+  bar: number,
+  index: number,
+): NoteRef | null {
+  const here = bars[bar]
   if (!here || index < 0 || index >= here.length) return null
   if (index + 1 < here.length) return { bar, index: index + 1 }
-  if (ticksUsed(here) === capacityOf(s, bar) && (s.melody.bars[bar + 1] ?? []).length > 0) {
+  if (ticksUsed(here) === scoreBarCapacity(s, bar) && (bars[bar + 1] ?? []).length > 0) {
     return { bar: bar + 1, index: 0 }
   }
   return null
+}
+
+/**
+ * The note a tie from (bar, index) connects to on the primary melody track.
+ */
+export function nextNoteRef(s: Score, bar: number, index: number): NoteRef | null {
+  return nextNoteRefInBars(s, s.melody.bars, bar, index)
+}
+
+/** The note a tie from (bar, index) connects to on any melodic track (`'melody'` or extra id). */
+export function nextNoteRefOnTrack(
+  s: Score,
+  trackId: 'melody' | string,
+  bar: number,
+  index: number,
+): NoteRef | null {
+  const bars = melodyTrackBars(s, trackId)
+  return bars ? nextNoteRefInBars(s, bars, bar, index) : null
 }
 
 export function noteAt(s: Score, ref: NoteRef): ScoreNote | undefined {
@@ -185,12 +226,19 @@ export interface BarSummary {
 export function summarizeBars(s: Score): BarSummary[] {
   return s.melody.bars.map((notes, bar) => {
     const cap = capacityOf(s, bar)
+    const maxMelodyTicks = Math.max(
+      ticksUsed(notes),
+      ...s.extraMelodies.map((m) => ticksUsed(m.bars[bar] ?? [])),
+    )
+    const hasMelody =
+      notes.some((n) => n.p !== null) ||
+      s.extraMelodies.some((m) => (m.bars[bar] ?? []).some((n) => n.p !== null))
     return {
       bar,
       isPickup: s.pickupTicks > 0 && bar === 0,
       ticks: cap,
-      fill: Math.min(1, ticksUsed(notes) / cap),
-      hasMelody: notes.some((n) => n.p !== null),
+      fill: Math.min(1, maxMelodyTicks / cap),
+      hasMelody,
       rows: s.rhythm.map((r) => {
         const hits = r.bars[bar] ?? []
         return {

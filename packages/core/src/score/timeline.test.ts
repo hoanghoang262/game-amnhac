@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { insertScoreNote, setKey, setPickup, setRhythmHit, setTranspose, toggleTie } from './edit'
+import {
+  addMelodyTrack,
+  addRhythmRow,
+  insertScoreNote,
+  placeNoteOnTrack,
+  setKey,
+  setPickup,
+  setRhythmHit,
+  setTranspose,
+  toggleTie,
+  toggleTieOnTrack,
+} from './edit'
 import { keyAccidental, soundingMidi } from './model'
 import { newScoreFromPreset } from './presets'
 import { must, songScore } from './testing'
@@ -164,5 +175,56 @@ describe('rangePlayTimeline clips tie chains', () => {
       },
     }
     expect(buildPlayTimeline(raw, 60).events.filter((e) => !e.rest)).toHaveLength(2)
+  })
+})
+
+describe('multi-instrument band timeline (up to 3 melodies + 3 percussion)', () => {
+  it('emits sorted simultaneous events for primary melody, extraMelodies and percussion with instruments and ties', () => {
+    let s = newScoreFromPreset('lop3', { bars: 3, rhythmRows: 1 })
+    s = setKey(s, 'F')
+    s = setTranspose(s, 2)
+    s = must(addMelodyTrack(s, 'sao'))
+    s = must(addMelodyTrack(s, 'dan-bau'))
+    s = must(addRhythmRow(s, 'thanh-phach'))
+    s = must(addRhythmRow(s, 'song-loan'))
+
+    // Beat 0 across all 3 melodies + 3 percussion
+    s = must(placeNoteOnTrack(s, 'melody', 0, 0, { p: 60, d: 8 }))
+    s = must(placeNoteOnTrack(s, 'm2', 0, 0, { p: 71, d: 8 })) // B4 -> Bb4 in key F, +2 transpose = 72
+    s = must(placeNoteOnTrack(s, 'm2', 1, 0, { p: 71, d: 8 }))
+    s = must(toggleTieOnTrack(s, 'm2', 0, 0)) // tie chain across barline on extra track!
+    s = must(placeNoteOnTrack(s, 'm3', 0, 0, { p: 64, d: 4 }))
+    s = must(placeNoteOnTrack(s, 'm3', 2, 0, { p: 67, d: 8 })) // bar 2 only on m3 -> extends totalTicks!
+    s = must(setRhythmHit(s, 'r1', 0, 0, { d: 4 }))
+    s = must(setRhythmHit(s, 'r2', 0, 0, { d: 4 }))
+    s = must(setRhythmHit(s, 'r3', 0, 0, { d: 4 }))
+
+    const tl = buildPlayTimeline(s, 60)
+    expect(tl.totalTicks).toBe(24)
+
+    // At tick 0: melody, m2, m3, r1, r2, r3 in deterministic track order
+    const atZero = tl.events.filter((e) => e.tick === 0)
+    expect(atZero.map((e) => e.track)).toEqual(['melody', 'm2', 'm3', 'r1', 'r2', 'r3'])
+    expect(atZero[0]).toMatchObject({ track: 'melody', instrument: 'piano', midi: 62, ticks: 8 })
+    expect(atZero[1]).toMatchObject({
+      track: 'm2',
+      instrument: 'sao',
+      midi: 72, // 71 - 1 (F key Bb) + 2 transpose
+      ticks: 16,
+      bar: 0,
+      endBar: 1,
+      endIndex: 0,
+    })
+    expect(atZero[2]).toMatchObject({ track: 'm3', instrument: 'dan-bau', midi: 66, ticks: 4 })
+
+    // Only one merged event on m2 (bar 1 note consumed by tie)
+    expect(tl.events.filter((e) => e.track === 'm2' && !e.rest)).toHaveLength(1)
+
+    // rangePlayTimeline clips tie chains on extraMelodies identically to primary melody
+    const ranged = rangePlayTimeline(s, 60, { from: 1, to: 2 })
+    const m2Clipped = ranged.events.find((e) => e.track === 'm2' && !e.rest)
+    expect(m2Clipped).toMatchObject({ tick: 0, ticks: 8, midi: 72, instrument: 'sao' })
+    const m3Bar2 = ranged.events.find((e) => e.track === 'm3' && !e.rest)
+    expect(m3Bar2).toMatchObject({ tick: 8, ticks: 8, midi: 69, instrument: 'dan-bau' })
   })
 })

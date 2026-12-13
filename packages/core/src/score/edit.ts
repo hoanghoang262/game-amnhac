@@ -8,6 +8,7 @@ import {
   isDecorCoord,
   isDecorId,
   isDecorStickerKind,
+  isMelodyInstrument,
   isScoreDuration,
   isWrittenPitch,
   type KeySig,
@@ -17,6 +18,7 @@ import {
   MAX_DECOR_STICKERS,
   MAX_DECOR_STROKE_WIDTH,
   MAX_DECOR_STROKES,
+  MAX_EXTRA_MELODIES,
   MAX_PITCH,
   MAX_RHYTHM_ROWS,
   MAX_SCORE_BARS,
@@ -24,6 +26,7 @@ import {
   MAX_SYLLABLE_LENGTH,
   MAX_TRANSPOSE,
   type MelodyInstrument,
+  type MelodyTrack,
   MIN_DECOR_STICKER_ROT,
   MIN_DECOR_STICKER_SCALE,
   MIN_DECOR_STROKE_WIDTH,
@@ -43,8 +46,9 @@ import {
   capacityOf,
   hasPickup,
   lyricSlots,
+  melodyTrackBars,
   type NoteRef,
-  nextNoteRef,
+  nextNoteRefInBars,
   startTicks,
   stepPitch,
   ticksUsed,
@@ -85,30 +89,57 @@ const cleanNote = (n: ScoreNote, verses: number): ScoreNote => {
   return out
 }
 
-/**
- * Invariants kept after every edit: ties point at a next note with the same pitch, rests carry no
- * tie or lyric, lyrics never exceed the verse count, row volumes match the rows.
- */
-export function normalize(s: Score): Score {
-  const bars = s.melody.bars.map((b) => b.map((n) => cleanNote(n, s.verses)))
+function normalizeNoteBars(
+  s: Pick<Score, 'timeSig' | 'pickupTicks' | 'verses'>,
+  rawBars: readonly ScoreNote[][],
+): ScoreNote[][] {
+  const bars = rawBars.map((b) => b.map((n) => cleanNote(n, s.verses)))
   for (let b = 0; b < bars.length; b++) {
     const bar = bars[b] as ScoreNote[]
     for (let i = 0; i < bar.length; i++) {
       const n = bar[i] as ScoreNote
       if (n.lyric && n.lyric.length > s.verses) n.lyric = n.lyric.slice(0, s.verses)
       if (!n.tie) continue
-      const next = nextNoteRef({ ...s, melody: { ...s.melody, bars } }, b, i)
+      const next = nextNoteRefInBars(s, bars, b, i)
       const target = next ? bars[next.bar]?.[next.index] : undefined
       if (!target || target.p !== n.p) delete n.tie
     }
   }
-  return { ...s, melody: { ...s.melody, bars } }
+  return bars
+}
+
+/**
+ * Invariants kept after every edit: ties point at a next note with the same pitch, rests carry no
+ * tie or lyric, lyrics never exceed the verse count, row volumes match the rows.
+ */
+export function normalize(s: Score): Score {
+  const bars = normalizeNoteBars(s, s.melody.bars)
+  const extraMelodies = s.extraMelodies.map((m) => ({
+    ...m,
+    bars: normalizeNoteBars(s, m.bars),
+  }))
+  return { ...s, melody: { ...s.melody, bars }, extraMelodies }
 }
 
 const setMelodyBar = (s: Score, bar: number, notes: ScoreNote[]): Score => ({
   ...s,
   melody: { ...s.melody, bars: s.melody.bars.map((b, i) => (i === bar ? notes : b)) },
 })
+
+const setTrackBar = (
+  s: Score,
+  trackId: 'melody' | string,
+  bar: number,
+  notes: ScoreNote[],
+): Score => {
+  if (trackId === 'melody') return setMelodyBar(s, bar, notes)
+  return {
+    ...s,
+    extraMelodies: s.extraMelodies.map((m) =>
+      m.id === trackId ? { ...m, bars: m.bars.map((b, i) => (i === bar ? notes : b)) } : m,
+    ),
+  }
+}
 
 function checkNote(s: Score, n: NewNote): ScoreRefusal | null {
   if (n.p !== null && !isWrittenPitch(n.p)) {
@@ -120,17 +151,234 @@ function checkNote(s: Score, n: NewNote): ScoreRefusal | null {
   return null
 }
 
-// ---- melody ----
+// ---- melody & multi-track melodies ----
 
-export function insertScoreNote(s: Score, bar: number, index: number, note: NewNote): ScoreResult {
-  const notes = s.melody.bars[bar]
+export function insertNoteOnTrack(
+  s: Score,
+  trackId: 'melody' | string,
+  bar: number,
+  index: number,
+  note: NewNote,
+): ScoreResult {
+  const bars = melodyTrackBars(s, trackId)
+  const notes = bars?.[bar]
   if (!notes || !Number.isInteger(index) || index < 0 || index > notes.length) {
     return refuse('not-found')
   }
   const bad = checkNote(s, note)
   if (bad) return refuse(bad)
   if (ticksUsed(notes) + note.d > capacityOf(s, bar)) return refuse('full')
-  return ok(setMelodyBar(s, bar, [...notes.slice(0, index), note, ...notes.slice(index)]))
+  return ok(setTrackBar(s, trackId, bar, [...notes.slice(0, index), note, ...notes.slice(index)]))
+}
+
+/** Insert a note at a tick on any melodic track (`'melody'` or an `extraMelodies` track id). */
+export function placeNoteOnTrack(
+  s: Score,
+  trackId: 'melody' | string,
+  bar: number,
+  tick: number,
+  note: NewNote,
+): ScoreResult {
+  const bars = melodyTrackBars(s, trackId)
+  const notes = bars?.[bar]
+  if (!notes) return refuse('not-found')
+  const starts = startTicks(notes)
+  let index = 0
+  for (const st of starts) if (st < tick) index++
+  return insertNoteOnTrack(s, trackId, bar, index, note)
+}
+
+export function replaceNoteOnTrack(
+  s: Score,
+  trackId: 'melody' | string,
+  bar: number,
+  index: number,
+  note: NewNote,
+): ScoreResult {
+  const bars = melodyTrackBars(s, trackId)
+  const notes = bars?.[bar]
+  const old = notes?.[index]
+  if (!notes || !old) return refuse('not-found')
+  const bad = checkNote(s, note)
+  if (bad) return refuse(bad)
+  if (ticksUsed(notes) - old.d + note.d > capacityOf(s, bar)) return refuse('full')
+  const next: ScoreNote = { ...note }
+  if (note.lyric === undefined && old.lyric) next.lyric = old.lyric
+  return ok(
+    setTrackBar(
+      s,
+      trackId,
+      bar,
+      notes.map((n, i) => (i === index ? next : n)),
+    ),
+  )
+}
+
+export function removeNoteOnTrack(
+  s: Score,
+  trackId: 'melody' | string,
+  bar: number,
+  index: number,
+): ScoreResult {
+  const bars = melodyTrackBars(s, trackId)
+  const notes = bars?.[bar]
+  if (!notes?.[index]) return refuse('not-found')
+  return ok(
+    setTrackBar(
+      s,
+      trackId,
+      bar,
+      notes.filter((_, i) => i !== index),
+    ),
+  )
+}
+
+export function setNoteDurationOnTrack(
+  s: Score,
+  trackId: 'melody' | string,
+  bar: number,
+  index: number,
+  d: number,
+): ScoreResult {
+  const old = melodyTrackBars(s, trackId)?.[bar]?.[index]
+  if (!old) return refuse('not-found')
+  return replaceNoteOnTrack(s, trackId, bar, index, { ...old, d })
+}
+
+/** Set a note's written MIDI pitch on any melodic track (clears tie, keeps lyric). */
+export function moveNotePitchOnTrack(
+  s: Score,
+  trackId: 'melody' | string,
+  bar: number,
+  index: number,
+  midi: number,
+): ScoreResult {
+  const old = melodyTrackBars(s, trackId)?.[bar]?.[index]
+  if (!old) return refuse('not-found')
+  const { tie: _t, ...rest } = old
+  return replaceNoteOnTrack(s, trackId, bar, index, { ...rest, p: midi })
+}
+
+/** Move a note up (+) or down (-) by diatonic steps on any melodic track. */
+export function stepNotePitchOnTrack(
+  s: Score,
+  trackId: 'melody' | string,
+  bar: number,
+  index: number,
+  steps: number,
+): ScoreResult {
+  const old = melodyTrackBars(s, trackId)?.[bar]?.[index]
+  if (!old) return refuse('not-found')
+  if (old.p === null || !Number.isInteger(steps) || steps === 0) return refuse('invalid')
+  const p = stepPitch(old.p, steps)
+  if (p === null) return refuse('invalid')
+  if (p < MIN_PITCH || p > MAX_PITCH) return refuse('range')
+  return moveNotePitchOnTrack(s, trackId, bar, index, p)
+}
+
+/** Tie a note to the next one on any melodic track (same pitch required), or remove the tie. */
+export function toggleTieOnTrack(
+  s: Score,
+  trackId: 'melody' | string,
+  bar: number,
+  index: number,
+): ScoreResult {
+  const bars = melodyTrackBars(s, trackId)
+  const notes = bars?.[bar]
+  const old = notes?.[index]
+  if (!bars || !notes || !old) return refuse('not-found')
+  if (old.p === null) return refuse('invalid')
+  if (old.tie) {
+    const { tie: _t, ...rest } = old
+    return ok(
+      setTrackBar(
+        s,
+        trackId,
+        bar,
+        notes.map((n, i) => (i === index ? rest : n)),
+      ),
+    )
+  }
+  if (!PRESETS[s.preset].ties) return refuse('not-allowed')
+  const next = nextNoteRefInBars(s, bars, bar, index)
+  const target = next ? bars[next.bar]?.[next.index] : undefined
+  if (!target || target.p !== old.p) return refuse('invalid')
+  return ok(
+    setTrackBar(
+      s,
+      trackId,
+      bar,
+      notes.map((n, i) => (i === index ? { ...n, tie: true } : n)),
+    ),
+  )
+}
+
+/** Clear one bar on a melodic track (`'melody'` or extra id) or on a rhythm row. */
+export function clearTrackBar(s: Score, trackId: 'melody' | string, bar: number): ScoreResult {
+  const mBars = melodyTrackBars(s, trackId)
+  if (mBars) {
+    if (!mBars[bar]) return refuse('not-found')
+    return ok(setTrackBar(s, trackId, bar, []))
+  }
+  const row = s.rhythm.find((r) => r.id === trackId)
+  if (!row?.bars[bar]) return refuse('not-found')
+  return ok(
+    mapRows(s, (r) =>
+      r.id === trackId ? { ...r, bars: r.bars.map((b, i) => (i === bar ? [] : b)) } : r,
+    ),
+  )
+}
+
+/** Add an extra simultaneous melodic track (id `m2`, `m3`, ...) up to `MAX_EXTRA_MELODIES`. */
+export function addMelodyTrack(s: Score, instrument: MelodyInstrument): ScoreResult {
+  if (!isMelodyInstrument(instrument)) return refuse('invalid')
+  if (s.extraMelodies.length >= MAX_EXTRA_MELODIES) return refuse('limit')
+  let n = 2
+  while (s.extraMelodies.some((m) => m.id === `m${n}`) || s.rhythm.some((r) => r.id === `m${n}`)) {
+    n++
+  }
+  const id = `m${n}`
+  const track: MelodyTrack = {
+    id,
+    instrument,
+    bars: Array.from({ length: barCount(s) }, () => []),
+  }
+  return ok({
+    ...s,
+    extraMelodies: [...s.extraMelodies, track],
+    volumes: { ...s.volumes, rows: { ...s.volumes.rows, [id]: DEFAULT_VOLUME } },
+  })
+}
+
+/** Remove an extra melodic track and its volume entry (primary `'melody'` cannot be removed). */
+export function removeMelodyTrack(s: Score, trackId: string): ScoreResult {
+  if (trackId === 'melody') return refuse('invalid')
+  if (!s.extraMelodies.some((m) => m.id === trackId)) return refuse('not-found')
+  const { [trackId]: _gone, ...rows } = s.volumes.rows
+  return ok({
+    ...s,
+    extraMelodies: s.extraMelodies.filter((m) => m.id !== trackId),
+    volumes: { ...s.volumes, rows },
+  })
+}
+
+/** Change the instrument timbre of the primary melody (`'melody'`) or any extra melody track. */
+export function setMelodyTrackInstrument(
+  s: Score,
+  trackId: 'melody' | string,
+  instrument: MelodyInstrument,
+): ScoreResult {
+  if (!isMelodyInstrument(instrument)) return refuse('invalid')
+  if (trackId === 'melody') return ok({ ...s, melody: { ...s.melody, instrument } })
+  if (!s.extraMelodies.some((m) => m.id === trackId)) return refuse('not-found')
+  return ok({
+    ...s,
+    extraMelodies: s.extraMelodies.map((m) => (m.id === trackId ? { ...m, instrument } : m)),
+  })
+}
+
+export function insertScoreNote(s: Score, bar: number, index: number, note: NewNote): ScoreResult {
+  return insertNoteOnTrack(s, 'melody', bar, index, note)
 }
 
 /** Insert at a tick of the bar: after every note that starts before `tick` (inside a note: after it). */
@@ -140,95 +388,34 @@ export function insertScoreNoteAtTick(
   tick: number,
   note: NewNote,
 ): ScoreResult {
-  const notes = s.melody.bars[bar]
-  if (!notes) return refuse('not-found')
-  const starts = startTicks(notes)
-  let index = 0
-  for (const st of starts) if (st < tick) index++
-  return insertScoreNote(s, bar, index, note)
+  return placeNoteOnTrack(s, 'melody', bar, tick, note)
 }
 
 /** Replace a note; the lyric of a replaced pitched note is kept unless the new one brings its own. */
 export function replaceScoreNote(s: Score, bar: number, index: number, note: NewNote): ScoreResult {
-  const notes = s.melody.bars[bar]
-  const old = notes?.[index]
-  if (!notes || !old) return refuse('not-found')
-  const bad = checkNote(s, note)
-  if (bad) return refuse(bad)
-  if (ticksUsed(notes) - old.d + note.d > capacityOf(s, bar)) return refuse('full')
-  const next: ScoreNote = { ...note }
-  if (note.lyric === undefined && old.lyric) next.lyric = old.lyric
-  return ok(
-    setMelodyBar(
-      s,
-      bar,
-      notes.map((n, i) => (i === index ? next : n)),
-    ),
-  )
+  return replaceNoteOnTrack(s, 'melody', bar, index, note)
 }
 
 export function deleteScoreNote(s: Score, bar: number, index: number): ScoreResult {
-  const notes = s.melody.bars[bar]
-  if (!notes?.[index]) return refuse('not-found')
-  return ok(
-    setMelodyBar(
-      s,
-      bar,
-      notes.filter((_, i) => i !== index),
-    ),
-  )
+  return removeNoteOnTrack(s, 'melody', bar, index)
 }
 
 export function setDuration(s: Score, bar: number, index: number, d: number): ScoreResult {
-  const old = s.melody.bars[bar]?.[index]
-  if (!old) return refuse('not-found')
-  return replaceScoreNote(s, bar, index, { ...old, d })
+  return setNoteDurationOnTrack(s, 'melody', bar, index, d)
 }
 
 export function setScorePitch(s: Score, bar: number, index: number, p: number): ScoreResult {
-  const old = s.melody.bars[bar]?.[index]
-  if (!old) return refuse('not-found')
-  const { tie: _t, ...rest } = old
-  return replaceScoreNote(s, bar, index, { ...rest, p })
+  return moveNotePitchOnTrack(s, 'melody', bar, index, p)
 }
 
 /** Move a note up (+) or down (-) by diatonic steps; the written scale is the naturals in every key. */
 export function movePitch(s: Score, bar: number, index: number, steps: number): ScoreResult {
-  const old = s.melody.bars[bar]?.[index]
-  if (!old) return refuse('not-found')
-  if (old.p === null || !Number.isInteger(steps) || steps === 0) return refuse('invalid')
-  const p = stepPitch(old.p, steps)
-  if (p === null) return refuse('invalid')
-  if (p < MIN_PITCH || p > MAX_PITCH) return refuse('range')
-  return setScorePitch(s, bar, index, p)
+  return stepNotePitchOnTrack(s, 'melody', bar, index, steps)
 }
 
 /** Tie a note to the next one (same pitch required), or remove the tie. */
 export function toggleTie(s: Score, bar: number, index: number): ScoreResult {
-  const old = s.melody.bars[bar]?.[index]
-  if (!old) return refuse('not-found')
-  if (old.p === null) return refuse('invalid')
-  if (old.tie) {
-    const { tie: _t, ...rest } = old
-    return ok(
-      setMelodyBar(
-        s,
-        bar,
-        (s.melody.bars[bar] as ScoreNote[]).map((n, i) => (i === index ? rest : n)),
-      ),
-    )
-  }
-  if (!PRESETS[s.preset].ties) return refuse('not-allowed')
-  const next = nextNoteRef(s, bar, index)
-  const target = next ? s.melody.bars[next.bar]?.[next.index] : undefined
-  if (!target || target.p !== old.p) return refuse('invalid')
-  return ok(
-    setMelodyBar(
-      s,
-      bar,
-      (s.melody.bars[bar] as ScoreNote[]).map((n, i) => (i === index ? { ...n, tie: true } : n)),
-    ),
-  )
+  return toggleTieOnTrack(s, 'melody', bar, index)
 }
 
 /** Set (or clear with null / blank) one syllable of one verse. Rests carry no lyric. */
@@ -269,7 +456,9 @@ const mapRows = (s: Score, f: (r: RhythmRow) => RhythmRow): Score => ({
 export function addRhythmRow(s: Score, instrument: PercId): ScoreResult {
   if (s.rhythm.length >= MAX_RHYTHM_ROWS) return refuse('limit')
   let n = 1
-  while (s.rhythm.some((r) => r.id === `r${n}`)) n++
+  while (s.rhythm.some((r) => r.id === `r${n}`) || s.extraMelodies.some((m) => m.id === `r${n}`)) {
+    n++
+  }
   const id = `r${n}`
   return ok({
     ...s,
@@ -385,7 +574,7 @@ export function clearRhythmHit(s: Score, rowId: string, bar: number, tick: numbe
 
 const normalBars = (s: Score) => barCount(s) - (hasPickup(s) ? 1 : 0)
 
-/** Insert an empty bar at `at` (default: the end) in the melody and every rhythm row. */
+/** Insert an empty bar at `at` (default: the end) in every melody track and rhythm row. */
 export function addBar(s: Score, at: number = barCount(s)): ScoreResult {
   if (normalBars(s) >= MAX_SCORE_BARS) return refuse('limit')
   const min = hasPickup(s) ? 1 : 0
@@ -394,6 +583,7 @@ export function addBar(s: Score, at: number = barCount(s)): ScoreResult {
   return ok({
     ...s,
     melody: { ...s.melody, bars: ins(s.melody.bars) },
+    extraMelodies: s.extraMelodies.map((m) => ({ ...m, bars: ins(m.bars) })),
     rhythm: s.rhythm.map((r) => ({ ...r, bars: ins(r.bars) })),
   })
 }
@@ -406,6 +596,7 @@ export function removeBar(s: Score, bar: number): ScoreResult {
   return ok({
     ...s,
     melody: { ...s.melody, bars: del(s.melody.bars) },
+    extraMelodies: s.extraMelodies.map((m) => ({ ...m, bars: del(m.bars) })),
     rhythm: s.rhythm.map((r) => ({ ...r, bars: del(r.bars) })),
   })
 }
@@ -416,11 +607,12 @@ export function clearBar(s: Score, bar: number): ScoreResult {
   return ok({
     ...s,
     melody: { ...s.melody, bars: clr(s.melody.bars) },
+    extraMelodies: s.extraMelodies.map((m) => ({ ...m, bars: clr(m.bars) })),
     rhythm: s.rhythm.map((r) => ({ ...r, bars: clr(r.bars) })),
   })
 }
 
-/** Duplicate a normal bar right after itself (melody + every rhythm row). */
+/** Duplicate a normal bar right after itself (all melody tracks + every rhythm row). */
 export function duplicateBar(s: Score, bar: number): ScoreResult {
   const srcMelody = s.melody.bars[bar]
   if (!srcMelody) return refuse('not-found')
@@ -441,6 +633,13 @@ export function duplicateBar(s: Score, bar: number): ScoreResult {
       ...s.melody,
       bars: [...s.melody.bars.slice(0, at), dupMelody, ...s.melody.bars.slice(at)],
     },
+    extraMelodies: s.extraMelodies.map((m) => {
+      const dupNotes = (m.bars[bar] ?? []).map(cloneNote)
+      return {
+        ...m,
+        bars: [...m.bars.slice(0, at), dupNotes, ...m.bars.slice(at)],
+      }
+    }),
     rhythm: s.rhythm.map((r) => {
       const dupHits = (r.bars[bar] ?? []).map(cloneHit)
       return {
@@ -458,18 +657,22 @@ export function setPickup(s: Score, ticks: number): ScoreResult {
   if (ticks === s.pickupTicks) return ok(s)
   if (ticks === 0) {
     const empty =
-      (s.melody.bars[0] ?? []).length === 0 && s.rhythm.every((r) => (r.bars[0] ?? []).length === 0)
+      (s.melody.bars[0] ?? []).length === 0 &&
+      s.extraMelodies.every((m) => (m.bars[0] ?? []).length === 0) &&
+      s.rhythm.every((r) => (r.bars[0] ?? []).length === 0)
     if (!empty) return refuse('not-empty')
     return ok({
       ...s,
       pickupTicks: 0,
       melody: { ...s.melody, bars: s.melody.bars.slice(1) },
+      extraMelodies: s.extraMelodies.map((m) => ({ ...m, bars: m.bars.slice(1) })),
       rhythm: s.rhythm.map((r) => ({ ...r, bars: r.bars.slice(1) })),
     })
   }
   if (hasPickup(s)) {
     const fits =
       ticksUsed(s.melody.bars[0] ?? []) <= ticks &&
+      s.extraMelodies.every((m) => ticksUsed(m.bars[0] ?? []) <= ticks) &&
       s.rhythm.every((r) => ticksUsed(r.bars[0] ?? []) <= ticks)
     if (!fits) return refuse('overflow')
     return ok({ ...s, pickupTicks: ticks })
@@ -478,6 +681,7 @@ export function setPickup(s: Score, ticks: number): ScoreResult {
     ...s,
     pickupTicks: ticks,
     melody: { ...s.melody, bars: [[], ...s.melody.bars] },
+    extraMelodies: s.extraMelodies.map((m) => ({ ...m, bars: [[], ...m.bars] })),
     rhythm: s.rhythm.map((r) => ({ ...r, bars: [[], ...r.bars] })),
   })
 }
@@ -497,6 +701,7 @@ export function setTimeSig(s: Score, timeSig: ScoreTimeSig): ScoreResult {
   for (let b = 0; b < barCount(s); b++) {
     const c = capacityOf(next, b)
     if (ticksUsed(s.melody.bars[b] ?? []) > c) return refuse('overflow')
+    if (s.extraMelodies.some((m) => ticksUsed(m.bars[b] ?? []) > c)) return refuse('overflow')
     if (s.rhythm.some((r) => ticksUsed(r.bars[b] ?? []) > c)) return refuse('overflow')
   }
   return ok(next)
@@ -521,11 +726,13 @@ export const setMelodyInstrument = (s: Score, instrument: MelodyInstrument): Sco
   ...s,
   melody: { ...s.melody, instrument },
 })
-/** Volume of the melody ('melody') or of a rhythm row (its id), clamped to 0..1. */
+/** Volume of the primary melody ('melody'), an extra melody track, or a rhythm row (its id), clamped to 0..1. */
 export function setVolume(s: Score, target: 'melody' | string, v: number): Score {
   const vol = Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0))
   if (target === 'melody') return { ...s, volumes: { ...s.volumes, melody: vol } }
-  if (!s.rhythm.some((r) => r.id === target)) return s
+  if (!s.rhythm.some((r) => r.id === target) && !s.extraMelodies.some((m) => m.id === target)) {
+    return s
+  }
   return { ...s, volumes: { ...s.volumes, rows: { ...s.volumes.rows, [target]: vol } } }
 }
 /** Number of verses; lyrics of dropped verses are removed. */
