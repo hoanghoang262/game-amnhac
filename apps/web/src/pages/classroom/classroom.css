@@ -76,11 +76,26 @@
 }
 
 .classroom-app.studio-app .studio-home-area {
+  display: block;
+  height: calc(100dvh - 66px);
   overflow-y: auto;
   overflow-x: hidden;
-  scroll-snap-type: y proximity;
+  scroll-snap-type: y mandatory;
   scroll-behavior: smooth;
+  overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
+}
+
+@media (max-height: 640px), (max-width: 1023px), (pointer: coarse) {
+  .classroom-app.studio-app .studio-home-area {
+    scroll-snap-type: y proximity;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .classroom-app.studio-app .studio-home-area {
+    scroll-behavior: auto;
+  }
 }
 
 /* Honey-oak wooden tray column: 72px collapsed rail <-> 258px tray (+ 16px framing gutter) */

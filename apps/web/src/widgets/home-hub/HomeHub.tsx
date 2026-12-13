@@ -879,6 +879,36 @@ const COMPOSE_STEPS = [
   },
 ] as const
 
+const STORY_SECTIONS = [
+  {
+    index: 0 as const,
+    code: '01',
+    label: '01 · Sân khấu',
+    accent: '#f97316',
+    accentBg: 'linear-gradient(135deg, #fb923c 0%, #ea580c 100%)',
+    accentLip: '#9a3412',
+    chime: [72, 76] as readonly number[],
+  },
+  {
+    index: 1 as const,
+    code: '02',
+    label: '02 · Sáng tác',
+    accent: '#0ea5e9',
+    accentBg: 'linear-gradient(135deg, #38bdf8 0%, #0284c7 100%)',
+    accentLip: '#075985',
+    chime: [76, 79] as readonly number[],
+  },
+  {
+    index: 2 as const,
+    code: '03',
+    label: '03 · Nhạc cụ',
+    accent: '#10b981',
+    accentBg: 'linear-gradient(135deg, #34d399 0%, #059669 100%)',
+    accentLip: '#065f46',
+    chime: [79, 84] as readonly number[],
+  },
+] as const
+
 /**
  * V8 Living Multi-Section 100vh Scroll-Storytelling Home Hub (`widgets/home-hub`).
  * Section 1: Sân khấu Chào mừng (logo sunburst + living real characters + 3 Rainbow Note Pets).
@@ -905,11 +935,19 @@ export function HomeHub({
     'Chạm vào từng Bé Nốt trên khuông nhạc để nghe cao độ!',
   )
 
-  const [sec2Visible, setSec2Visible] = useState(false)
-  const [sec3Visible, setSec3Visible] = useState(false)
+  const [activeSection, setActiveSection] = useState<0 | 1 | 2>(0)
+  const [visibleSections, setVisibleSections] = useState<[boolean, boolean, boolean]>([
+    true,
+    false,
+    false,
+  ])
 
+  const storyRef = useRef<HTMLDivElement | null>(null)
+  const progressBarRef = useRef<HTMLDivElement | null>(null)
+  const section1Ref = useRef<HTMLElement | null>(null)
   const section2Ref = useRef<HTMLElement | null>(null)
   const section3Ref = useRef<HTMLElement | null>(null)
+  const ratiosRef = useRef<[number, number, number]>([1, 0, 0])
   const burstTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const actorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const staffTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -922,25 +960,135 @@ export function HomeHub({
     }
   }, [])
 
-  // Smooth IntersectionObserver scroll reveal (falls back to visible immediately if unsupported)
+  // Scroll-driven GPU parallax + rainbow progress bar (rAF-coalesced, zero per-pixel React re-renders)
+  useEffect(() => {
+    const storyEl = storyRef.current
+    if (!storyEl) return
+    const container =
+      (storyEl.closest('.studio-home-area') as HTMLElement | null) ?? storyEl.parentElement
+    if (!container) return
+
+    let rafId = 0
+    const clampParallax = (v: number) => Math.max(-1.2, Math.min(1.2, v))
+
+    const syncScrollVisuals = () => {
+      rafId = 0
+      const scrollTop = container.scrollTop
+      const vh = Math.max(1, container.clientHeight)
+      const maxScroll = Math.max(1, container.scrollHeight - vh)
+      const rawProgress = Math.min(1, Math.max(0, scrollTop / maxScroll))
+      const barScale = (1 + rawProgress * 2) / 3
+
+      if (progressBarRef.current) {
+        progressBarRef.current.style.transform = `scaleX(${barScale.toFixed(4)})`
+      }
+      storyEl.style.setProperty('--hh-scroll-p', rawProgress.toFixed(4))
+
+      const secEls = [section1Ref.current, section2Ref.current, section3Ref.current]
+      for (const sec of secEls) {
+        if (!sec) continue
+        const localP = clampParallax((scrollTop - sec.offsetTop) / vh)
+        sec.style.setProperty('--hh-sec-p', localP.toFixed(4))
+      }
+
+      // Snap exact top/bottom edges so active indicator never lags on fast jumps
+      if (scrollTop <= 4) {
+        setActiveSection(0)
+      } else if (container.scrollHeight - vh > 10 && scrollTop >= maxScroll - 4) {
+        setActiveSection(2)
+      }
+    }
+
+    const scheduleSync = () => {
+      if (rafId !== 0) return
+      rafId = requestAnimationFrame(syncScrollVisuals)
+    }
+
+    syncScrollVisuals()
+    container.addEventListener('scroll', scheduleSync, { passive: true })
+    window.addEventListener('resize', scheduleSync, { passive: true })
+
+    return () => {
+      container.removeEventListener('scroll', scheduleSync)
+      window.removeEventListener('resize', scheduleSync)
+      if (rafId !== 0) cancelAnimationFrame(rafId)
+    }
+  }, [])
+
+  // Rooted IntersectionObserver tracking activeSection (0 | 1 | 2) & re-entering staggered entrances
   useEffect(() => {
     if (typeof IntersectionObserver === 'undefined') {
-      setSec2Visible(true)
-      setSec3Visible(true)
+      setVisibleSections([true, true, true])
       return
     }
+    const storyEl = storyRef.current
+    const scrollRoot = (storyEl?.closest('.studio-home-area') as HTMLElement | null) ?? null
+    const targets: readonly (HTMLElement | null)[] = [
+      section1Ref.current,
+      section2Ref.current,
+      section3Ref.current,
+    ]
+
     const io = new IntersectionObserver(
       (entries) => {
+        let visChanged = false
+        const nextVis: [boolean, boolean, boolean] = [...ratiosRef.current.map(() => false)] as [
+          boolean,
+          boolean,
+          boolean,
+        ]
+        // Apply per-entry updates using functional state updater so we preserve untouched entries
+        const updates: Array<{ idx: 0 | 1 | 2; visible: boolean }> = []
+
         for (const entry of entries) {
-          if (!entry.isIntersecting) continue
-          if (entry.target === section2Ref.current) setSec2Visible(true)
-          if (entry.target === section3Ref.current) setSec3Visible(true)
+          const idx = targets.indexOf(entry.target as HTMLElement)
+          if (idx < 0 || idx > 2) continue
+          const typedIdx = idx as 0 | 1 | 2
+          ratiosRef.current[typedIdx] = entry.isIntersecting ? entry.intersectionRatio : 0
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.14) {
+            updates.push({ idx: typedIdx, visible: true })
+          } else if (!entry.isIntersecting || entry.intersectionRatio === 0) {
+            updates.push({ idx: typedIdx, visible: false })
+          }
+        }
+
+        if (updates.length > 0) {
+          setVisibleSections((prev) => {
+            nextVis[0] = prev[0]
+            nextVis[1] = prev[1]
+            nextVis[2] = prev[2]
+            for (const u of updates) {
+              if (nextVis[u.idx] !== u.visible) {
+                nextVis[u.idx] = u.visible
+                visChanged = true
+              }
+            }
+            return visChanged ? [nextVis[0], nextVis[1], nextVis[2]] : prev
+          })
+        }
+
+        // Determine active section from highest intersection ratio (>= 0.35 preferred)
+        const ratios = ratiosRef.current
+        let bestIdx: 0 | 1 | 2 = 0
+        let bestRatio = ratios[0]
+        if (ratios[1] > bestRatio) {
+          bestIdx = 1
+          bestRatio = ratios[1]
+        }
+        if (ratios[2] > bestRatio) {
+          bestIdx = 2
+          bestRatio = ratios[2]
+        }
+        if (bestRatio >= 0.35) {
+          setActiveSection(bestIdx)
         }
       },
-      { threshold: 0.14 },
+      { root: scrollRoot, threshold: [0, 0.15, 0.35, 0.55, 0.75] },
     )
-    if (section2Ref.current) io.observe(section2Ref.current)
-    if (section3Ref.current) io.observe(section3Ref.current)
+
+    for (const el of targets) {
+      if (el) io.observe(el)
+    }
     return () => io.disconnect()
   }, [])
 
@@ -1003,9 +1151,12 @@ export function HomeHub({
     setStaffHint('Đô · Rê · Mi · Pha · Son · La — Chuỗi nốt cầu vồng vang lên thật vui!')
   }
 
-  const scrollToSection2 = () => {
-    playChime(soundOn, [72, 79], 'xylophone', 0.06, 0.16, 0.55)
-    section2Ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const scrollToSection = (index: 0 | 1 | 2) => {
+    const meta = STORY_SECTIONS[index]
+    playChime(soundOn, meta.chime, 'xylophone', 0.058, 0.18, 0.56)
+    const target =
+      index === 0 ? section1Ref.current : index === 1 ? section2Ref.current : section3Ref.current
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   const handleBlankCompose = () => {
@@ -1033,39 +1184,122 @@ export function HomeHub({
   }
 
   return (
-    <div className="hh-story" data-home-hub="true">
+    <div
+      ref={storyRef}
+      className="hh-story"
+      data-home-hub="true"
+      data-active-section={activeSection}
+    >
+      {/* Top 4px Rainbow Scroll Progress Bar (GPU scaleX driven directly in rAF) */}
+      <div className="hh-progress-track" aria-hidden="true">
+        <div ref={progressBarRef} className="hh-progress-bar" />
+      </div>
+
+      {/* Floating Right-Edge Interactive Section Navigator */}
+      <nav className="hh-nav-dots" aria-label="Điều hướng các phần Trang chủ">
+        {STORY_SECTIONS.map((sec) => {
+          const isActive = activeSection === sec.index
+          return (
+            <button
+              key={sec.code}
+              type="button"
+              className="hh-nav-dot"
+              data-active={isActive ? 'true' : 'false'}
+              data-nav-section={sec.index}
+              style={
+                {
+                  '--dot-accent': sec.accent,
+                  '--dot-bg': sec.accentBg,
+                  '--dot-lip': sec.accentLip,
+                } as React.CSSProperties
+              }
+              aria-label={`Đi tới ${sec.label}`}
+              aria-current={isActive ? 'step' : undefined}
+              onClick={() => scrollToSection(sec.index)}
+            >
+              <span className="hh-nav-label">{sec.label}</span>
+              <span className="hh-nav-orb" aria-hidden="true">
+                <span className="hh-nav-orb-core" />
+              </span>
+            </button>
+          )
+        })}
+      </nav>
+
       {/* =================================================================
           SECTION 1 (100vh): SÂN KHẤU CHÀO MỪNG — LIVING HERO & COMPANIONS
           ================================================================= */}
-      <section className="hh-section hh-sec-hero" aria-label="Sân khấu Chào mừng">
-        {/* Drifting sunny storybook clouds & bobbing background notes */}
+      <section
+        ref={section1Ref}
+        className="hh-section hh-sec-hero"
+        data-section-index="0"
+        data-visible={visibleSections[0] ? 'true' : 'false'}
+        data-active={activeSection === 0 ? 'true' : 'false'}
+        aria-label="Sân khấu Chào mừng"
+      >
+        {/* Drifting sunny storybook clouds & bobbing background notes with scroll parallax */}
         <div className="hh-sky-decor" aria-hidden="true">
-          <span className="hh-cloud hh-cloud-1">
-            <CloudSvg width={156} />
+          <span
+            className="hh-px hh-cloud-pos-1"
+            style={{ '--px-y': '-68px', '--px-x': '-18px' } as React.CSSProperties}
+          >
+            <span className="hh-cloud hh-cloud-1">
+              <CloudSvg width={156} />
+            </span>
           </span>
-          <span className="hh-cloud hh-cloud-2">
-            <CloudSvg width={118} />
+          <span
+            className="hh-px hh-cloud-pos-2"
+            style={{ '--px-y': '-44px', '--px-x': '20px' } as React.CSSProperties}
+          >
+            <span className="hh-cloud hh-cloud-2">
+              <CloudSvg width={118} />
+            </span>
           </span>
-          <span className="hh-cloud hh-cloud-3">
-            <CloudSvg width={136} />
+          <span
+            className="hh-px hh-cloud-pos-3"
+            style={{ '--px-y': '-88px', '--px-x': '12px' } as React.CSSProperties}
+          >
+            <span className="hh-cloud hh-cloud-3">
+              <CloudSvg width={136} />
+            </span>
           </span>
-          <span className="hh-bg-note hh-bg-note-1">
-            <FloatingNoteSvg variant="beamed" color="#f97316" size={26} />
+          <span
+            className="hh-px hh-note-pos-1"
+            style={{ '--px-y': '-96px', '--px-x': '-14px' } as React.CSSProperties}
+          >
+            <span className="hh-bg-note hh-bg-note-1">
+              <FloatingNoteSvg variant="beamed" color="#f97316" size={26} />
+            </span>
           </span>
-          <span className="hh-bg-note hh-bg-note-2">
-            <FloatingNoteSvg variant="eighth" color="#0ea5e9" size={24} />
+          <span
+            className="hh-px hh-note-pos-2"
+            style={{ '--px-y': '-62px', '--px-x': '16px' } as React.CSSProperties}
+          >
+            <span className="hh-bg-note hh-bg-note-2">
+              <FloatingNoteSvg variant="eighth" color="#0ea5e9" size={24} />
+            </span>
           </span>
-          <span className="hh-bg-note hh-bg-note-3">
-            <FloatingNoteSvg variant="beamed" color="#ec4899" size={22} />
+          <span
+            className="hh-px hh-note-pos-3"
+            style={{ '--px-y': '54px', '--px-x': '-12px' } as React.CSSProperties}
+          >
+            <span className="hh-bg-note hh-bg-note-3">
+              <FloatingNoteSvg variant="beamed" color="#ec4899" size={22} />
+            </span>
           </span>
-          <span className="hh-bg-note hh-bg-note-4">
-            <SparkleSvg color="#f59e0b" size={20} />
+          <span
+            className="hh-px hh-note-pos-4"
+            style={{ '--px-y': '64px', '--px-x': '18px' } as React.CSSProperties}
+          >
+            <span className="hh-bg-note hh-bg-note-4">
+              <SparkleSvg color="#f59e0b" size={20} />
+            </span>
           </span>
         </div>
 
         <div className="hh-sec-inner hh-hero-inner">
           {/* Top utility strip: school ribbon + quick sound toggle pill */}
-          <div className="hh-hero-top-strip">
+          <div className="hh-hero-top-strip hh-stagger hh-stagger-0">
             <div className="hh-ribbon-pill">
               <SparkleSvg size={15} color="#f59e0b" />
               <span>Trường Tiểu học Lê Chân · Giáo viên: Nguyễn Thị Thúy</span>
@@ -1087,7 +1321,7 @@ export function HomeHub({
           </div>
 
           {/* Center Hero Header: Super-prominent 136px Logo + Title */}
-          <header className="hh-hero-brand">
+          <header className="hh-hero-brand hh-stagger hh-stagger-1">
             <div className="hh-logo-stage" data-burst={logoBurst ? 'true' : undefined}>
               <div className="hh-sunburst-wrap" aria-hidden="true">
                 <SunburstHaloSvg />
@@ -1140,7 +1374,11 @@ export function HomeHub({
           </header>
 
           {/* Interactive Living Character & Rainbow Note-Pet Stage */}
-          <div className="hh-living-stage" role="region" aria-label="Sân khấu nhân vật tương tác">
+          <div
+            className="hh-living-stage hh-stagger hh-stagger-2"
+            role="region"
+            aria-label="Sân khấu nhân vật tương tác"
+          >
             {/* Live cheerful speech bubble */}
             <div
               className="hh-speech-bubble"
@@ -1251,7 +1489,7 @@ export function HomeHub({
           </div>
 
           {/* Big Joyful 3D Action Buttons + Smooth Scroll Prompt */}
-          <div className="hh-hero-actions">
+          <div className="hh-hero-actions hh-stagger hh-stagger-3">
             <button
               type="button"
               className="hh-btn-3d hh-btn-primary"
@@ -1270,14 +1508,20 @@ export function HomeHub({
             </button>
           </div>
 
-          <button
-            type="button"
-            className="hh-scroll-prompt"
-            onClick={scrollToSection2}
-            aria-label="Khám phá không gian bên dưới"
-          >
-            <span>Khám phá không gian bên dưới ↓</span>
-          </button>
+          <div className="hh-prompt-wrap hh-stagger hh-stagger-3">
+            <button
+              type="button"
+              className="hh-scroll-prompt"
+              data-scroll-target="1"
+              onClick={() => scrollToSection(1)}
+              aria-label="Khám phá Sáng tác bên dưới"
+            >
+              <span>Khám phá Sáng tác</span>
+              <span className="hh-scroll-arrow hh-scroll-arrow-down" aria-hidden="true">
+                ↓
+              </span>
+            </button>
+          </div>
         </div>
       </section>
 
@@ -1287,213 +1531,282 @@ export function HomeHub({
       <section
         ref={section2Ref}
         className="hh-section hh-sec-compose"
-        data-visible={sec2Visible ? 'true' : 'false'}
+        data-section-index="1"
+        data-visible={visibleSections[1] ? 'true' : 'false'}
+        data-active={activeSection === 1 ? 'true' : 'false'}
         aria-label="Sáng tác Trang trắng và Tự kéo ghép"
       >
-        <div className="hh-sec-inner hh-compose-grid">
-          {/* Left: 3 Simple Steps + CTAs */}
-          <div className="hh-compose-copy hh-reveal">
-            <span className="hh-sec-badge hh-badge-amber">
-              <SparkleSvg size={14} color="#d97706" />
-              <span>Sáng tác Trang trắng &amp; Tự kéo ghép</span>
+        {/* Subtle scroll-parallax musical accents for Section 2 */}
+        <div className="hh-sky-decor" aria-hidden="true">
+          <span
+            className="hh-px hh-sec2-dec-1"
+            style={{ '--px-y': '-74px', '--px-x': '-16px' } as React.CSSProperties}
+          >
+            <span className="hh-bg-note hh-bg-note-1">
+              <FloatingNoteSvg variant="eighth" color="#f59e0b" size={26} />
             </span>
-            <h2 className="hh-sec-title">Xếp khung nhạc như trò chơi ghép hình!</h2>
-            <p className="hh-sec-lead">
-              Bắt đầu từ một tờ giấy nhạc tinh khôi, các em tự tay lắp ghép từng mảnh âm nhạc để
-              hiểu trọn vẹn cấu tạo bản nhạc tiểu học.
-            </p>
+          </span>
+          <span
+            className="hh-px hh-sec2-dec-2"
+            style={{ '--px-y': '-52px', '--px-x': '18px' } as React.CSSProperties}
+          >
+            <span className="hh-bg-note hh-bg-note-2">
+              <SparkleSvg color="#0ea5e9" size={22} />
+            </span>
+          </span>
+          <span
+            className="hh-px hh-sec2-dec-3"
+            style={{ '--px-y': '60px', '--px-x': '-14px' } as React.CSSProperties}
+          >
+            <span className="hh-bg-note hh-bg-note-3">
+              <FloatingNoteSvg variant="beamed" color="#10b981" size={24} />
+            </span>
+          </span>
+          <span
+            className="hh-px hh-sec2-dec-4"
+            style={{ '--px-y': '48px', '--px-x': '14px' } as React.CSSProperties}
+          >
+            <span className="hh-cloud hh-cloud-2">
+              <CloudSvg width={124} />
+            </span>
+          </span>
+        </div>
 
-            <ol className="hh-steps-list">
-              {COMPOSE_STEPS.map((st) => (
-                <li
-                  key={st.num}
-                  className="hh-step-item"
-                  style={{ '--step-color': st.color } as React.CSSProperties}
+        <div className="hh-sec-inner hh-compose-inner">
+          <div className="hh-compose-grid">
+            {/* Left: 3 Simple Steps + CTAs */}
+            <div className="hh-compose-copy">
+              <div className="hh-compose-head hh-stagger hh-stagger-0">
+                <span className="hh-sec-badge hh-badge-amber">
+                  <SparkleSvg size={14} color="#d97706" />
+                  <span>02 · Sáng tác Trang trắng &amp; Tự kéo ghép</span>
+                </span>
+                <h2 className="hh-sec-title">Xếp khung nhạc như trò chơi ghép hình!</h2>
+                <p className="hh-sec-lead">
+                  Bắt đầu từ một tờ giấy nhạc tinh khôi, các em tự tay lắp ghép từng mảnh âm nhạc để
+                  hiểu trọn vẹn cấu tạo bản nhạc tiểu học.
+                </p>
+              </div>
+
+              <ol className="hh-steps-list">
+                {COMPOSE_STEPS.map((st, idx) => (
+                  <li
+                    key={st.num}
+                    className={`hh-step-item hh-stagger hh-stagger-${idx + 1}`}
+                    style={{ '--step-color': st.color } as React.CSSProperties}
+                  >
+                    <span className="hh-step-num" aria-hidden="true">
+                      {st.num}
+                    </span>
+                    <div className="hh-step-text">
+                      <strong>{st.title}</strong>
+                      <span>{st.desc}</span>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+
+              <div className="hh-compose-ctas hh-stagger hh-stagger-4">
+                <button
+                  type="button"
+                  className="hh-btn-3d hh-btn-primary"
+                  data-home-action="blank-compose"
+                  onClick={handleBlankCompose}
                 >
-                  <span className="hh-step-num" aria-hidden="true">
-                    {st.num}
-                  </span>
-                  <div className="hh-step-text">
-                    <strong>{st.title}</strong>
-                    <span>{st.desc}</span>
-                  </div>
-                </li>
-              ))}
-            </ol>
+                  <span>Mở trang trắng mới →</span>
+                </button>
+                <button
+                  type="button"
+                  className="hh-btn-3d hh-btn-soft"
+                  data-home-action="resume-compose"
+                  onClick={handleResumeCompose}
+                >
+                  <span>Tiếp tục bài đang viết</span>
+                </button>
+              </div>
+            </div>
 
-            <div className="hh-compose-ctas">
-              <button
-                type="button"
-                className="hh-btn-3d hh-btn-primary"
-                data-home-action="blank-compose"
-                onClick={handleBlankCompose}
-              >
-                <span>Mở trang trắng mới →</span>
-              </button>
-              <button
-                type="button"
-                className="hh-btn-3d hh-btn-soft"
-                data-home-action="resume-compose"
-                onClick={handleResumeCompose}
-              >
-                <span>Tiếp tục bài đang viết</span>
-              </button>
+            {/* Right: Interactive Mini Living Staff Showcase */}
+            <div className="hh-staff-showcase hh-stagger hh-stagger-2">
+              <div className="hh-staff-card">
+                <div className="hh-staff-card-top">
+                  <span className="hh-staff-card-title">
+                    Khuông nhạc Sống động · Đô Rê Mi Pha Son La
+                  </span>
+                  <button type="button" className="hh-scale-btn" onClick={handlePlayMiniScale}>
+                    <FloatingNoteSvg variant="beamed" color="#ffffff" size={16} />
+                    <span>Nghe chuỗi nốt</span>
+                  </button>
+                </div>
+
+                {/* Interactive SVG 5-Line Staff + Hopping Rainbow Note Pets */}
+                <div className="hh-mini-staff-wrap">
+                  <svg
+                    viewBox="0 0 460 212"
+                    className="hh-mini-staff-svg"
+                    role="img"
+                    aria-label="Khuông nhạc 5 dòng với 6 Bé Nốt cầu vồng Đô Rê Mi Pha Son La"
+                  >
+                    {/* Spiral rings */}
+                    {[42, 92, 142, 192, 242, 292, 342, 392, 422].map((x) => (
+                      <rect key={x} x={x} y="6" width="8" height="16" rx="4" fill="#d9b478" />
+                    ))}
+
+                    {/* 5 Crisp Staff Lines */}
+                    {[52, 74, 96, 118, 140].map((y) => (
+                      <line
+                        key={y}
+                        x1="22"
+                        y1={y}
+                        x2="438"
+                        y2={y}
+                        stroke="#7c6349"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                      />
+                    ))}
+
+                    {/* Barlines */}
+                    <line x1="258" y1="52" x2="258" y2="140" stroke="#a68a68" strokeWidth="2" />
+                    <line x1="432" y1="52" x2="432" y2="140" stroke="#5b432b" strokeWidth="2" />
+                    <line x1="438" y1="52" x2="438" y2="140" stroke="#5b432b" strokeWidth="5" />
+
+                    {/* Playful Treble Clef */}
+                    <path
+                      d="M52 154 C44 154 40 146 45 140 C50 134 58 139 55 148 C52 158 41 159 39 146 C37 125 61 102 59 68 C58 51 50 44 46 50 C42 56 48 77 55 96 C63 117 60 132 48 132 C36 132 31 120 37 109 C43 98 58 100 62 113"
+                      fill="none"
+                      stroke="#d9462f"
+                      strokeWidth="4.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+
+                    {/* Interactive Hopping Rainbow Note Pets perched on their real staff pitches */}
+                    {MINI_STAFF_PETS.map((n, idx) => {
+                      const popped = activeStaffNote === n.id
+                      return (
+                        <g
+                          key={n.id}
+                          className="hh-staff-note-enter"
+                          style={{ transitionDelay: `${150 + idx * 75}ms` }}
+                        >
+                          <g
+                            className="hh-staff-pet-node"
+                            data-popped={popped ? 'true' : undefined}
+                            style={{ animationDelay: `${idx * 0.22}s` }}
+                            role="button"
+                            tabIndex={0}
+                            aria-label={`Nốt ${n.label} — chạm để nghe`}
+                            onClick={() => handleStaffNoteTap(n)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault()
+                                handleStaffNoteTap(n)
+                              }
+                            }}
+                          >
+                            {n.ledger && (
+                              <line
+                                x1={n.x - 24}
+                                y1={n.y}
+                                x2={n.x + 24}
+                                y2={n.y}
+                                stroke="#7c6349"
+                                strokeWidth="2.4"
+                                strokeLinecap="round"
+                              />
+                            )}
+                            {/* Note stem */}
+                            <line
+                              x1={n.x + 15}
+                              y1={n.y}
+                              x2={n.x + 15}
+                              y2={n.y - 46}
+                              stroke={n.shade}
+                              strokeWidth="3.2"
+                              strokeLinecap="round"
+                            />
+                            {/* Cute note-pet head */}
+                            <ellipse
+                              cx={n.x}
+                              cy={n.y}
+                              rx="18"
+                              ry="14.5"
+                              transform={`rotate(-12 ${n.x} ${n.y})`}
+                              fill={n.color}
+                              stroke={n.shade}
+                              strokeWidth="2.4"
+                            />
+                            {/* Gloss highlight */}
+                            <ellipse
+                              cx={n.x - 5}
+                              cy={n.y - 6}
+                              rx="6"
+                              ry="2.6"
+                              transform={`rotate(-18 ${n.x - 5} ${n.y - 6})`}
+                              fill="#ffffff"
+                              opacity="0.45"
+                            />
+                            {/* Cute face */}
+                            <circle cx={n.x - 5.5} cy={n.y - 1.5} r="2.2" fill="#231914" />
+                            <circle cx={n.x + 5.5} cy={n.y - 2} r="2.2" fill="#231914" />
+                            <circle cx={n.x - 4.8} cy={n.y - 2.3} r="0.8" fill="#ffffff" />
+                            <circle cx={n.x + 6.2} cy={n.y - 2.8} r="0.8" fill="#ffffff" />
+                            <path
+                              d={`M${n.x - 3.5} ${n.y + 3.5} Q${n.x} ${n.y + 7.5} ${n.x + 4} ${n.y + 3.5}`}
+                              fill="none"
+                              stroke="#231914"
+                              strokeWidth="1.8"
+                              strokeLinecap="round"
+                            />
+                            {/* Pitch pill underneath */}
+                            <rect
+                              x={n.x - 16}
+                              y="182"
+                              width="32"
+                              height="20"
+                              rx="10"
+                              fill={n.color}
+                            />
+                            <text
+                              x={n.x}
+                              y="196"
+                              textAnchor="middle"
+                              fontSize="11"
+                              fontWeight="800"
+                              fill={n.id === 's-mi' ? '#231914' : '#ffffff'}
+                              fontFamily="Quicksand, Be Vietnam Pro, sans-serif"
+                            >
+                              {n.label}
+                            </text>
+                          </g>
+                        </g>
+                      )
+                    })}
+                  </svg>
+                </div>
+
+                <div className="hh-staff-hint" role="status" aria-live="polite">
+                  <SparkleSvg size={16} color="#f59e0b" />
+                  <span>{staffHint}</span>
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Right: Interactive Mini Living Staff Showcase */}
-          <div className="hh-staff-showcase hh-reveal hh-reveal-delay">
-            <div className="hh-staff-card">
-              <div className="hh-staff-card-top">
-                <span className="hh-staff-card-title">
-                  Khuông nhạc Sống động · Đô Rê Mi Pha Son La
-                </span>
-                <button type="button" className="hh-scale-btn" onClick={handlePlayMiniScale}>
-                  <FloatingNoteSvg variant="beamed" color="#ffffff" size={16} />
-                  <span>Nghe chuỗi nốt</span>
-                </button>
-              </div>
-
-              {/* Interactive SVG 5-Line Staff + Hopping Rainbow Note Pets */}
-              <div className="hh-mini-staff-wrap">
-                <svg
-                  viewBox="0 0 460 212"
-                  className="hh-mini-staff-svg"
-                  role="img"
-                  aria-label="Khuông nhạc 5 dòng với 6 Bé Nốt cầu vồng Đô Rê Mi Pha Son La"
-                >
-                  {/* Spiral rings */}
-                  {[42, 92, 142, 192, 242, 292, 342, 392, 422].map((x) => (
-                    <rect key={x} x={x} y="6" width="8" height="16" rx="4" fill="#d9b478" />
-                  ))}
-
-                  {/* 5 Crisp Staff Lines */}
-                  {[52, 74, 96, 118, 140].map((y) => (
-                    <line
-                      key={y}
-                      x1="22"
-                      y1={y}
-                      x2="438"
-                      y2={y}
-                      stroke="#7c6349"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                    />
-                  ))}
-
-                  {/* Barlines */}
-                  <line x1="258" y1="52" x2="258" y2="140" stroke="#a68a68" strokeWidth="2" />
-                  <line x1="432" y1="52" x2="432" y2="140" stroke="#5b432b" strokeWidth="2" />
-                  <line x1="438" y1="52" x2="438" y2="140" stroke="#5b432b" strokeWidth="5" />
-
-                  {/* Playful Treble Clef */}
-                  <path
-                    d="M52 154 C44 154 40 146 45 140 C50 134 58 139 55 148 C52 158 41 159 39 146 C37 125 61 102 59 68 C58 51 50 44 46 50 C42 56 48 77 55 96 C63 117 60 132 48 132 C36 132 31 120 37 109 C43 98 58 100 62 113"
-                    fill="none"
-                    stroke="#d9462f"
-                    strokeWidth="4.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-
-                  {/* Interactive Hopping Rainbow Note Pets perched on their real staff pitches */}
-                  {MINI_STAFF_PETS.map((n, idx) => {
-                    const popped = activeStaffNote === n.id
-                    return (
-                      <g
-                        key={n.id}
-                        className="hh-staff-pet-node"
-                        data-popped={popped ? 'true' : undefined}
-                        style={{ animationDelay: `${idx * 0.22}s` }}
-                        role="button"
-                        tabIndex={0}
-                        aria-label={`Nốt ${n.label} — chạm để nghe`}
-                        onClick={() => handleStaffNoteTap(n)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault()
-                            handleStaffNoteTap(n)
-                          }
-                        }}
-                      >
-                        {n.ledger && (
-                          <line
-                            x1={n.x - 24}
-                            y1={n.y}
-                            x2={n.x + 24}
-                            y2={n.y}
-                            stroke="#7c6349"
-                            strokeWidth="2.4"
-                            strokeLinecap="round"
-                          />
-                        )}
-                        {/* Note stem */}
-                        <line
-                          x1={n.x + 15}
-                          y1={n.y}
-                          x2={n.x + 15}
-                          y2={n.y - 46}
-                          stroke={n.shade}
-                          strokeWidth="3.2"
-                          strokeLinecap="round"
-                        />
-                        {/* Cute note-pet head */}
-                        <ellipse
-                          cx={n.x}
-                          cy={n.y}
-                          rx="18"
-                          ry="14.5"
-                          transform={`rotate(-12 ${n.x} ${n.y})`}
-                          fill={n.color}
-                          stroke={n.shade}
-                          strokeWidth="2.4"
-                        />
-                        {/* Gloss highlight */}
-                        <ellipse
-                          cx={n.x - 5}
-                          cy={n.y - 6}
-                          rx="6"
-                          ry="2.6"
-                          transform={`rotate(-18 ${n.x - 5} ${n.y - 6})`}
-                          fill="#ffffff"
-                          opacity="0.45"
-                        />
-                        {/* Cute face */}
-                        <circle cx={n.x - 5.5} cy={n.y - 1.5} r="2.2" fill="#231914" />
-                        <circle cx={n.x + 5.5} cy={n.y - 2} r="2.2" fill="#231914" />
-                        <circle cx={n.x - 4.8} cy={n.y - 2.3} r="0.8" fill="#ffffff" />
-                        <circle cx={n.x + 6.2} cy={n.y - 2.8} r="0.8" fill="#ffffff" />
-                        <path
-                          d={`M${n.x - 3.5} ${n.y + 3.5} Q${n.x} ${n.y + 7.5} ${n.x + 4} ${n.y + 3.5}`}
-                          fill="none"
-                          stroke="#231914"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                        />
-                        {/* Pitch pill underneath */}
-                        <rect x={n.x - 16} y="182" width="32" height="20" rx="10" fill={n.color} />
-                        <text
-                          x={n.x}
-                          y="196"
-                          textAnchor="middle"
-                          fontSize="11"
-                          fontWeight="800"
-                          fill={n.id === 's-mi' ? '#231914' : '#ffffff'}
-                          fontFamily="Quicksand, Be Vietnam Pro, sans-serif"
-                        >
-                          {n.label}
-                        </text>
-                      </g>
-                    )
-                  })}
-                </svg>
-              </div>
-
-              <div className="hh-staff-hint" role="status" aria-live="polite">
-                <SparkleSvg size={16} color="#f59e0b" />
-                <span>{staffHint}</span>
-              </div>
-            </div>
+          <div className="hh-prompt-wrap hh-stagger hh-stagger-4">
+            <button
+              type="button"
+              className="hh-scroll-prompt"
+              data-scroll-target="2"
+              onClick={() => scrollToSection(2)}
+              aria-label="Xem Nhạc cụ và Góc Nhạc Cụ bên dưới"
+            >
+              <span>Xem Nhạc cụ &amp; Góc Nhạc Cụ</span>
+              <span className="hh-scroll-arrow hh-scroll-arrow-down" aria-hidden="true">
+                ↓
+              </span>
+            </button>
           </div>
         </div>
       </section>
@@ -1504,14 +1817,44 @@ export function HomeHub({
       <section
         ref={section3Ref}
         className="hh-section hh-sec-portals"
-        data-visible={sec3Visible ? 'true' : 'false'}
+        data-section-index="2"
+        data-visible={visibleSections[2] ? 'true' : 'false'}
+        data-active={activeSection === 2 ? 'true' : 'false'}
         aria-label="Không gian Nhạc cụ, Thư viện và Góc Nhạc Cụ Âm nhạc 4.0"
       >
+        {/* Subtle scroll-parallax musical accents for Section 3 */}
+        <div className="hh-sky-decor" aria-hidden="true">
+          <span
+            className="hh-px hh-sec3-dec-1"
+            style={{ '--px-y': '-66px', '--px-x': '-16px' } as React.CSSProperties}
+          >
+            <span className="hh-bg-note hh-bg-note-1">
+              <FloatingNoteSvg variant="beamed" color="#10b981" size={26} />
+            </span>
+          </span>
+          <span
+            className="hh-px hh-sec3-dec-2"
+            style={{ '--px-y': '-58px', '--px-x': '16px' } as React.CSSProperties}
+          >
+            <span className="hh-bg-note hh-bg-note-2">
+              <FloatingNoteSvg variant="eighth" color="#8b5cf6" size={24} />
+            </span>
+          </span>
+          <span
+            className="hh-px hh-sec3-dec-3"
+            style={{ '--px-y': '46px', '--px-x': '-14px' } as React.CSSProperties}
+          >
+            <span className="hh-bg-note hh-bg-note-4">
+              <SparkleSvg color="#f59e0b" size={22} />
+            </span>
+          </span>
+        </div>
+
         <div className="hh-sec-inner hh-portals-inner">
-          <header className="hh-portals-head hh-reveal">
+          <header className="hh-portals-head hh-stagger hh-stagger-0">
             <span className="hh-sec-badge hh-badge-mint">
               <SparkleSvg size={14} color="#059669" />
-              <span>Khám phá thế giới âm thanh</span>
+              <span>03 · Khám phá thế giới âm thanh</span>
             </span>
             <h2 className="hh-sec-title">Chọn góc âm nhạc em yêu thích</h2>
             <p className="hh-sec-lead">
@@ -1520,94 +1863,110 @@ export function HomeHub({
             </p>
           </header>
 
-          <nav
-            className="hh-portal-grid hh-reveal hh-reveal-delay"
-            aria-label="Các không gian học âm nhạc"
-          >
+          <nav className="hh-portal-grid" aria-label="Các không gian học âm nhạc">
             {/* Card 1 — Vòng xoay Nhạc cụ */}
-            <button
-              type="button"
-              className="hh-card hh-card-instruments"
-              data-home-action="instruments"
-              onClick={handleInstruments}
-            >
-              <span className="hh-card-stripe" aria-hidden="true" />
-              <div className="hh-card-stage">
-                <div className="hh-wheel-badge" aria-hidden="true">
-                  <span className="hh-wheel-arc" />
-                  <span className="hh-inst-slot hh-inst-left">
-                    <InstrumentArt id="piano" size={48} />
-                  </span>
-                  <span className="hh-inst-slot hh-inst-center">
-                    <InstrumentArt id="xylophone" size={64} />
-                  </span>
-                  <span className="hh-inst-slot hh-inst-right">
-                    <InstrumentArt id="sao" size={48} />
-                  </span>
+            <div className="hh-card-slot hh-stagger hh-stagger-1">
+              <button
+                type="button"
+                className="hh-card hh-card-instruments"
+                data-home-action="instruments"
+                onClick={handleInstruments}
+              >
+                <span className="hh-card-stripe" aria-hidden="true" />
+                <div className="hh-card-stage">
+                  <div className="hh-wheel-badge" aria-hidden="true">
+                    <span className="hh-wheel-arc" />
+                    <span className="hh-inst-slot hh-inst-left">
+                      <InstrumentArt id="piano" size={48} />
+                    </span>
+                    <span className="hh-inst-slot hh-inst-center">
+                      <InstrumentArt id="xylophone" size={64} />
+                    </span>
+                    <span className="hh-inst-slot hh-inst-right">
+                      <InstrumentArt id="sao" size={48} />
+                    </span>
+                  </div>
                 </div>
-              </div>
-              <div className="hh-card-body">
-                <h3 className="hh-card-title">Vòng xoay Nhạc cụ</h3>
-                <p className="hh-card-desc">
-                  Piano · Mộc cầm · Sáo trúc · Đàn bầu · Bộ gõ — chạm phím nghe âm thanh thật!
-                </p>
-              </div>
-              <span className="hh-cta">Chơi nhạc cụ →</span>
-            </button>
+                <div className="hh-card-body">
+                  <h3 className="hh-card-title">Vòng xoay Nhạc cụ</h3>
+                  <p className="hh-card-desc">
+                    Piano · Mộc cầm · Sáo trúc · Đàn bầu · Bộ gõ — chạm phím nghe âm thanh thật!
+                  </p>
+                </div>
+                <span className="hh-cta">Chơi nhạc cụ →</span>
+              </button>
+            </div>
 
             {/* Card 2 — Thư viện bài nhạc */}
-            <button
-              type="button"
-              className="hh-card hh-card-library"
-              data-home-action="library"
-              onClick={handleLibrary}
-            >
-              <span className="hh-card-stripe" aria-hidden="true" />
-              <div className="hh-card-stage">
-                <LibraryBookArt />
-              </div>
-              <div className="hh-card-body">
-                <h3 className="hh-card-title">Thư viện bài nhạc</h3>
-                <p className="hh-card-desc">
-                  Bài của bạn &amp; kho bài mẫu tiểu học quen thuộc, mở lên nghe và chỉnh sửa ngay.
-                </p>
-              </div>
-              <span className="hh-cta">Mở thư viện →</span>
-            </button>
+            <div className="hh-card-slot hh-stagger hh-stagger-2">
+              <button
+                type="button"
+                className="hh-card hh-card-library"
+                data-home-action="library"
+                onClick={handleLibrary}
+              >
+                <span className="hh-card-stripe" aria-hidden="true" />
+                <div className="hh-card-stage">
+                  <LibraryBookArt />
+                </div>
+                <div className="hh-card-body">
+                  <h3 className="hh-card-title">Thư viện bài nhạc</h3>
+                  <p className="hh-card-desc">
+                    Bài của bạn &amp; kho bài mẫu tiểu học quen thuộc, mở lên nghe và chỉnh sửa
+                    ngay.
+                  </p>
+                </div>
+                <span className="hh-cta">Mở thư viện →</span>
+              </button>
+            </div>
 
             {/* Card 3 — Góc Nhạc Cụ · Âm nhạc 4.0 */}
-            <a
-              href={GOC_NHAC_CU_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-home-link="goc-nhac-cu"
-              className="hh-card hh-card-external"
-              onClick={handleExternalPortal}
-            >
-              <span className="hh-card-stripe" aria-hidden="true" />
-              <div className="hh-card-stage">
-                <span className="hh-ext-badge">amnhac.hoangnh.online ↗</span>
-                <DanTrungArt />
-              </div>
-              <div className="hh-card-body">
-                <h3 className="hh-card-title">Góc Nhạc Cụ · Âm nhạc 4.0</h3>
-                <p className="hh-card-desc">
-                  Khám phá Đàn T&apos;rưng Tây Nguyên và các nhạc cụ truyền thống trên không gian Âm
-                  nhạc 4.0.
-                </p>
-              </div>
-              <span className="hh-cta">Mở Góc Nhạc Cụ ↗</span>
-            </a>
+            <div className="hh-card-slot hh-stagger hh-stagger-3">
+              <a
+                href={GOC_NHAC_CU_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-home-link="goc-nhac-cu"
+                className="hh-card hh-card-external"
+                onClick={handleExternalPortal}
+              >
+                <span className="hh-card-stripe" aria-hidden="true" />
+                <div className="hh-card-stage">
+                  <span className="hh-ext-badge">amnhac.hoangnh.online ↗</span>
+                  <DanTrungArt />
+                </div>
+                <div className="hh-card-body">
+                  <h3 className="hh-card-title">Góc Nhạc Cụ · Âm nhạc 4.0</h3>
+                  <p className="hh-card-desc">
+                    Khám phá Đàn T&apos;rưng Tây Nguyên và các nhạc cụ truyền thống trên không gian
+                    Âm nhạc 4.0.
+                  </p>
+                </div>
+                <span className="hh-cta">Mở Góc Nhạc Cụ ↗</span>
+              </a>
+            </div>
           </nav>
 
-          {/* Clean Proud Footer Strip */}
-          <footer className="hh-footer">
+          {/* Clean Proud Footer Strip + Back-to-Top button */}
+          <footer className="hh-footer hh-stagger hh-stagger-4">
             <div className="hh-footer-pill">
               <SparkleSvg size={15} color="#f59e0b" />
               <span>
                 Không gian Âm nhạc Sáng tạo · Trường Tiểu học Lê Chân · Giáo viên: Nguyễn Thị Thúy
               </span>
             </div>
+            <button
+              type="button"
+              className="hh-scroll-prompt hh-scroll-prompt-top"
+              data-scroll-target="0"
+              onClick={() => scrollToSection(0)}
+              aria-label="Quay về đầu trang"
+            >
+              <span>Về đầu trang</span>
+              <span className="hh-scroll-arrow hh-scroll-arrow-up" aria-hidden="true">
+                ↑
+              </span>
+            </button>
           </footer>
         </div>
       </section>
