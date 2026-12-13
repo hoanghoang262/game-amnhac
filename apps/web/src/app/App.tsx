@@ -10,14 +10,16 @@ import type { StudioMode } from '@/widgets/top-bar'
 import { useShortcuts } from './shortcuts'
 
 /**
- * Vở Nhạc Sáng Tạo V6 Behavior-First Multi-Instrument Creative Studio
+ * Vở Nhạc Sáng Tạo V8 — Vở Nhạc Xếp Hình Rực Rỡ
  * (mounted at `/` in both offline single-file and platform builds).
  * Call `initLibrary()` before the first render so the last score is open.
  */
 export function App() {
   const [mode, setMode] = useState<StudioMode>('compose')
   const [stageOpen, setStageOpen] = useState(false)
-  const [openTab, setOpenTab] = useState<ToolboxTabId | null>(null)
+  const [openTab, setOpenTab] = useState<ToolboxTabId | null>(() =>
+    typeof window !== 'undefined' && window.innerWidth > 900 ? 'build' : null,
+  )
   const [stagePage, setStagePage] = useState(0)
 
   const theme = useEditor((s) => s.score.decor.theme)

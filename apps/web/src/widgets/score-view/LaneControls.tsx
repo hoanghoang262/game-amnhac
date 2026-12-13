@@ -1,106 +1,188 @@
 import {
-  type KeySig,
   MAX_SCORE_BARS,
-  MAX_TRANSPOSE,
+  MAX_SCORE_BPM,
   type MelodyInstrument,
-  MIN_TRANSPOSE,
+  MIN_SCORE_BPM,
   type PercId,
-  type ScoreTimeSig,
 } from '@vonhac/contracts'
 import {
-  addBar,
+  applyBeatPreset,
+  BEAT_PRESETS,
+  type BeatPresetId,
   barCount,
   hasPickup,
-  removeBar,
-  setKey,
-  setPickup,
-  setShowNoteNames,
-  setTempoWord,
-  setTimeSig,
-  setTranspose,
+  setBpm,
 } from '@vonhac/core'
-import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
-  apply,
+  assembleAll,
   commit,
   getEditor,
+  newBlankScore,
   setActiveMelody,
-  setEraseMode,
   setFocusMode,
   setMuted,
-  setTool,
   useEditor,
 } from '@/entities/score'
-import { setDecorTool } from '@/features/canvas-decor'
-import { beginDockPress } from '@/features/place-note'
-import { setLiveTrack } from '@/features/playback'
-import { KEY_LABELS, melodyMeta, percMeta } from '@/shared/lib/bandMeta'
+import {
+  setLiveBpm,
+  setLiveTrack,
+  setLoop,
+  setPauseByPhrase,
+  subscribePlayhead,
+  togglePlay,
+  usePlayback,
+} from '@/features/playback'
+import { previewPerc } from '@/shared/audio'
+import { melodyMeta, percMeta } from '@/shared/lib/bandMeta'
+import { showToast } from '@/shared/lib/toast'
 import { setPrefs, usePrefs } from '@/shared/settings/prefs'
-import { Icon, InstrumentArt, NoteGlyph, valueName } from '@/shared/ui'
-import type { ZoomPreset } from './fit'
+import { Icon, InstrumentArt } from '@/shared/ui'
 
-const TIME_SIGS: ScoreTimeSig[] = ['2/4', '3/4', '4/4']
-const KEYS: { id: KeySig; short: string; label: string; acc: string }[] = [
-  { id: 'C', short: 'Đô', label: 'Đô trưởng', acc: '' },
-  { id: 'G', short: 'Son', label: 'Son trưởng', acc: '1♯' },
-  { id: 'F', short: 'Pha', label: 'Pha trưởng', acc: '1♭' },
-  { id: 'D', short: 'Rê', label: 'Rê trưởng', acc: '2♯' },
+const QUICK_BEATS: readonly { id: BeatPresetId; label: string }[] = [
+  { id: 'vui-tuoi', label: 'Vui tươi' },
+  { id: 'hanh-khuc', label: 'Hành khúc' },
+  { id: 'trong-hoi', label: 'Múa lân' },
 ]
-const ZOOMS: { id: ZoomPreset; label: string }[] = [
-  { id: 'fit', label: 'Toàn bài' },
-  { id: 'medium', label: 'Vừa' },
-  { id: 'large', label: 'To' },
-]
-const TEMPO_WORDS = ['Vui tươi', 'Vừa phải', 'Chậm rãi', 'Nhanh vừa', 'Tha thiết']
 
-const CORE_NOTES = [
-  { base: 2, label: 'Móc đơn' },
-  { base: 4, label: 'Nốt đen' },
-  { base: 8, label: 'Nốt trắng' },
-] as const
+/** Custom warm-ink SVG Turtle icon (slow tempo — ZERO OS emoji!). */
+function TurtleSvg() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={18}
+      height={18}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.85}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 15c0-4.2 3.2-7 7-7s7 2.8 7 7H5z" fill="currentColor" fillOpacity={0.14} />
+      <path d="M19 14c1.3 0 2.5-.6 2.8-1.6.2-.8-.4-1.6-1.3-1.6-.9 0-1.5.7-1.5 1.4" />
+      <path d="M7.5 15v2.5M16.5 15v2.5M3.2 14.5L5 15" />
+    </svg>
+  )
+}
 
-const EXTRA_NOTES = [
-  { base: 1, label: 'Móc kép' },
-  { base: 16, label: 'Nốt tròn' },
-] as const
+/** Custom warm-ink SVG Rabbit icon (fast tempo — ZERO OS emoji!). */
+function RabbitSvg() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={18}
+      height={18}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.85}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M9.5 10.5L7.5 4.2c-.3-1 .9-1.7 1.6-.9l3 4.5" />
+      <path d="M13 9.8l1.2-5.4c.2-1 1.5-1.1 1.7-.1l.6 5.6" />
+      <path
+        d="M6.2 17.5c0-3.3 2.5-5.8 6-5.8 3.2 0 5.5 2 5.5 4.6 0 1.4-.9 2.2-2.2 2.2H7.6c-.8 0-1.4-.4-1.4-1z"
+        fill="currentColor"
+        fillOpacity={0.14}
+      />
+      <circle cx={15.2} cy={14.4} r={0.8} fill="currentColor" stroke="none" />
+      <circle cx={5.2} cy={16.5} r={1.3} />
+    </svg>
+  )
+}
+
+/** Custom SVG icon for "Dừng từng câu" (phrase pause marker — ZERO OS emoji!). */
+function PhrasePauseSvg() {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      width={16}
+      height={16}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 5.5h5.5M3 10h5.5M3 14.5h4" />
+      <rect x="11.5" y="4.5" width="2.2" height="11" rx="1" fill="currentColor" stroke="none" />
+      <rect x="15.3" y="4.5" width="2.2" height="11" rx="1" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
 
 /**
- * V6 Unified 58px Opaque Sticky Sheet Header (ZERO Scroll Bleed, 1 Feature = 1 Home!):
- * - Left: `[2/4 · Đô trưởng · 12 ô ▾]` chip (ONLY home for Song Settings + collapsed Teacher `Nâng cao`)
- * - Center: Always-In-Hand Note Ribbon (`Móc đơn`, `Nốt đen`, `Nốt trắng`, `Dấu lặng`, `Tẩy nốt`, `Khác ▾`)
- * - Right: `Chỉ 1 dòng` / `Xem cả ban` chip shown ONLY when `extraMelodies.length > 0`
+ * V8 Ultra-Clean Top Sheet Strip (NO floating bottom capsule, NO 10-section Song Settings popover,
+ * NO duplicate Note Ribbon!):
+ * - Left: Glossy 3D red `▶ Phát` (`■ Dừng` / `▶ Câu N`), `Dừng từng câu` toggle, compact
+ *   `Tốc độ 96 ▾` popover (Tempo slider, Lặp lại, Nhịp máy, Điệu nền), live `Ô X / Y` readout.
+ * - Right: `+ Trang trắng`, `+ Câu mới`, and `Chỉ 1 dòng` ONLY when multi-melody.
  */
-export function PaperHeader({
-  zoom,
-  onZoom,
-}: {
-  zoom: ZoomPreset
-  onZoom: (z: ZoomPreset) => void
-}) {
+export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) {
   const score = useEditor((s) => s.score)
-  const tool = useEditor((s) => s.tool)
-  const eraseMode = useEditor((s) => s.eraseMode)
+  const assembly = useEditor((s) => s.assembly)
   const focusMode = useEditor((s) => s.focusMode)
+  const playing = usePlayback((p) => p.playing)
+  const loop = usePlayback((p) => p.loop)
+  const pauseByPhrase = usePlayback((p) => p.pauseByPhrase)
+  const phraseIndex = usePlayback((p) => p.phraseIndex)
+  const pausedAfterPhrase = usePlayback((p) => p.pausedAfterPhrase)
   const prefs = usePrefs()
 
-  const [metaOpen, setMetaOpen] = useState(false)
-  const [advancedOpen, setAdvancedOpen] = useState(false)
-  const [moreOpen, setMoreOpen] = useState(false)
+  const [tuneOpen, setTuneOpen] = useState(false)
+  const [activeBeatId, setActiveBeatId] = useState<BeatPresetId | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
+  const barCounterRef = useRef<HTMLSpanElement>(null)
+
+  const pickup = hasPickup(score)
+  const normalBars = Math.max(1, barCount(score) - (pickup ? 1 : 0))
+  const totalRef = useRef(normalBars)
+  totalRef.current = normalBars
+  const pickupRef = useRef(pickup)
+  pickupRef.current = pickup
+
+  // Sync active beat indicator if rhythm rows are cleared externally
+  const effectiveBeatId = score.rhythm.length === 0 ? null : activeBeatId
+  const activeBeatLabel = QUICK_BEATS.find((b) => b.id === effectiveBeatId)?.label ?? null
 
   useEffect(() => {
-    if (!metaOpen && !moreOpen) return
-    const close = (e: PointerEvent) => {
-      if (!wrapRef.current?.contains(e.target as Node)) {
-        setMetaOpen(false)
-        setMoreOpen(false)
+    if (barCounterRef.current && !playing) {
+      barCounterRef.current.textContent = `Ô 1 / ${normalBars}`
+    }
+  }, [normalBars, playing])
+
+  useEffect(() => {
+    return subscribePlayhead((ev) => {
+      const el = barCounterRef.current
+      if (!el) return
+      const maxBar = totalRef.current
+      if (ev.kind === 'bar') {
+        const num = pickupRef.current ? ev.bar : ev.bar + 1
+        const shown = Math.max(1, Math.min(maxBar, num))
+        el.textContent = `Ô ${shown} / ${maxBar}`
+      } else if (ev.kind === 'start' || ev.kind === 'stop') {
+        el.textContent = `Ô 1 / ${maxBar}`
       }
+    })
+  }, [])
+
+  // Show helpful teacher toast when auto-pausing between phrases
+  useEffect(() => {
+    if (pauseByPhrase && pausedAfterPhrase !== null && !playing) {
+      showToast(`Hết Câu ${pausedAfterPhrase + 1} · bấm Phát để nghe Câu ${phraseIndex + 1}`, 2800)
+    }
+  }, [pauseByPhrase, pausedAfterPhrase, phraseIndex, playing])
+
+  useEffect(() => {
+    if (!tuneOpen) return
+    const close = (e: PointerEvent) => {
+      if (!wrapRef.current?.contains(e.target as Node)) setTuneOpen(false)
     }
     const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setMetaOpen(false)
-        setMoreOpen(false)
-      }
+      if (e.key === 'Escape') setTuneOpen(false)
     }
     window.addEventListener('pointerdown', close, true)
     window.addEventListener('keydown', esc)
@@ -108,404 +190,206 @@ export function PaperHeader({
       window.removeEventListener('pointerdown', close, true)
       window.removeEventListener('keydown', esc)
     }
-  }, [metaOpen, moreOpen])
+  }, [tuneOpen])
 
-  const pickup = hasPickup(score)
-  const normalBars = barCount(score) - (pickup ? 1 : 0)
-  const canDot = tool.base !== 1 && tool.base !== 16
-  const hasExtendedActive =
-    !eraseMode && (tool.base === 1 || tool.base === 16 || (tool.dot && canDot))
-
-  const handleAddBar = () => {
-    const r = addBar(getEditor().score)
-    apply(r)
+  const onTempo = (nextBpm: number) => {
+    commit(setBpm(getEditor().score, nextBpm), { history: false })
+    setLiveBpm(nextBpm)
   }
 
-  const handleRemoveBar = () => {
-    const s = getEditor().score
-    apply(removeBar(s, barCount(s) - 1))
-  }
-
-  const startValuePress = (
-    e: ReactPointerEvent<HTMLButtonElement>,
-    base: number,
-    closeMore = false,
-  ) => {
-    const label = valueName(base, tool.rest)
-    const btn = e.currentTarget
-    const ghost = () => {
-      const el = document.createElement('div')
-      const svg = btn.querySelector('svg')
-      if (svg) el.appendChild(svg.cloneNode(true))
-      else el.textContent = label
-      return el
+  const handleSelectBeat = (id: BeatPresetId | null) => {
+    if (id === null) {
+      const cur = getEditor().score
+      if (cur.rhythm.length > 0) {
+        commit({ ...cur, rhythm: [] })
+      }
+      setActiveBeatId(null)
+      showToast('Đã tắt điệu nền', 1500)
+      return
     }
-    beginDockPress(
-      e.nativeEvent,
-      { kind: 'value' },
-      ghost,
-      () => {
-        setDecorTool({ mode: 'off' })
-        const keepDot = tool.dot && base !== 1 && base !== 16
-        setTool({ base, dot: keepDot })
-        if (closeMore) setMoreOpen(false)
-      },
-      () => {
-        setDecorTool({ mode: 'off' })
-        const keepDot = tool.dot && base !== 1 && base !== 16
-        setTool({ base, dot: keepDot })
-        if (closeMore) setMoreOpen(false)
-      },
-    )
+    const preset = BEAT_PRESETS.find((p) => p.id === id)
+    if (!preset) return
+    if (!getEditor().assembly.hasStaff) assembleAll()
+    commit(applyBeatPreset(getEditor().score, id))
+    setActiveBeatId(id)
+    previewPerc(preset.icon, true)
+    const label = QUICK_BEATS.find((b) => b.id === id)?.label ?? preset.name
+    showToast(`Điệu nền: ${label}!`, 1800)
   }
+
+  const waitingNextPhrase = !playing && pauseByPhrase && pausedAfterPhrase !== null
+  const playLabel = playing ? 'Dừng' : waitingNextPhrase ? `Câu ${phraseIndex + 1}` : 'Phát'
 
   return (
-    <div ref={wrapRef} className="sv-util-bar">
-      {/* Left: Song Settings Chip (ONLY home for meter, key, bars, solfège toggle, zoom & teacher advanced) */}
+    <div
+      ref={wrapRef}
+      className="sv-util-bar sv-v8-header"
+      role="region"
+      aria-label="Thanh điều khiển bản nhạc"
+    >
+      {/* Left: Play + Dừng từng câu + compact Tốc độ · Điệu nền popover + live Ô X/Y */}
       <div className="sv-util-left">
         <button
           type="button"
-          className="sv-meta-chip"
-          aria-expanded={metaOpen}
-          aria-label={`Cài đặt bản nhạc: ${score.timeSig}, ${KEY_LABELS[score.key]}, ${normalBars} ô`}
-          onClick={() => {
-            setMoreOpen(false)
-            setMetaOpen((o) => !o)
-          }}
+          className="sv-play-btn play-btn"
+          data-playing={playing ? 'true' : 'false'}
+          data-next-phrase={waitingNextPhrase ? 'true' : undefined}
+          aria-label={playing ? 'Dừng' : 'Phát'}
+          title={
+            playing
+              ? 'Dừng (Space)'
+              : waitingNextPhrase
+                ? `Phát tiếp Câu ${phraseIndex + 1} (Space)`
+                : 'Phát nhạc (Space)'
+          }
+          onClick={togglePlay}
         >
-          <span className="sv-meta-full">
-            {score.timeSig} · {KEY_LABELS[score.key]} · {normalBars} ô
-          </span>
-          <span className="sv-meta-short">
-            {score.timeSig} · {KEYS.find((k) => k.id === score.key)?.short ?? 'Đô'} · {normalBars} ô
-          </span>
-          <span className="sv-meta-caret" aria-hidden="true">
-            ▾
-          </span>
-        </button>
-
-        {metaOpen && (
-          <div className="sv-popover sv-meta-pop" role="dialog" aria-label="Cài đặt bản nhạc">
-            <div className="sv-pop-sec">
-              <span className="sv-pop-label">Nhịp</span>
-              <div className="sv-pop-seg" role="radiogroup" aria-label="Nhịp">
-                {TIME_SIGS.map((sig) => (
-                  <button
-                    key={sig}
-                    type="button"
-                    role="radio"
-                    aria-checked={score.timeSig === sig}
-                    className="sv-pop-btn"
-                    onClick={() => apply(setTimeSig(getEditor().score, sig))}
-                  >
-                    {sig}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="sv-pop-sec">
-              <span className="sv-pop-label">Giọng</span>
-              <div className="sv-pop-seg sv-pop-seg-4" role="radiogroup" aria-label="Giọng">
-                {KEYS.map((k) => (
-                  <button
-                    key={k.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={score.key === k.id}
-                    aria-label={k.label}
-                    className="sv-pop-btn sv-key-btn"
-                    onClick={() => commit(setKey(getEditor().score, k.id))}
-                  >
-                    <span className="sv-key-name">{k.short}</span>
-                    {k.acc && <span className="sv-key-badge">{k.acc}</span>}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="sv-pop-sec">
-              <span className="sv-pop-label">Số ô nhịp</span>
-              <div className="sv-pop-stepper">
-                <button
-                  type="button"
-                  className="sv-pop-step-btn"
-                  aria-label="Bớt 1 ô nhịp"
-                  disabled={normalBars <= 4}
-                  onClick={handleRemoveBar}
-                >
-                  −
-                </button>
-                <span className="sv-pop-step-val" aria-live="polite">
-                  {normalBars} ô
-                </span>
-                <button
-                  type="button"
-                  className="sv-pop-step-btn"
-                  aria-label="Thêm 1 ô nhịp"
-                  disabled={normalBars >= MAX_SCORE_BARS}
-                  onClick={handleAddBar}
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              className="sv-pop-toggle"
-              role="switch"
-              aria-checked={score.showNoteNames}
-              onClick={() => commit(setShowNoteNames(getEditor().score, !score.showNoteNames))}
-            >
-              <span>Tên Đô Rê Mi</span>
-              <span className="sv-pop-switch" data-on={score.showNoteNames ? 'true' : 'false'} />
-            </button>
-
-            <div className="sv-pop-sec">
-              <span className="sv-pop-label">Cỡ khuông nhạc</span>
-              <div className="sv-pop-seg" role="radiogroup" aria-label="Cỡ khuông nhạc">
-                {ZOOMS.map((z) => (
-                  <button
-                    key={z.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={zoom === z.id}
-                    className="sv-pop-btn"
-                    onClick={() => onZoom(z.id)}
-                  >
-                    {z.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="sv-pop-adv">
-              <button
-                type="button"
-                className="sv-pop-adv-toggle"
-                aria-expanded={advancedOpen}
-                onClick={() => setAdvancedOpen((o) => !o)}
-              >
-                <span>Nâng cao (Giáo viên)</span>
-                <span className="sv-meta-caret" aria-hidden="true">
-                  {advancedOpen ? '▴' : '▾'}
-                </span>
-              </button>
-
-              {advancedOpen && (
-                <div className="sv-pop-adv-body">
-                  <button
-                    type="button"
-                    className="sv-pop-toggle"
-                    role="switch"
-                    aria-checked={pickup}
-                    onClick={() => apply(setPickup(getEditor().score, pickup ? 0 : 4))}
-                  >
-                    <span>Ô lấy đà</span>
-                    <span className="sv-pop-switch" data-on={pickup ? 'true' : 'false'} />
-                  </button>
-
-                  <div className="sv-pop-sec">
-                    <span className="sv-pop-label">Tính chất</span>
-                    <div className="sv-pop-words">
-                      {TEMPO_WORDS.map((w) => {
-                        const on = score.tempoWord === w
-                        return (
-                          <button
-                            key={w}
-                            type="button"
-                            className="sv-pop-word"
-                            aria-pressed={on}
-                            onClick={() =>
-                              commit(setTempoWord(getEditor().score, on ? undefined : w))
-                            }
-                          >
-                            {w}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="sv-pop-sec">
-                    <span className="sv-pop-label">Dịch giọng</span>
-                    <div className="sv-pop-stepper">
-                      <button
-                        type="button"
-                        className="sv-pop-step-btn"
-                        aria-label="Hạ giọng"
-                        disabled={score.transpose <= MIN_TRANSPOSE}
-                        onClick={() => commit(setTranspose(getEditor().score, score.transpose - 1))}
-                      >
-                        −
-                      </button>
-                      <span className="sv-pop-step-val">
-                        {score.transpose > 0 ? `+${score.transpose}` : score.transpose}
-                      </span>
-                      <button
-                        type="button"
-                        className="sv-pop-step-btn"
-                        aria-label="Nâng giọng"
-                        disabled={score.transpose >= MAX_TRANSPOSE}
-                        onClick={() => commit(setTranspose(getEditor().score, score.transpose + 1))}
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    className="sv-pop-toggle"
-                    role="switch"
-                    aria-checked={prefs.countIn}
-                    onClick={() => setPrefs({ countIn: !prefs.countIn })}
-                  >
-                    <span>Đếm 1·2 trước khi phát</span>
-                    <span className="sv-pop-switch" data-on={prefs.countIn ? 'true' : 'false'} />
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Center: Always-In-Hand Note Ribbon (80% user action, ALWAYS visible even with sidebar closed!) */}
-      <div className="sv-note-ribbon" role="toolbar" aria-label="Công cụ viết nốt nhạc">
-        <div className="sv-nr-group" role="radiogroup" aria-label="Trường độ nốt chính">
-          {CORE_NOTES.map((item) => {
-            const checked = !eraseMode && tool.base === item.base
-            return (
-              <button
-                key={item.base}
-                type="button"
-                role="radio"
-                aria-checked={checked}
-                aria-label={item.label}
-                title={item.label}
-                className="sv-nr-btn value-chip"
-                onPointerDown={(e) => startValuePress(e, item.base)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    setDecorTool({ mode: 'off' })
-                    setTool({ base: item.base })
-                  }
-                }}
-              >
-                <NoteGlyph d={item.base} rest={tool.rest} size={22} />
-                <span className="sv-nr-label">{item.label}</span>
-              </button>
-            )
-          })}
-        </div>
-
-        <button
-          type="button"
-          className="sv-nr-btn"
-          aria-pressed={!eraseMode && tool.rest}
-          aria-label="Dấu lặng"
-          title="Chuyển sang dấu lặng (0)"
-          onClick={() => {
-            setDecorTool({ mode: 'off' })
-            setTool({ rest: !tool.rest })
-          }}
-        >
-          <NoteGlyph d={tool.base} rest={true} size={22} />
-          <span className="sv-nr-label">Dấu lặng</span>
+          <Icon name={playing ? 'dung' : 'phat'} size={18} />
+          <span>{playLabel}</span>
         </button>
 
         <button
           type="button"
-          className="sv-nr-btn sv-nr-erase"
-          aria-pressed={eraseMode}
-          aria-label="Tẩy nốt"
-          title="Chạm lên nốt để xoá"
-          onClick={() => {
-            setDecorTool({ mode: 'off' })
-            setEraseMode(!eraseMode)
-          }}
+          className="sv-top-pill sv-phrase-pill"
+          aria-pressed={pauseByPhrase}
+          aria-label="Dừng từng câu"
+          title="Tự động dừng sau mỗi câu 4 ô nhịp để cô giảng bài"
+          onClick={() => setPauseByPhrase(!pauseByPhrase)}
         >
-          <Icon name="tay" size={19} />
-          <span className="sv-nr-label">Tẩy nốt</span>
+          <PhrasePauseSvg />
+          <span className="sv-pill-text">Dừng từng câu</span>
         </button>
 
-        <div className="sv-nr-more-wrap">
+        <div className="sv-tune-wrap">
           <button
             type="button"
-            className="sv-nr-btn sv-nr-more-btn"
-            aria-label="Khác"
-            aria-expanded={moreOpen}
-            data-active={hasExtendedActive ? 'true' : undefined}
-            title="Móc kép, Nốt tròn, Chấm dôi"
-            onClick={() => {
-              setMetaOpen(false)
-              setMoreOpen((o) => !o)
-            }}
+            className="sv-top-pill sv-tune-btn"
+            aria-expanded={tuneOpen}
+            aria-label={`Tốc độ ${score.bpm} và điệu nền`}
+            data-beat-on={activeBeatLabel ? 'true' : undefined}
+            title="Chỉnh tốc độ, lặp lại, nhịp máy và điệu nền"
+            onClick={() => setTuneOpen((o) => !o)}
           >
-            <span>Khác</span>
+            {activeBeatLabel && <span className="sv-beat-dot" aria-hidden="true" />}
+            <span className="sv-tune-bpm">Tốc độ {score.bpm}</span>
+            {activeBeatLabel && <span className="sv-tune-beat-tag">· {activeBeatLabel}</span>}
             <span className="sv-meta-caret" aria-hidden="true">
               ▾
             </span>
           </button>
 
-          {moreOpen && (
-            <div className="sv-popover sv-more-pop" role="dialog" aria-label="Nốt mở rộng">
-              <div className="sv-more-grid" role="radiogroup" aria-label="Trường độ mở rộng">
-                {EXTRA_NOTES.map((item) => {
-                  const checked = !eraseMode && tool.base === item.base
-                  return (
-                    <button
-                      key={item.base}
-                      type="button"
-                      role="radio"
-                      aria-checked={checked}
-                      aria-label={item.label}
-                      className="sv-more-tile value-chip"
-                      onPointerDown={(e) => startValuePress(e, item.base, true)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault()
-                          setDecorTool({ mode: 'off' })
-                          setTool({ base: item.base, dot: false })
-                          setMoreOpen(false)
-                        }
-                      }}
-                    >
-                      <NoteGlyph d={item.base} rest={tool.rest} size={24} />
-                      <span>{item.label}</span>
-                    </button>
-                  )
-                })}
+          {tuneOpen && (
+            <div className="sv-popover sv-tune-pop" role="dialog" aria-label="Tốc độ và điệu nền">
+              <div className="sv-pop-sec">
+                <div className="sv-tune-row-head">
+                  <span className="sv-pop-label">Tốc độ</span>
+                  <span className="sv-bpm-badge">{score.bpm} BPM</span>
+                </div>
+                <div className="sv-tune-slider-row">
+                  <span className="sv-tempo-icon" aria-hidden="true">
+                    <TurtleSvg />
+                  </span>
+                  <input
+                    type="range"
+                    className="sv-tempo-slider tempo-slider"
+                    aria-label="Tốc độ"
+                    min={MIN_SCORE_BPM}
+                    max={MAX_SCORE_BPM}
+                    step={2}
+                    value={score.bpm}
+                    onChange={(e) => onTempo(Number(e.target.value))}
+                  />
+                  <span className="sv-tempo-icon" aria-hidden="true">
+                    <RabbitSvg />
+                  </span>
+                </div>
+              </div>
+
+              <div className="sv-tune-toggles">
                 <button
                   type="button"
-                  className="sv-more-tile dot-chip"
-                  aria-pressed={!eraseMode && tool.dot}
-                  disabled={!canDot}
-                  aria-label={
-                    canDot ? `Chấm dôi: ${valueName((tool.base * 3) / 2, tool.rest)}` : 'Chấm dôi'
-                  }
-                  onClick={() => {
-                    setDecorTool({ mode: 'off' })
-                    setTool({ dot: !tool.dot })
-                    setMoreOpen(false)
-                  }}
+                  className="sv-tune-toggle"
+                  aria-label="Lặp lại"
+                  aria-pressed={loop}
+                  onClick={() => setLoop(!loop)}
                 >
-                  <span className="sv-dot-sym" aria-hidden="true">
-                    •
-                  </span>
-                  <span>Chấm dôi</span>
+                  <Icon name="lap-lai" size={17} />
+                  <span>Lặp lại</span>
                 </button>
+                <button
+                  type="button"
+                  className="sv-tune-toggle"
+                  aria-label="Nhịp máy"
+                  aria-pressed={prefs.metronome}
+                  onClick={() => setPrefs({ metronome: !prefs.metronome })}
+                >
+                  <Icon name="nhip-may" size={17} />
+                  <span>Nhịp máy</span>
+                </button>
+              </div>
+
+              <div className="sv-pop-sec">
+                <span className="sv-pop-label">Điệu nền</span>
+                <div className="sv-beat-grid" role="radiogroup" aria-label="Chọn điệu nền">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={effectiveBeatId === null}
+                    className="sv-beat-opt"
+                    onClick={() => handleSelectBeat(null)}
+                  >
+                    Tắt
+                  </button>
+                  {QUICK_BEATS.map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={effectiveBeatId === b.id}
+                      className="sv-beat-opt"
+                      onClick={() => handleSelectBeat(b.id)}
+                    >
+                      {b.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           )}
         </div>
+
+        <span ref={barCounterRef} className="sv-bar-readout" aria-live="off">
+          Ô 1 / {normalBars}
+        </span>
       </div>
 
-      {/* Right: Focus Mode toggle ONLY when >= 2 melodic tracks (ZERO duplicate + Thêm nhạc cụ!) */}
+      {/* Right: + Trang trắng, + Câu mới, and Chỉ 1 dòng (multi-melody only) */}
       <div className="sv-util-right">
+        <button
+          type="button"
+          className="sv-top-pill sv-blank-btn"
+          title="Mở một trang giấy trắng mới để tự ghép khung nhạc"
+          onClick={() => {
+            newBlankScore()
+            setActiveBeatId(null)
+            showToast('Đã mở trang trắng mới!', 1600)
+          }}
+        >
+          <span>+ Trang trắng</span>
+        </button>
+
+        {assembly.hasStaff && (
+          <button
+            type="button"
+            className="sv-top-pill sv-add-phrase-btn"
+            disabled={normalBars >= MAX_SCORE_BARS}
+            title="Thêm 1 câu nhạc mới (4 ô nhịp)"
+            onClick={onAppendPhrase}
+          >
+            <span>+ Câu mới</span>
+          </button>
+        )}
+
         {score.extraMelodies.length > 0 && (
           <button
             type="button"
@@ -532,11 +416,16 @@ export interface LaneBadgeItem {
 }
 
 /**
- * V6 Every-System Left Instrument Identity Chips (rendered for EVERY system in pg.systems!):
- * Strictly identity + 1-tap active writing lane switch + 1-tap quick mute.
- * ZERO duplicate mixer popover (all volume/swap/solo/ta-ti/remove live in Sidebar Tab 1 `Ban nhạc`).
+ * Every-System Left Instrument Identity Cards (colorful bordered storybook cards):
+ * 1-tap active writing lane switch + 1-tap quick mute + drop target for swapping melody instrument!
  */
-export function LaneBadgesOverlay({ items }: { items: readonly LaneBadgeItem[] }) {
+export function LaneBadgesOverlay({
+  items,
+  dropHoverTrackId,
+}: {
+  items: readonly LaneBadgeItem[]
+  dropHoverTrackId?: string | null
+}) {
   const score = useEditor((s) => s.score)
   const activeMelodyId = useEditor((s) => s.activeMelodyId)
   const muted = useEditor((s) => s.muted)
@@ -557,6 +446,7 @@ export function LaneBadgesOverlay({ items }: { items: readonly LaneBadgeItem[] }
         const accent = melInfo?.accent ?? percInfo?.accent ?? '#c49a52'
         const isActive = isMel && activeMelodyId === item.id && score.extraMelodies.length > 0
         const isMuted = !!muted[item.id]
+        const isDropHover = isMel && dropHoverTrackId === item.id
 
         return (
           <div
@@ -568,31 +458,34 @@ export function LaneBadgesOverlay({ items }: { items: readonly LaneBadgeItem[] }
             <div
               className="sv-lane-badge"
               data-track-badge={item.id}
+              data-lane-badge-track={item.id}
+              data-lane-kind={item.kind}
               data-sys-badge={item.sysIndex}
               data-active={isActive ? 'true' : undefined}
               data-muted={isMuted ? 'true' : undefined}
+              data-drop-hover={isDropHover ? 'true' : undefined}
+              style={{ borderColor: accent }}
             >
-              <span
-                className="sv-lane-accent"
-                style={{ backgroundColor: accent }}
-                aria-hidden="true"
-              />
               {isMel ? (
                 <button
                   type="button"
                   className="sv-lane-main"
                   aria-label={`Viết cho ${melInfo?.name ?? label}`}
                   aria-pressed={isActive}
-                  title={`Chạm để viết trên làn ${melInfo?.name ?? label}`}
+                  title={`Chạm để viết trên làn ${melInfo?.name ?? label} (hoặc thả nhạc cụ vào đây để đổi)`}
                   onClick={() => setActiveMelody(item.id)}
                 >
-                  <InstrumentArt id={item.instrument} size={22} />
-                  <span className="sv-lane-name">{label}</span>
+                  <InstrumentArt id={item.instrument} size={26} />
+                  <span className="sv-lane-name" style={{ color: accent }}>
+                    {label}
+                  </span>
                 </button>
               ) : (
                 <div className="sv-lane-main sv-lane-static" title={percInfo?.name ?? label}>
-                  <InstrumentArt id={item.instrument} size={22} />
-                  <span className="sv-lane-name">{label}</span>
+                  <InstrumentArt id={item.instrument} size={26} />
+                  <span className="sv-lane-name" style={{ color: accent }}>
+                    {label}
+                  </span>
                 </div>
               )}
               <button
@@ -602,7 +495,7 @@ export function LaneBadgesOverlay({ items }: { items: readonly LaneBadgeItem[] }
                 aria-pressed={isMuted}
                 onClick={() => toggleMute(item.id)}
               >
-                <Icon name="am-luong" size={16} />
+                <Icon name="am-luong" size={15} />
                 {isMuted && <span className="sv-mute-slash" aria-hidden="true" />}
               </button>
             </div>

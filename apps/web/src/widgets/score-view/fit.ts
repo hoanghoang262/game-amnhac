@@ -29,17 +29,18 @@ export const METRICS: Partial<ScoreMetrics> = {
   bottomPad: G * 2.4,
 }
 
-/** Balanced metrics for V6 scrollable notebook mode (clean 1-line percussion, roomy solfège clearance). */
+/** Tall, joyful metrics for V8 scrollable notebook mode (balanced bars, tall stems, crisp solfège pills). */
 export const SCROLL_METRICS: Partial<ScoreMetrics> = {
-  sidePad: G * 1.1,
-  topPad: G * 1.55,
-  bottomPad: G * 2.35,
-  lyricLaneH: G * 1.4,
+  sidePad: G * 1.15,
+  barPad: G * 1.3,
+  topPad: G * 2.1,
+  bottomPad: G * 2.85,
+  lyricLaneH: G * 1.45,
   lyricFontPx: G * 1.05,
-  rhythmRowH: G * 3.1,
-  rhythmStemLen: G * 1.35,
-  syllableFontPx: G * 0.8,
-  systemGap: G * 0.95,
+  rhythmRowH: G * 3.55,
+  rhythmStemLen: G * 2.65,
+  syllableFontPx: G * 0.82,
+  systemGap: G * 1.15,
 }
 
 export type ZoomPreset = 'fit' | 'medium' | 'large'
@@ -187,25 +188,25 @@ export function fitScrollableScore(
   const wide = w >= 1120
   const targetScale =
     zoom === 'fit'
-      ? 0.74
+      ? 0.8
       : zoom === 'large'
-        ? 1.14
+        ? 1.2
         : isEnsemble
           ? xwide
-            ? 0.96
+            ? 1.04
             : wide
-              ? 0.88
-              : 0.78
+              ? 0.98
+              : 0.94
           : xwide
-            ? 1.06
+            ? 1.16
             : wide
-              ? 0.96
-              : 0.86
+              ? 1.08
+              : 1.04
 
   const metrics: Partial<ScoreMetrics> = {
     ...SCROLL_METRICS,
-    // Keep extra bottom room when solfège names sit cleanly below downward stems & C4 ledgers
-    bottomPad: score.showNoteNames ? G * 2.65 : G * 1.85,
+    // Keep extra bottom room when solfège pills sit cleanly below downward stems & C4 ledgers
+    bottomPad: score.showNoteNames ? G * 2.85 : G * 2.0,
   }
 
   const run = (s: number) =>

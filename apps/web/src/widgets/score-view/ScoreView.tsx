@@ -1,6 +1,12 @@
-import { MAX_SCORE_BARS, type MelodyInstrument, type PercId } from '@vonhac/contracts'
+import {
+  MAX_SCORE_BARS,
+  type MelodyInstrument,
+  type PercId,
+  type ScoreTimeSig,
+} from '@vonhac/contracts'
 import {
   addBar,
+  addMelodyTrack,
   barCount,
   barTickX,
   capacityOf,
@@ -14,7 +20,6 @@ import {
   locateInSystem,
   melodyTrackBars,
   midiToStep,
-  noteColor,
   noteName,
   removeNoteOnTrack,
   type ScoreBarLayout,
@@ -22,7 +27,10 @@ import {
   type ScoreNoteLayout,
   type ScorePageLayout,
   type ScoreSystemLayout,
+  setMelodyTrackInstrument,
+  setTimeSig,
   startTicks,
+  ticksUsed,
 } from '@vonhac/core'
 import {
   memo,
@@ -36,11 +44,16 @@ import {
 } from 'react'
 import {
   apply,
+  assembleAll,
   commit,
+  FULL_ASSEMBLY,
   getEditor,
+  isAssemblyReady,
   onEditorFx,
+  type SheetAssembly,
   select,
   setActiveMelody,
+  setAssemblyPiece,
   setFocusMode,
   showStaff,
   useEditor,
@@ -49,13 +62,23 @@ import { DecorLayer, useDecorTool } from '@/features/canvas-decor'
 import { hearSelected, NoteHandle, setPitch } from '@/features/edit-note'
 import { LyricInput, type LyricSlot } from '@/features/lyrics-edit'
 import { type DragKind, landingTick, placeAt, registerDropTarget } from '@/features/place-note'
-import { getPlayback, play, setRange, subscribePlayhead, usePlayback } from '@/features/playback'
+import {
+  getPlayback,
+  play,
+  playPhrase,
+  setLiveTrack,
+  setRange,
+  subscribePlayhead,
+  usePlayback,
+} from '@/features/playback'
 import { addRow, setInstrument, snapTick, tapRhythm } from '@/features/rhythm-edit'
 import { ART } from '@/shared/assets/art'
+import { audio, previewPerc } from '@/shared/audio'
 import { melodyMeta, percMeta } from '@/shared/lib/bandMeta'
+import { showToast } from '@/shared/lib/toast'
 import { usePrefs } from '@/shared/settings/prefs'
 import { Icon, InstrumentArt } from '@/shared/ui'
-import { clearTextCache, type Fit, fitScore, fitScrollableScore, G, type ZoomPreset } from './fit'
+import { clearTextCache, type Fit, fitScore, fitScrollableScore, G } from './fit'
 import { Accidental, Beam, Clef, Flags, Rest, Tie, TimeSig } from './Glyphs'
 import { type LaneBadgeItem, LaneBadgesOverlay, PaperHeader } from './LaneControls'
 import './score-view.css'
@@ -81,9 +104,47 @@ export interface ScoreViewProps {
 }
 
 const PAD = 14
-const LANE_COL_W_DESKTOP = 108
+const LANE_COL_W_DESKTOP = 104
 const LANE_COL_W_COMPACT = 68
-const SCROLL_TOP_PAD_PX = 44
+const SCROLL_TOP_PAD_PX = 40
+
+/** Saturated elementary rainbow notehead palette (C..B). */
+const V8_NOTE_FILL: Record<number, string> = {
+  0: '#ee3b3b', // Đô
+  2: '#ff8a1d', // Rê
+  4: '#f2c200', // Mi
+  5: '#22b14c', // Pha
+  7: '#00a8b5', // Son
+  9: '#2b75f0', // La
+  11: '#8e44ec', // Si
+}
+
+/** High-contrast solfège badge ink per pitch class. */
+const SOLFEGE_INK: Record<number, string> = {
+  0: '#c62828', // Đô
+  2: '#c25900', // Rê
+  4: '#8a6300', // Mi
+  5: '#1b7a38', // Pha
+  7: '#007882', // Son
+  9: '#1d5bbf', // La
+  11: '#6e28b5', // Si
+}
+
+/** Soft pastel pill tint behind each solfège badge. */
+const SOLFEGE_BG: Record<number, string> = {
+  0: '#fff1f1',
+  2: '#fff6eb',
+  4: '#fefce8',
+  5: '#effdf3',
+  7: '#ecfeff',
+  9: '#eff6ff',
+  11: '#f5f3ff',
+}
+
+function v8PitchColor(midi: number): string {
+  const pc = ((midi % 12) + 12) % 12
+  return V8_NOTE_FILL[pc] ?? '#231914'
+}
 
 /** True when a verse-0 lyric syllable duplicates the note's Vietnamese solfège name (including Fa/Pha). */
 function matchesNoteSolfege(lyric: string | undefined, midi: number): boolean {
@@ -101,28 +162,50 @@ type Ghost =
       y: number
       p: number
       rest: boolean
+      bar: number
       ledgers: number[]
       staffTopY: number
       staffLeft: number
       staffRight: number
     }
-  | { kind: 'slot'; x: number; y: number; w: number }
+  | { kind: 'slot'; x: number; y: number; w: number; bar: number }
   | { kind: 'lane'; x: number; y: number }
   | null
 
-/** Harmonious, high-contrast solfège label ink per pitch class on cream paper. */
-const SOLFEGE_INK: Record<number, string> = {
-  0: '#c62828', // Đô
-  2: '#d46b00', // Rê
-  4: '#946d00', // Mi
-  5: '#2e7d32', // Pha
-  7: '#007c91', // Son
-  9: '#1565c0', // La
-  11: '#7b1fa2', // Si
+type DragDropZone =
+  | { kind: 'blank-sheet'; label: string }
+  | { kind: 'append-zone'; label: string }
+  | { kind: 'clef-slot' }
+  | { kind: 'timesig-slot'; sig?: ScoreTimeSig }
+  | { kind: 'barline-edge' }
+  | { kind: 'endbar-slot' }
+  | { kind: 'lane-badge'; trackId: string }
+  | null
+
+interface SparkleBurst {
+  id: number
+  x: number
+  y: number
 }
 
 const reduced = () =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+function playSnapChime(baseMidi = 72) {
+  void audio.unlock()
+  const t = audio.now() + 0.008
+  audio.noteWith('xylophone', baseMidi, t, 0.22)
+  audio.noteWith('xylophone', baseMidi + 4, t + 0.055, 0.3)
+}
+
+function playFanfareChime() {
+  void audio.unlock()
+  const t = audio.now() + 0.01
+  const notes = [72, 76, 79, 84]
+  notes.forEach((midi, idx) => {
+    audio.noteWith('xylophone', midi, t + idx * 0.07, idx === notes.length - 1 ? 0.55 : 0.26)
+  })
+}
 
 /** Spiral binding loops along the top edge of the notebook sheet. */
 function SpiralBinding() {
@@ -151,13 +234,36 @@ function SpiralBinding() {
   )
 }
 
+function BlankStaffIllustration() {
+  return (
+    <div className="sv-blank-icons" aria-hidden="true">
+      <span className="sv-blank-mini-staff">
+        <svg width="46" height="28" viewBox="0 0 46 28" aria-hidden="true">
+          {[4, 9, 14, 19, 24].map((y) => (
+            <line key={y} x1="3" x2="43" y1={y} y2={y} stroke="#475569" strokeWidth="1.4" />
+          ))}
+        </svg>
+      </span>
+      <span className="sv-blank-plus">+</span>
+      <span className="sv-blank-inst-pill">
+        <InstrumentArt id="piano" size={24} />
+      </span>
+      <span className="sv-blank-inst-pill">
+        <InstrumentArt id="sao" size={24} />
+      </span>
+      <span className="sv-blank-inst-pill">
+        <InstrumentArt id="trong" size={24} />
+      </span>
+    </div>
+  )
+}
+
 /**
- * The V6 Behavior-First Spiral Notebook Stage:
- * - Default mode: continuous vertical scrolling with ONE opaque 58px sticky header + inline Note Ribbon,
- *   every-system instrument identity chips, zero-collision engraving (dynamic solfège clearance,
- *   hover NameTag above notehead, smart NoteHandle above staff), harmonized pitch-colored solfège,
- *   and clean 1-line textbook percussion rows.
- * - Paginated mode (`paginated={true}`): large-legibility Stage/TV presentation view.
+ * V8 Jigsaw Storybook Sheet Stage:
+ * - Clean top playback + blank/phrase header (NO floating bottom capsule, NO bloated settings popover!)
+ * - Blank-sheet & mid-assembly drag-and-drop canvas with snap chimes, sparkle bursts & assembly fanfare
+ * - Crystal-clear `▶ Câu N` phrase badges vs `Ô M` bar labels with beat-fill dots
+ * - Tall balanced classical engraving with vibrant tilted rainbow noteheads, calligraphic flags & solfège pills.
  */
 export function ScoreView({
   paginated = false,
@@ -168,6 +274,7 @@ export function ScoreView({
   stageDark = false,
 }: ScoreViewProps) {
   const score = useEditor((s) => s.score)
+  const assembly = useEditor((s) => s.assembly)
   const selection = useEditor((s) => s.selection)
   const tool = useEditor((s) => s.tool)
   const activeMelodyId = useEditor((s) => s.activeMelodyId)
@@ -178,6 +285,7 @@ export function ScoreView({
   const decorTool = useDecorTool()
   const big = usePrefs().staffZoom > 1
 
+  const paperRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
@@ -187,8 +295,9 @@ export function ScoreView({
 
   const [size, setSize] = useState({ w: 0, h: 0, vh: 720, laneColW: LANE_COL_W_DESKTOP })
   const [fontsTick, setFontsTick] = useState(0)
-  const [zoom, setZoom] = useState<ZoomPreset>('medium')
   const [ghost, setGhost] = useState<Ghost>(null)
+  const [dragZone, setDragZone] = useState<DragDropZone>(null)
+  const [sparkles, setSparkles] = useState<SparkleBurst[]>([])
   const [lyric, setLyric] = useState<LyricSlot | null>(null)
   const [barMenu, setBarMenu] = useState<{ bar: number; left: number; top: number } | null>(null)
   const [pitchDrag, setPitchDrag] = useState<{
@@ -201,10 +310,32 @@ export function ScoreView({
   } | null>(null)
   const lastBar = useRef<number | null>(null)
   const lastSystem = useRef<number>(-1)
+  const sparkleSeq = useRef(0)
 
+  const effectiveAssembly: SheetAssembly = paginated ? FULL_ASSEMBLY : assembly
+  const assemblyReady = isAssemblyReady(effectiveAssembly)
   const effectiveFocusTrackId =
     focusMode && score.extraMelodies.length > 0 ? activeMelodyId : undefined
-  const showLaneColumn = !paginated && !hideStaff
+  const showLaneColumn = !paginated && !hideStaff && effectiveAssembly.hasStaff
+
+  const triggerSparkleAtClient = useCallback((clientX: number, clientY: number) => {
+    if (reduced()) return
+    const paperRect = paperRef.current?.getBoundingClientRect()
+    if (!paperRect) return
+    const id = ++sparkleSeq.current
+    const x = Math.max(24, Math.min(paperRect.width - 24, clientX - paperRect.left))
+    const y = Math.max(64, Math.min(paperRect.height - 24, clientY - paperRect.top))
+    setSparkles((prev) => [...prev.slice(-3), { id, x, y }])
+    window.setTimeout(() => {
+      setSparkles((prev) => prev.filter((item) => item.id !== id))
+    }, 620)
+  }, [])
+
+  const triggerSparkleCenter = useCallback(() => {
+    const paperRect = paperRef.current?.getBoundingClientRect()
+    if (!paperRect) return
+    triggerSparkleAtClient(paperRect.left + paperRect.width * 0.42, paperRect.top + 185)
+  }, [triggerSparkleAtClient])
 
   useLayoutEffect(() => {
     const el = stageRef.current
@@ -222,12 +353,12 @@ export function ScoreView({
           laneColW,
         })
       } else {
-        const horizPad = compact ? 16 : 44
-        const innerPad = compact ? 24 : 52
+        const horizPad = compact ? 14 : 30
+        const innerPad = compact ? 22 : 46
         const sheetW = Math.min(Math.max(320, r.width - horizPad), 1640)
         setSize({
           w: Math.max(300, sheetW - innerPad - laneReserve),
-          h: Math.max(180, r.height - 24),
+          h: Math.max(180, r.height - 20),
           vh: window.innerHeight,
           laneColW,
         })
@@ -262,11 +393,11 @@ export function ScoreView({
     if (paginated) {
       return fitScore(score, size.w, size.h, size.vh, big, hideStaff, effectiveFocusTrackId)
     }
-    return fitScrollableScore(score, size.w, zoom, {
+    return fitScrollableScore(score, size.w, 'medium', {
       hideMelody: hideStaff,
       focusTrackId: effectiveFocusTrackId,
     })
-  }, [score, size, fontsTick, paginated, big, hideStaff, zoom, effectiveFocusTrackId])
+  }, [score, size, fontsTick, paginated, big, hideStaff, effectiveFocusTrackId])
 
   const layout = fit?.layout
   const pages = layout?.pages.length ?? 1
@@ -281,7 +412,7 @@ export function ScoreView({
       canvasRef.current?.querySelector<SVGSVGElement>('.score-svg') ??
       null
     svgExportRef.current = svgEl
-  }, [svgExportRef, layout, shown])
+  }, [svgExportRef, layout, shown, assembly.hasStaff])
 
   useEffect(() => {
     if (!layout || !onInfo) return
@@ -362,12 +493,13 @@ export function ScoreView({
     }
   }, [])
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rebuild DOM caches when staff visibility changes
   useLayoutEffect(() => {
     if (layout) {
       rebuildDomCaches()
       placeHi()
     }
-  }, [layout, rebuildDomCaches, placeHi])
+  }, [layout, assembly.hasStaff, rebuildDomCaches, placeHi])
 
   useEffect(() => {
     let lastBeamH = -1
@@ -377,7 +509,6 @@ export function ScoreView({
     let burstCursor = 0
     const soundingCounts = new Map<string, number>()
 
-    // Pre-allocated pool of 6 lightweight burst rings (zero DOM create/remove per beat!)
     const pool: HTMLDivElement[] = []
     if (fxRef.current) {
       for (let i = 0; i < 6; i++) {
@@ -424,7 +555,7 @@ export function ScoreView({
         if (!target || !sc || !fit) return
         const top = Math.max(0, target.y * fit.s)
         const bottom = SCROLL_TOP_PAD_PX + (target.y + target.height) * fit.s
-        if (top < sc.scrollTop || bottom > sc.scrollTop + sc.clientHeight - 72) {
+        if (top < sc.scrollTop || bottom > sc.scrollTop + sc.clientHeight - 32) {
           sc.scrollTo({ top, behavior: reduced() ? 'auto' : 'smooth' })
         }
       })
@@ -470,7 +601,6 @@ export function ScoreView({
       }
       const e = ev.e
 
-      // Update golden vertical playhead beam on sounding onset (GPU transform only, deduped per beat!)
       if (ev.kind === 'on' && beam && layout && fit) {
         const barLayout = layout.bars[e.bar]
         const sysLayout = barLayout ? layout.systems[barLayout.system] : undefined
@@ -496,12 +626,10 @@ export function ScoreView({
         }
       }
 
-      // Dance left instrument badge across all systems (only on 0 <-> >0 transitions)
       if (!e.rest) {
         setTrackSounding(e.track, ev.kind === 'on' ? 1 : -1)
       }
 
-      // Melodic track (primary 'melody' OR any extraMelodies track)
       if (e.midi !== null || e.track === 'melody' || e.track.startsWith('m')) {
         if (e.rest) return
         const key = e.track === 'melody' ? `${e.bar}:${e.index}` : `${e.track}:${e.bar}:${e.index}`
@@ -511,7 +639,6 @@ export function ScoreView({
         return
       }
 
-      // Percussion hit pulse using pooled GPU ring (100% compositor transform/opacity, zero style mutation!)
       if (ev.kind !== 'on' || e.rest || reduced() || !fit || pool.length === 0) return
       const hit = hitMapRef.current.get(`${e.track}:${e.bar}:${e.index}`)
       if (!hit) return
@@ -623,6 +750,7 @@ export function ScoreView({
           y,
           p: h.pitch,
           rest,
+          bar: h.bar,
           ledgers: rest ? [] : ledgerSteps(step).map((st) => bottomY - (st * G) / 2),
           staffTopY: staff.topY,
           staffLeft: staff.left,
@@ -640,6 +768,7 @@ export function ScoreView({
             x: bar.x,
             y: rl.top + G * 0.2,
             w: sys.staff.right - sys.header.startX,
+            bar: h.bar,
           }
         }
         const d = getEditor().tool
@@ -647,7 +776,13 @@ export function ScoreView({
         const t = snapTick(capacityOf(s, h.bar), h.tick, dd)
         const x0 = bar.innerX + m.headInset + barTickX(bar, t) - G * 0.7
         const x1 = bar.innerX + m.headInset + barTickX(bar, Math.min(bar.ticks, t + dd)) - G * 0.7
-        return { kind: 'slot', x: x0, y: rl.top + G * 0.2, w: Math.max(G * 1.2, x1 - x0) }
+        return {
+          kind: 'slot',
+          x: x0,
+          y: rl.top + G * 0.2,
+          w: Math.max(G * 1.2, x1 - x0),
+          bar: h.bar,
+        }
       }
       if (h.kind === 'lyric') {
         const sys = layout.systems[h.system] as ScoreSystemLayout
@@ -660,6 +795,26 @@ export function ScoreView({
     },
     [layout, eraseMode],
   )
+
+  const handleAppendSystem = useCallback(() => {
+    let cur = getEditor().score
+    let changed = false
+    for (let i = 0; i < 4; i++) {
+      const r = addBar(cur)
+      if (!r.ok) {
+        if (!changed) apply(r)
+        break
+      }
+      cur = r.score
+      changed = true
+    }
+    if (changed) {
+      commit(cur)
+      const phraseNum = Math.max(2, Math.ceil((barCount(cur) - (hasPickup(cur) ? 1 : 0)) / 4))
+      playSnapChime(72)
+      showToast(`Đã thêm Câu ${phraseNum}!`, 1800)
+    }
+  }, [])
 
   const press = useRef<{
     id: number
@@ -767,6 +922,7 @@ export function ScoreView({
     }
     if (Math.hypot(e.clientX - pr.x, e.clientY - pr.y) > 12) return
     if (h.kind === 'staff-position') {
+      if (!isAssemblyReady(getEditor().assembly)) assembleAll()
       placeAt(h.bar, h.tick, h.pitch, h.trackId ?? 'melody')
     } else if (h.kind === 'rhythm') {
       tapRhythm(h.row, h.bar, h.tick)
@@ -779,32 +935,271 @@ export function ScoreView({
     if (e.pointerType !== 'touch') setGhost(ghostFor(hitAt(e.clientX, e.clientY)))
   }
 
-  // drop target for drags from the Note Ribbon
+  // Detect if client (x, y) is over an existing melody lane badge
+  const findMelodyBadgeAt = useCallback((clientX: number, clientY: number): string | null => {
+    const root = paperRef.current
+    if (!root) return null
+    for (const el of root.querySelectorAll<HTMLElement>(
+      '[data-lane-badge-track][data-lane-kind="melody"]',
+    )) {
+      const r = el.getBoundingClientRect()
+      if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
+        return el.dataset.laneBadgeTrack ?? null
+      }
+    }
+    return null
+  }, [])
+
+  // Silky drag-and-drop target for ALL DragKinds (jigsaw pieces, notes, melody & perc instruments!)
   useEffect(() => {
     if (paginated) return
+    const insidePaper = (x: number, y: number) => {
+      const r = paperRef.current?.getBoundingClientRect()
+      if (!r) return false
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
+    }
+
     return registerDropTarget({
       hover: (x, y, kind) => {
+        if (!insidePaper(x, y)) {
+          setGhost(null)
+          setDragZone(null)
+          return false
+        }
+        const ed = getEditor()
+        const hasStaff = ed.assembly.hasStaff
+
+        if (kind.kind === 'piece') {
+          setGhost(null)
+          if (kind.piece === 'staff') {
+            setDragZone(
+              hasStaff
+                ? { kind: 'append-zone', label: 'Thả để thêm Câu mới (+4 ô nhịp)' }
+                : { kind: 'blank-sheet', label: 'Thả Khuông nhạc vào đây để bắt đầu Câu 1' },
+            )
+            return true
+          }
+          if (kind.piece === 'clef') {
+            setDragZone(
+              hasStaff
+                ? { kind: 'clef-slot' }
+                : { kind: 'blank-sheet', label: 'Thả để đặt Khóa Son trên Khuông nhạc' },
+            )
+            return true
+          }
+          if (kind.piece === 'timesig') {
+            setDragZone(
+              hasStaff
+                ? { kind: 'timesig-slot', sig: kind.sig }
+                : { kind: 'blank-sheet', label: `Thả để đặt nhịp ${kind.sig ?? '2/4'}` },
+            )
+            return true
+          }
+          if (kind.piece === 'barline') {
+            setDragZone(
+              hasStaff
+                ? { kind: 'barline-edge' }
+                : { kind: 'blank-sheet', label: 'Thả để thêm Ô nhịp' },
+            )
+            return true
+          }
+          if (kind.piece === 'endbar') {
+            setDragZone(
+              hasStaff
+                ? { kind: 'endbar-slot' }
+                : { kind: 'blank-sheet', label: 'Thả để đặt Vạch kết ||' },
+            )
+            return true
+          }
+        }
+
+        if (kind.kind === 'melody') {
+          setGhost(null)
+          const meta = melodyMeta(kind.instrument)
+          if (!hasStaff) {
+            setDragZone({ kind: 'blank-sheet', label: `Thả để bắt đầu với ${meta.shortName}` })
+            return true
+          }
+          const badgeTrack = findMelodyBadgeAt(x, y)
+          if (badgeTrack) {
+            setDragZone({ kind: 'lane-badge', trackId: badgeTrack })
+            return true
+          }
+          setDragZone({ kind: 'append-zone', label: `Thả để thêm làn ${meta.shortName}` })
+          return true
+        }
+
+        if (kind.kind === 'perc') {
+          const meta = percMeta(kind.id as PercId)
+          if (!hasStaff) {
+            setGhost(null)
+            setDragZone({ kind: 'blank-sheet', label: `Thả để thêm ${meta.shortName}` })
+            return true
+          }
+          const h = hitAt(x, y)
+          if (h?.kind === 'rhythm') {
+            setDragZone(null)
+            const g = ghostFor(h, kind)
+            setGhost((cur) => (sameGhost(cur, g) ? cur : g))
+            return true
+          }
+          setGhost(null)
+          setDragZone({ kind: 'append-zone', label: `Thả để thêm hàng ${meta.shortName}` })
+          return true
+        }
+
+        // kind.kind === 'value'
+        if (!hasStaff) {
+          setGhost(null)
+          setDragZone({ kind: 'blank-sheet', label: 'Thả nốt để tự dựng khung nhạc và đặt nốt!' })
+          return true
+        }
+        setDragZone(null)
         const h = hitAt(x, y)
         const g = ghostFor(h, kind)
         setGhost((cur) => (sameGhost(cur, g) ? cur : g))
-        return kind.kind === 'perc' ? h !== null : g !== null && g.kind !== 'lane'
+        return g !== null && g.kind !== 'lane'
       },
+
       drop: (x, y, kind) => {
-        const h = hitAt(x, y)
         setGhost(null)
-        if (!h) return false
-        if (kind.kind === 'perc') {
-          if (h.kind === 'rhythm') return setInstrument(h.row, kind.id as PercId)
-          return addRow(kind.id as PercId)
+        setDragZone(null)
+        if (!insidePaper(x, y)) return false
+        const ed = getEditor()
+        const wasReady = isAssemblyReady(ed.assembly)
+
+        if (kind.kind === 'piece') {
+          if (kind.piece === 'staff') {
+            if (!ed.assembly.hasStaff) {
+              setAssemblyPiece('hasStaff', true)
+              playSnapChime(67)
+              triggerSparkleAtClient(x, y)
+              showToast('Đã đặt Khuông nhạc!', 1800)
+            } else {
+              handleAppendSystem()
+              triggerSparkleAtClient(x, y)
+            }
+            return true
+          }
+          if (kind.piece === 'clef') {
+            setAssemblyPiece('hasClef', true)
+            triggerSparkleAtClient(x, y)
+            if (!wasReady && isAssemblyReady(getEditor().assembly)) playFanfareChime()
+            else playSnapChime(69)
+            showToast('Đã đặt Khóa Son!', 1800)
+            return true
+          }
+          if (kind.piece === 'timesig') {
+            const sig = kind.sig ?? ed.score.timeSig
+            apply(setTimeSig(getEditor().score, sig))
+            setAssemblyPiece('hasTimeSig', true)
+            triggerSparkleAtClient(x, y)
+            if (!wasReady && isAssemblyReady(getEditor().assembly)) playFanfareChime()
+            else playSnapChime(71)
+            showToast(`Đã chọn nhịp ${sig}!`, 1800)
+            return true
+          }
+          if (kind.piece === 'barline') {
+            setAssemblyPiece('hasStaff', true)
+            const r = addBar(getEditor().score)
+            if (apply(r)) {
+              playSnapChime(65)
+              triggerSparkleAtClient(x, y)
+              showToast('Đã thêm 1 Ô nhịp!', 1800)
+            }
+            return true
+          }
+          if (kind.piece === 'endbar') {
+            setAssemblyPiece('hasEndBar', true)
+            triggerSparkleAtClient(x, y)
+            if (!wasReady && isAssemblyReady(getEditor().assembly)) playFanfareChime()
+            else playSnapChime(72)
+            showToast('Đã đặt Vạch kết ||!', 1800)
+            return true
+          }
         }
-        if (h.kind === 'staff-position')
+
+        if (kind.kind === 'melody') {
+          const meta = melodyMeta(kind.instrument)
+          void audio.unlock()
+          audio.noteWith(kind.instrument, 72, audio.now() + 0.01, 0.45)
+          triggerSparkleAtClient(x, y)
+          if (!ed.assembly.hasStaff) {
+            apply(setMelodyTrackInstrument(ed.score, 'melody', kind.instrument))
+            setLiveTrack('melody', { instrument: kind.instrument })
+            assembleAll()
+            playFanfareChime()
+            showToast(`Đã dựng khung với ${meta.shortName}!`, 1800)
+            return true
+          }
+          const badgeTrack = findMelodyBadgeAt(x, y)
+          if (badgeTrack) {
+            if (apply(setMelodyTrackInstrument(ed.score, badgeTrack, kind.instrument))) {
+              setLiveTrack(badgeTrack, { instrument: kind.instrument })
+              showToast(`Đã đổi sang ${meta.shortName}!`, 1800)
+            }
+            return true
+          }
+          const beforeIds = new Set(ed.score.extraMelodies.map((m) => m.id))
+          const res = addMelodyTrack(ed.score, kind.instrument)
+          if (apply(res) && res.ok) {
+            showStaff()
+            const added = res.score.extraMelodies.find((m) => !beforeIds.has(m.id))
+            if (added) setActiveMelody(added.id)
+            showToast(`Đã thêm ${meta.shortName}!`, 1800)
+          }
+          return true
+        }
+
+        if (kind.kind === 'perc') {
+          const percId = kind.id as PercId
+          previewPerc(percId, true)
+          triggerSparkleAtClient(x, y)
+          if (!ed.assembly.hasStaff) {
+            assembleAll()
+            addRow(percId)
+            showToast(`Đã thêm ${percMeta(percId).shortName}!`, 1800)
+            return true
+          }
+          const h = hitAt(x, y)
+          if (h?.kind === 'rhythm') {
+            setInstrument(h.row, percId)
+            showToast(`Đã đổi sang ${percMeta(percId).shortName}!`, 1800)
+            return true
+          }
+          if (addRow(percId)) {
+            showToast(`Đã thêm ${percMeta(percId).shortName}!`, 1800)
+          }
+          return true
+        }
+
+        // kind.kind === 'value'
+        if (!ed.assembly.hasStaff) {
+          assembleAll()
+          playFanfareChime()
+          triggerSparkleAtClient(x, y)
+          return placeAt(0, 0, 60, 'melody')
+        }
+        const h = hitAt(x, y)
+        if (!h) return false
+        if (!wasReady) assembleAll()
+        if (h.kind === 'staff-position') {
+          triggerSparkleAtClient(x, y)
           return placeAt(h.bar, h.tick, h.pitch, h.trackId ?? 'melody')
-        if (h.kind === 'rhythm') return tapRhythm(h.row, h.bar, h.tick)
+        }
+        if (h.kind === 'rhythm') {
+          triggerSparkleAtClient(x, y)
+          return tapRhythm(h.row, h.bar, h.tick)
+        }
         return false
       },
-      leave: () => setGhost(null),
+
+      leave: () => {
+        setGhost(null)
+        setDragZone(null)
+      },
     })
-  }, [hitAt, ghostFor, paginated])
+  }, [hitAt, ghostFor, paginated, findMelodyBadgeAt, handleAppendSystem, triggerSparkleAtClient])
 
   const totalNotes = useMemo(() => {
     let n = 0
@@ -830,21 +1225,6 @@ export function ScoreView({
   const isEmptyScore = totalNotes === 0 && totalHits === 0
   const normalBars = barCount(score) - (hasPickup(score) ? 1 : 0)
 
-  const handleAppendSystem = () => {
-    let cur = getEditor().score
-    let changed = false
-    for (let i = 0; i < 4; i++) {
-      const r = addBar(cur)
-      if (!r.ok) {
-        if (!changed) apply(r)
-        break
-      }
-      cur = r.score
-      changed = true
-    }
-    if (changed) commit(cur)
-  }
-
   if (!fit || !layout) {
     return <div ref={stageRef} className="sv-stage" data-paginated={paginated ? 'true' : 'false'} />
   }
@@ -855,12 +1235,15 @@ export function ScoreView({
   const pxW = fit.pageW * s
   const pxH = fit.pageH * s
   const decorActive = !paginated && decorTool.mode !== 'off'
+  const hoverBarIdx = ghost && (ghost.kind === 'note' || ghost.kind === 'slot') ? ghost.bar : null
 
-  // Compute left instrument identity chips for EVERY system in pg.systems (zero mystery lanes on scroll!)
+  const primaryTrackId =
+    layout.focusedTrackId && layout.focusedTrackId !== 'melody' ? layout.focusedTrackId : 'melody'
+  const primaryBars = melodyTrackBars(score, primaryTrackId) ?? score.melody.bars
+
+  // Left instrument identity cards for EVERY system
   const laneBadges: LaneBadgeItem[] = []
   if (showLaneColumn && pg) {
-    const primaryTrackId =
-      layout.focusedTrackId && layout.focusedTrackId !== 'melody' ? layout.focusedTrackId : 'melody'
     const primaryInst =
       primaryTrackId === 'melody'
         ? score.melody.instrument
@@ -901,9 +1284,16 @@ export function ScoreView({
     }
   }
 
-  // Smart NoteHandle anchor: defaults ABOVE staff top; flips strictly BELOW solfegeY only if top clearance < 56px!
+  // Smart NoteHandle anchor
   let handle: { left: number; top: number; below: boolean; valuesBelow: boolean } | null = null
-  if (!paginated && selection?.kind === 'note' && !playing && !lyric && !decorActive) {
+  if (
+    !paginated &&
+    effectiveAssembly.hasStaff &&
+    selection?.kind === 'note' &&
+    !playing &&
+    !lyric &&
+    !decorActive
+  ) {
     const selTid = selection.trackId ?? 'melody'
     const halfW = 148
     const scrollTop = scrollRef.current?.scrollTop ?? 0
@@ -925,7 +1315,7 @@ export function ScoreView({
       handle = belowIt
         ? {
             left: clampedLeft,
-            top: (staff.solfegeY + G * 0.85) * s,
+            top: (staff.solfegeY + G * 0.9) * s,
             below: true,
             valuesBelow: true,
           }
@@ -939,7 +1329,7 @@ export function ScoreView({
   }
 
   let lyricPos: { left: number; top: number } | null = null
-  if (!paginated && lyric) {
+  if (!paginated && effectiveAssembly.hasStaff && lyric) {
     for (const sys of pg?.systems ?? []) {
       const n = sys.notes.find((x) => x.bar === lyric.bar && x.index === lyric.index)
       const lane = sys.lyricLanes[lyric.verse]
@@ -951,6 +1341,10 @@ export function ScoreView({
     { id: 'melody', instrument: score.melody.instrument },
     ...score.extraMelodies.map((em) => ({ id: em.id, instrument: em.instrument })),
   ]
+
+  const firstSys = pg?.systems[0]
+  const lastSys = pg?.systems[pg.systems.length - 1]
+  const lastBarOfSheet = lastSys?.bars[lastSys.bars.length - 1]
 
   // Paginated presentation mode (Stage / TV)
   if (paginated) {
@@ -991,6 +1385,8 @@ export function ScoreView({
                 showNoteNames={score.showNoteNames}
                 isEmptyScore={false}
                 emptyExtraIds={emptyExtraIds}
+                assembly={FULL_ASSEMBLY}
+                dragZone={null}
               />
             ))}
             <div ref={fxRef} className="sv-fx" aria-hidden="true">
@@ -1002,18 +1398,34 @@ export function ScoreView({
     )
   }
 
-  // Default V6 Scrollable Spiral Notebook Stage
+  // V8 Scrollable Spiral Storybook Sheet
   return (
     <div ref={stageRef} className="sv-stage sv-stage-scroll">
-      <div className="notebook-sheet sv-paper">
+      <div ref={paperRef} className="notebook-sheet sv-paper">
         <SpiralBinding />
 
-        {/* Subtle corner florals strictly at BOTTOM corners (never behind top header text!) */}
+        {/* Subtle corner florals strictly at bottom corners */}
         <img className="sv-flora sv-flora-bl" src={ART.corners.bl} alt="" aria-hidden="true" />
         <img className="sv-flora sv-flora-br" src={ART.corners.br} alt="" aria-hidden="true" />
 
-        {/* ONE Opaque 58px Sticky Sheet Header + Always-In-Hand Note Ribbon */}
-        <PaperHeader zoom={zoom} onZoom={setZoom} />
+        {/* Game-like snap sparkle bursts (CSS transform/opacity only) */}
+        {sparkles.map((sp) => (
+          <div
+            key={sp.id}
+            className="sv-snap-sparkle"
+            style={{ left: sp.x, top: sp.y }}
+            aria-hidden="true"
+          >
+            <span className="sv-sp-ring" />
+            <span className="sv-sp-star sv-sp-1" />
+            <span className="sv-sp-star sv-sp-2" />
+            <span className="sv-sp-star sv-sp-3" />
+            <span className="sv-sp-star sv-sp-4" />
+          </div>
+        ))}
+
+        {/* Ultra-clean V8 Top Sheet Strip (Play, Dừng từng câu, Tốc độ·Điệu nền popover, + Trang trắng, + Câu mới) */}
+        <PaperHeader onAppendPhrase={handleAppendSystem} />
 
         {/* Focus-mode instrument switcher strip (ONLY when Chỉ 1 dòng is active) */}
         {focusMode && score.extraMelodies.length > 0 && (
@@ -1042,242 +1454,442 @@ export function ScoreView({
         )}
 
         <div ref={scrollRef} className="notebook-scroll">
-          {isEmptyScore && !playing && (
-            <div className="sv-empty-banner" role="status">
-              <Icon name="not-nhac" size={16} />
-              <span>Chạm khuông đặt nốt</span>
+          {/* Friendly blue guidance pill while sheet assembly is incomplete */}
+          {!assemblyReady && !playing && (
+            <div className="sv-guide-pill" role="status">
+              <span className="sv-guide-dot" aria-hidden="true" />
+              <span>Kéo mảnh ghép từ khay bên trái thả vào trang để dựng khung nhạc</span>
             </div>
           )}
 
-          {layout.melodyHidden && !playing && (
-            <button
-              type="button"
-              className="staff-add"
-              aria-label="Hiện khuông nhạc"
-              title="Hiện khuông nhạc"
-              onClick={showStaff}
-            >
-              <svg width="34" height="28" viewBox="0 0 34 28" aria-hidden="true">
-                {[4, 9, 14, 19, 24].map((y) => (
-                  <line key={y} x1="1" x2="22" y1={y} y2={y} />
-                ))}
-                <path d="M28 7v10M23 12h10" className="plus" />
-              </svg>
-            </button>
-          )}
-
-          <div
-            className="sv-sheet-row"
-            style={{
-              width: pxW + (showLaneColumn ? size.laneColW : 0),
-              minHeight: pxH,
-            }}
-          >
-            {showLaneColumn && (
-              <div className="sv-lane-col" style={{ width: size.laneColW }}>
-                <LaneBadgesOverlay items={laneBadges} />
-              </div>
-            )}
-
-            <div
-              ref={canvasRef}
-              className="sv-canvas sheet-canvas"
-              style={{ width: pxW, height: pxH }}
-              data-page={0}
-              data-decor-active={decorActive ? 'true' : 'false'}
-              data-erase={eraseMode ? 'true' : 'false'}
-              role="img"
-              aria-label={`Bản nhạc ${score.title || 'Bài hát mới'}`}
-            >
-              {/* Layer 2 & 3: Watercolor strokes & real .webp stickers strictly BEHIND the staff */}
-              <div className="sv-decor-host">
-                <DecorLayer />
-              </div>
-
-              {/* Layer 4: Staff & Notes SVG */}
-              <div className="sv-score-wrap">
-                {layout.pages.map((p) => (
-                  <PageView
-                    key={p.index}
-                    page={p}
-                    pos="on"
-                    live={true}
-                    pxW={pxW}
-                    pxH={pxH}
-                    vw={fit.pageW}
-                    vh={fit.pageH}
-                    metrics={m}
-                    selection={selection}
-                    dragging={pitchDrag !== null}
-                    hidden={layout.melodyHidden}
-                    activeMelodyId={activeMelodyId}
-                    focusedTrackId={layout.focusedTrackId}
-                    showNoteNames={score.showNoteNames}
-                    isEmptyScore={isEmptyScore}
-                    emptyExtraIds={emptyExtraIds}
-                  />
-                ))}
-
-                <svg
-                  ref={svgRef}
-                  className="sv-overlay"
-                  width={pxW}
-                  height={pxH}
-                  viewBox={`0 0 ${fit.pageW} ${fit.pageH}`}
-                  aria-hidden="true"
-                >
-                  {pitchDrag && (
-                    <PitchGhost
-                      x={handleX(pg?.systems, selection, layout.focusedTrackId)}
-                      y={pitchDrag.y}
-                      p={pitchDrag.p}
-                      staffTopY={pitchDrag.staffTopY}
-                      staffLeft={pitchDrag.staffLeft}
-                      staffRight={pitchDrag.staffRight}
-                    />
-                  )}
-                  {ghost && <GhostView g={ghost} tool={tool} />}
-                  <rect
-                    className="sv-hit"
-                    x={0}
-                    y={0}
-                    width={fit.pageW}
-                    height={fit.pageH}
-                    onPointerDown={onPointerDown}
-                    onPointerMove={onPointerMove}
-                    onPointerUp={onPointerUp}
-                    onPointerCancel={() => {
-                      press.current = null
-                      setPitchDrag(null)
-                    }}
-                    onPointerLeave={() => setGhost(null)}
-                  />
-                </svg>
-              </div>
-
-              {/* Playback FX & vertical golden playhead beam (contain: strict) */}
-              <div ref={fxRef} className="sv-fx" aria-hidden="true">
-                <div ref={playheadRef} className="band-playhead" />
-              </div>
-
-              {/* Quiet per-bar clickable bar-number badges (zero clutter at rest!) */}
-              {!playing && !decorActive && !layout.melodyHidden && (
-                <div className="sv-bar-triggers">
-                  {pg?.systems.flatMap((sys) =>
-                    sys.bars
-                      .filter((b) => !b.isPickup)
-                      .map((b) => {
-                        const displayNum = b.index + (score.pickupTicks > 0 ? 0 : 1)
-                        return (
-                          <button
-                            key={b.index}
-                            type="button"
-                            className="sv-bar-num-btn"
-                            style={{
-                              left: (b.x + 2) * s,
-                              top: (sys.staff.topY - G * 1.15) * s,
-                            }}
-                            aria-label={`Tùy chọn ô nhịp ${displayNum}`}
-                            title={`Ô nhịp ${displayNum} — bấm để nghe, nhân đôi hoặc xoá ô`}
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setBarMenu((cur) =>
-                                cur?.bar === b.index
-                                  ? null
-                                  : {
-                                      bar: b.index,
-                                      left: (b.x + b.width / 2) * s,
-                                      top: Math.max(4, (sys.staff.topY - G * 1.65) * s),
-                                    },
-                              )
-                            }}
-                          >
-                            {displayNum}
-                          </button>
-                        )
-                      }),
-                  )}
-                </div>
-              )}
-
-              {/* Contextual per-bar actions popover (Nghe ô / Nhân đôi / Xoá ô) */}
-              {barMenu && !playing && (
-                <div
-                  className="sv-bar-actions"
-                  style={{ left: barMenu.left, top: barMenu.top }}
-                  role="toolbar"
-                  aria-label={`Ô nhịp ${barMenu.bar + 1}`}
-                  onPointerDown={(e) => e.stopPropagation()}
-                >
-                  <button
-                    type="button"
-                    className="sv-bar-act"
-                    onClick={() => {
-                      const b = barMenu.bar
-                      setBarMenu(null)
-                      setRange({ from: b, to: b })
-                      play()
-                    }}
-                  >
-                    <Icon name="phat" size={14} />
-                    <span>Nghe ô</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="sv-bar-act"
-                    onClick={() => {
-                      apply(duplicateBar(getEditor().score, barMenu.bar), { bar: barMenu.bar })
-                      setBarMenu(null)
-                    }}
-                  >
-                    <Icon name="sao-chep" size={14} />
-                    <span>Nhân đôi</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="sv-bar-act sv-bar-act-danger"
-                    onClick={() => {
-                      apply(clearBar(getEditor().score, barMenu.bar), {
-                        bar: barMenu.bar,
-                        select: null,
-                      })
-                      setBarMenu(null)
-                    }}
-                  >
-                    <Icon name="xoa" size={14} />
-                    <span>Xoá ô</span>
-                  </button>
-                </div>
-              )}
-
-              {/* Layer 5: Smart Contextual Note Handle & Inline Lyric Input */}
-              {handle && (
-                <NoteHandle
-                  left={handle.left}
-                  top={handle.top}
-                  below={handle.below}
-                  valuesBelow={handle.valuesBelow}
-                />
-              )}
-              {lyric && lyricPos && (
-                <LyricInput
-                  slot={lyric}
-                  left={lyricPos.left}
-                  top={lyricPos.top}
-                  fontPx={Math.max(14, (m.lyricFontPx * s) | 0)}
-                  onMove={setLyric}
-                />
-              )}
-            </div>
-          </div>
-
-          {!playing && normalBars < MAX_SCORE_BARS && (
-            <div className="sv-footer-add">
-              <button type="button" className="sv-add-bars-btn" onClick={handleAppendSystem}>
-                <Icon name="them" size={16} />
-                <span>Thêm 4 ô nhịp</span>
+          {/* BLANK-PAGE JIGSAW CANVAS (!assembly.hasStaff) */}
+          {!effectiveAssembly.hasStaff ? (
+            <div className="sv-blank-stage">
+              <button
+                type="button"
+                className="sv-blank-drop"
+                data-drag-over={dragZone?.kind === 'blank-sheet' ? 'true' : undefined}
+                onClick={() => {
+                  setAssemblyPiece('hasStaff', true)
+                  playSnapChime(67)
+                  triggerSparkleCenter()
+                  showToast('Đã đặt Khuông nhạc!', 1800)
+                }}
+              >
+                <BlankStaffIllustration />
+                <span className="sv-blank-title">
+                  {dragZone?.kind === 'blank-sheet'
+                    ? dragZone.label
+                    : 'Kéo "Khuông nhạc (5 dòng)" vào đây để bắt đầu Câu 1'}
+                </span>
+                <span className="sv-blank-sub">
+                  Hoặc bấm &ldquo;Dựng khung sẵn&rdquo; ở khay gỗ bên trái để bắt đầu ngay
+                </span>
               </button>
             </div>
+          ) : (
+            <>
+              {assemblyReady && isEmptyScore && !playing && (
+                <div className="sv-empty-banner" role="status">
+                  <Icon name="not-nhac" size={16} />
+                  <span>Chạm khuông hoặc kéo nốt từ tab Nốt để viết nhạc</span>
+                </div>
+              )}
+
+              {layout.melodyHidden && !playing && (
+                <button
+                  type="button"
+                  className="staff-add"
+                  aria-label="Hiện khuông nhạc"
+                  title="Hiện khuông nhạc"
+                  onClick={showStaff}
+                >
+                  <svg width="34" height="28" viewBox="0 0 34 28" aria-hidden="true">
+                    {[4, 9, 14, 19, 24].map((y) => (
+                      <line key={y} x1="1" x2="22" y1={y} y2={y} />
+                    ))}
+                    <path d="M28 7v10M23 12h10" className="plus" />
+                  </svg>
+                </button>
+              )}
+
+              <div
+                className="sv-sheet-row"
+                style={{
+                  width: pxW + (showLaneColumn ? size.laneColW : 0),
+                  minHeight: pxH,
+                }}
+              >
+                {showLaneColumn && (
+                  <div className="sv-lane-col" style={{ width: size.laneColW }}>
+                    <LaneBadgesOverlay
+                      items={laneBadges}
+                      dropHoverTrackId={dragZone?.kind === 'lane-badge' ? dragZone.trackId : null}
+                    />
+                  </div>
+                )}
+
+                <div
+                  ref={canvasRef}
+                  className="sv-canvas sheet-canvas"
+                  style={{ width: pxW, height: pxH }}
+                  data-page={0}
+                  data-decor-active={decorActive ? 'true' : 'false'}
+                  data-erase={eraseMode ? 'true' : 'false'}
+                  role="img"
+                  aria-label={`Bản nhạc ${score.title || 'Trang chưa đặt tên'}`}
+                >
+                  {/* Layer 2 & 3: Watercolor strokes & real .webp stickers strictly BEHIND the staff */}
+                  <div className="sv-decor-host">
+                    <DecorLayer />
+                  </div>
+
+                  {/* Layer 4: Staff & Notes SVG */}
+                  <div className="sv-score-wrap">
+                    {layout.pages.map((p) => (
+                      <PageView
+                        key={p.index}
+                        page={p}
+                        pos="on"
+                        live={true}
+                        pxW={pxW}
+                        pxH={pxH}
+                        vw={fit.pageW}
+                        vh={fit.pageH}
+                        metrics={m}
+                        selection={selection}
+                        dragging={pitchDrag !== null}
+                        hidden={layout.melodyHidden}
+                        activeMelodyId={activeMelodyId}
+                        focusedTrackId={layout.focusedTrackId}
+                        showNoteNames={score.showNoteNames}
+                        isEmptyScore={isEmptyScore && assemblyReady}
+                        emptyExtraIds={emptyExtraIds}
+                        assembly={effectiveAssembly}
+                        dragZone={dragZone}
+                      />
+                    ))}
+
+                    <svg
+                      ref={svgRef}
+                      className="sv-overlay"
+                      width={pxW}
+                      height={pxH}
+                      viewBox={`0 0 ${fit.pageW} ${fit.pageH}`}
+                      aria-hidden="true"
+                    >
+                      {/* Soft hover tint highlighting the exact measure compartment */}
+                      {hoverBarIdx !== null &&
+                        (() => {
+                          const hb = layout.bars[hoverBarIdx]
+                          const hs = hb ? layout.systems[hb.system] : undefined
+                          if (!hb || !hs || layout.melodyHidden) return null
+                          return (
+                            <rect
+                              className="sv-hover-bar"
+                              x={hb.x + 1.5}
+                              y={hs.staff.topY - G * 0.45}
+                              width={Math.max(0, hb.width - 3)}
+                              height={4 * G + G * 0.9}
+                              rx={6}
+                              pointerEvents="none"
+                            />
+                          )
+                        })()}
+
+                      {pitchDrag && (
+                        <PitchGhost
+                          x={handleX(pg?.systems, selection, layout.focusedTrackId)}
+                          y={pitchDrag.y}
+                          p={pitchDrag.p}
+                          staffTopY={pitchDrag.staffTopY}
+                          staffLeft={pitchDrag.staffLeft}
+                          staffRight={pitchDrag.staffRight}
+                        />
+                      )}
+                      {ghost && <GhostView g={ghost} tool={tool} />}
+                      <rect
+                        className="sv-hit"
+                        x={0}
+                        y={0}
+                        width={fit.pageW}
+                        height={fit.pageH}
+                        onPointerDown={onPointerDown}
+                        onPointerMove={onPointerMove}
+                        onPointerUp={onPointerUp}
+                        onPointerCancel={() => {
+                          press.current = null
+                          setPitchDrag(null)
+                        }}
+                        onPointerLeave={() => setGhost(null)}
+                      />
+                    </svg>
+                  </div>
+
+                  {/* Interactive clickable Mid-Assembly Jigsaw Slots (Khóa Son, Nhịp, Kết ||) */}
+                  {!playing && !decorActive && !layout.melodyHidden && firstSys && (
+                    <div className="sv-slot-layer">
+                      {!effectiveAssembly.hasClef && (
+                        <button
+                          type="button"
+                          className="sv-slot-btn"
+                          data-hot={dragZone?.kind === 'clef-slot' ? 'true' : undefined}
+                          style={{
+                            left: (firstSys.header.clefX - 4) * s,
+                            top: (firstSys.staff.topY - G * 0.65) * s,
+                            width: (m.clefW - 12) * s,
+                            height: (4 * G + G * 1.3) * s,
+                          }}
+                          title="Kéo hoặc bấm để đặt Khóa Son"
+                          onClick={(e) => {
+                            const wasReady = isAssemblyReady(getEditor().assembly)
+                            setAssemblyPiece('hasClef', true)
+                            triggerSparkleAtClient(e.clientX, e.clientY)
+                            if (!wasReady && isAssemblyReady(getEditor().assembly))
+                              playFanfareChime()
+                            else playSnapChime(69)
+                            showToast('Đã đặt Khóa Son!', 1600)
+                          }}
+                        >
+                          <span className="sv-slot-pill">Khóa Son</span>
+                        </button>
+                      )}
+
+                      {!effectiveAssembly.hasTimeSig && (
+                        <button
+                          type="button"
+                          className="sv-slot-btn sv-slot-timesig"
+                          data-hot={dragZone?.kind === 'timesig-slot' ? 'true' : undefined}
+                          style={{
+                            left:
+                              ((firstSys.header.sigX ?? firstSys.header.clefX + m.clefW) -
+                                m.sigW * 0.36) *
+                              s,
+                            top: (firstSys.staff.topY - G * 0.3) * s,
+                            width: m.sigW * 0.88 * s,
+                            height: (4 * G + G * 0.6) * s,
+                          }}
+                          title="Kéo hoặc bấm để đặt Nhịp điệu"
+                          onClick={(e) => {
+                            const wasReady = isAssemblyReady(getEditor().assembly)
+                            setAssemblyPiece('hasTimeSig', true)
+                            triggerSparkleAtClient(e.clientX, e.clientY)
+                            if (!wasReady && isAssemblyReady(getEditor().assembly))
+                              playFanfareChime()
+                            else playSnapChime(71)
+                            showToast(`Đã chọn nhịp ${score.timeSig}!`, 1600)
+                          }}
+                        >
+                          <span className="sv-slot-pill sv-slot-pill-blue">
+                            {dragZone?.kind === 'timesig-slot'
+                              ? `Thả nhịp ${dragZone.sig ?? score.timeSig}`
+                              : 'Nhịp'}
+                          </span>
+                        </button>
+                      )}
+
+                      {!effectiveAssembly.hasEndBar && lastSys && lastBarOfSheet && (
+                        <button
+                          type="button"
+                          className="sv-slot-btn sv-slot-endbar"
+                          data-hot={dragZone?.kind === 'endbar-slot' ? 'true' : undefined}
+                          style={{
+                            left: (lastBarOfSheet.x + lastBarOfSheet.width - G * 0.85) * s,
+                            top: (lastSys.staff.topY - G * 0.35) * s,
+                            width: G * 1.25 * s,
+                            height: (4 * G + G * 0.7) * s,
+                          }}
+                          title="Kéo hoặc bấm để đặt Vạch kết ||"
+                          onClick={(e) => {
+                            setAssemblyPiece('hasEndBar', true)
+                            triggerSparkleAtClient(e.clientX, e.clientY)
+                            playSnapChime(72)
+                            showToast('Đã đặt Vạch kết ||!', 1600)
+                          }}
+                        >
+                          <span className="sv-slot-end-tag">Kết ||</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Playback FX & vertical golden playhead beam */}
+                  <div ref={fxRef} className="sv-fx" aria-hidden="true">
+                    <div ref={playheadRef} className="band-playhead" />
+                  </div>
+
+                  {/* Phrase badges (▶ Câu 1, Câu 2...) + Bar labels (Ô 1, Ô 2...) with beat fill dots */}
+                  {!playing && !decorActive && !layout.melodyHidden && (
+                    <div className="sv-bar-triggers">
+                      {pg?.systems.map((sys) => {
+                        const firstB = sys.bars[0]?.index ?? 0
+                        const lastB = sys.bars[sys.bars.length - 1]?.index ?? firstB
+                        return (
+                          <button
+                            key={`phrase-${sys.index}`}
+                            type="button"
+                            className="sv-phrase-btn"
+                            style={{
+                              left: sys.staff.left * s,
+                              top: Math.max(0, (sys.staff.topY - G * 1.8) * s),
+                            }}
+                            aria-label={`Nghe Câu ${sys.index + 1}`}
+                            title={`Bấm để nghe riêng Câu ${sys.index + 1}`}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              playPhrase(firstB, lastB)
+                            }}
+                          >
+                            <Icon name="phat" size={11} />
+                            <span>Câu {sys.index + 1}</span>
+                          </button>
+                        )
+                      })}
+
+                      {pg?.systems.flatMap((sys) =>
+                        sys.bars
+                          .filter((b) => !b.isPickup)
+                          .map((b) => {
+                            const displayNum = b.index + (score.pickupTicks > 0 ? 0 : 1)
+                            const cap = capacityOf(score, b.index)
+                            const totalBeats = Math.max(1, Math.round(cap / 4))
+                            const used = ticksUsed(primaryBars[b.index] ?? [])
+                            const filledBeats = Math.min(totalBeats, Math.floor(used / 4 + 0.001))
+                            return (
+                              <button
+                                key={b.index}
+                                type="button"
+                                className="sv-bar-num-btn"
+                                style={{
+                                  left: (b.x + 4) * s,
+                                  top: Math.max(0, (sys.staff.topY - G * 1.45) * s),
+                                }}
+                                aria-label={`Tùy chọn Ô ${displayNum}`}
+                                title={`Ô ${displayNum} (${filledBeats}/${totalBeats} phách) — bấm để nghe, nhân đôi hoặc xoá ô`}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setBarMenu((cur) =>
+                                    cur?.bar === b.index
+                                      ? null
+                                      : {
+                                          bar: b.index,
+                                          left: (b.x + b.width / 2) * s,
+                                          top: Math.max(4, (sys.staff.topY - G * 1.75) * s),
+                                        },
+                                  )
+                                }}
+                              >
+                                <span className="sv-bar-tag">Ô {displayNum}</span>
+                                <span className="sv-beat-dots" aria-hidden="true">
+                                  {Array.from({ length: totalBeats }, (_, bi) => (
+                                    <span
+                                      // biome-ignore lint/suspicious/noArrayIndexKey: beat index within bar
+                                      key={bi}
+                                      className="sv-beat-dot-mini"
+                                      data-filled={bi < filledBeats ? 'true' : undefined}
+                                    />
+                                  ))}
+                                </span>
+                              </button>
+                            )
+                          }),
+                      )}
+                    </div>
+                  )}
+
+                  {/* Contextual per-bar actions popover (Nghe ô / Nhân đôi / Xoá ô) */}
+                  {barMenu && !playing && (
+                    <div
+                      className="sv-bar-actions"
+                      style={{ left: barMenu.left, top: barMenu.top }}
+                      role="toolbar"
+                      aria-label={`Ô nhịp ${barMenu.bar + 1}`}
+                      onPointerDown={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        className="sv-bar-act"
+                        onClick={() => {
+                          const b = barMenu.bar
+                          setBarMenu(null)
+                          setRange({ from: b, to: b })
+                          play()
+                        }}
+                      >
+                        <Icon name="phat" size={14} />
+                        <span>Nghe ô</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="sv-bar-act"
+                        onClick={() => {
+                          apply(duplicateBar(getEditor().score, barMenu.bar), { bar: barMenu.bar })
+                          setBarMenu(null)
+                        }}
+                      >
+                        <Icon name="sao-chep" size={14} />
+                        <span>Nhân đôi</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="sv-bar-act sv-bar-act-danger"
+                        onClick={() => {
+                          apply(clearBar(getEditor().score, barMenu.bar), {
+                            bar: barMenu.bar,
+                            select: null,
+                          })
+                          setBarMenu(null)
+                        }}
+                      >
+                        <Icon name="xoa" size={14} />
+                        <span>Xoá ô</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Layer 5: Smart Contextual Note Handle & Inline Lyric Input */}
+                  {handle && (
+                    <NoteHandle
+                      left={handle.left}
+                      top={handle.top}
+                      below={handle.below}
+                      valuesBelow={handle.valuesBelow}
+                    />
+                  )}
+                  {lyric && lyricPos && (
+                    <LyricInput
+                      slot={lyric}
+                      left={lyricPos.left}
+                      top={lyricPos.top}
+                      fontPx={Math.max(14, (m.lyricFontPx * s) | 0)}
+                      onMove={setLyric}
+                    />
+                  )}
+                </div>
+              </div>
+
+              {/* Airy dashed drop box below last system (+ Kéo Khuông nhạc hoặc Nhạc cụ vào đây) */}
+              {!playing && normalBars < MAX_SCORE_BARS && (
+                <div className="sv-footer-add">
+                  <button
+                    type="button"
+                    className="sv-append-drop"
+                    data-drag-over={dragZone?.kind === 'append-zone' ? 'true' : undefined}
+                    onClick={handleAppendSystem}
+                  >
+                    <BlankStaffIllustration />
+                    <span className="sv-append-title">
+                      {dragZone?.kind === 'append-zone'
+                        ? dragZone.label
+                        : '+ Kéo Khuông nhạc hoặc Nhạc cụ vào đây'}
+                    </span>
+                    <span className="sv-append-sub">
+                      Bấm để thêm Câu mới (+4 ô nhịp) hoặc kéo nhạc cụ từ khay bên trái
+                    </span>
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -1302,6 +1914,8 @@ const PageView = memo(function PageView({
   showNoteNames,
   isEmptyScore,
   emptyExtraIds,
+  assembly,
+  dragZone,
 }: {
   page: ScorePageLayout
   pos: 'on' | 'before' | 'after'
@@ -1319,6 +1933,8 @@ const PageView = memo(function PageView({
   showNoteNames: boolean
   isEmptyScore: boolean
   emptyExtraIds: ReadonlySet<string>
+  assembly: SheetAssembly
+  dragZone: DragDropZone
 }) {
   return (
     <div
@@ -1348,6 +1964,8 @@ const PageView = memo(function PageView({
             showNoteNames={showNoteNames}
             isEmptyScore={isEmptyScore}
             emptyExtraIds={emptyExtraIds}
+            assembly={assembly}
+            dragZone={dragZone}
           />
         ))}
       </svg>
@@ -1402,10 +2020,10 @@ function PitchGhost({
       <ellipse
         cx={x}
         cy={y}
-        rx={G * 0.62}
-        ry={G * 0.46}
-        transform={`rotate(-20 ${x} ${y})`}
-        style={{ fill: noteColor(p) ?? undefined }}
+        rx={G * 0.65}
+        ry={G * 0.48}
+        transform={`rotate(-24 ${x} ${y})`}
+        style={{ fill: v8PitchColor(p) }}
         className="ghost-head"
       />
       <NameTag
@@ -1420,10 +2038,7 @@ function PitchGhost({
   )
 }
 
-/**
- * Floating hover NameTag centered ABOVE the ghost notehead (y - 1.55*G) with a crisp 2px --paper halo,
- * flipping cleanly below (y + 1.55*G) only near staff top, and clamped horizontally inside staff bounds.
- */
+/** Floating hover/drag pitch bubble (`La ♪`) above the ghost notehead. */
 function NameTag({
   x,
   y,
@@ -1439,11 +2054,11 @@ function NameTag({
   staffLeft: number
   staffRight: number
 }) {
-  const name = noteName(p)
-  const w = Math.max(G * 1.9, G * 0.62 * name.length + G * 0.72)
-  const h = G * 1.24
+  const label = `${noteName(p)} ♪`
+  const w = Math.max(G * 2.25, G * 0.56 * label.length + G * 0.8)
+  const h = G * 1.28
   const flipBelow = y <= staffTopY + G * 0.5
-  const cy = flipBelow ? y + G * 1.55 : y - G * 1.55
+  const cy = flipBelow ? y + G * 1.65 : y - G * 1.65
   const minCx = staffLeft + w / 2 + 4
   const maxCx = Math.max(minCx, staffRight - w / 2 - 4)
   const cx = Math.max(minCx, Math.min(maxCx, x))
@@ -1457,16 +2072,16 @@ function NameTag({
         width={w}
         height={h}
         rx={h / 2}
-        style={{ fill: noteColor(p) ?? undefined }}
+        style={{ fill: v8PitchColor(p) }}
       />
       <text
         x={0}
         y={G * 0.34}
         textAnchor="middle"
         className="name-tag-text"
-        data-light={p % 12 === 4 || p % 12 === 2 ? 'true' : 'false'}
+        data-light={p % 12 === 4 ? 'true' : 'false'}
       >
-        {name}
+        {label}
       </text>
     </g>
   )
@@ -1481,21 +2096,24 @@ function GhostView({ g, tool }: { g: NonNullable<Ghost>; tool: { base: number; r
         </g>
       )
     }
+    const col = v8PitchColor(g.p)
     return (
       <g className="ghost" pointerEvents="none">
         {g.ledgers.map((ly) => (
           <line key={ly} x1={g.x - G} x2={g.x + G} y1={ly} y2={ly} className="ledger" />
         ))}
+        <circle cx={g.x} cy={g.y} r={G * 0.98} className="ghost-ring" style={{ stroke: col }} />
         <ellipse
           cx={g.x}
           cy={g.y}
-          rx={G * 0.62}
-          ry={G * 0.46}
-          transform={`rotate(-20 ${g.x} ${g.y})`}
+          rx={G * 0.65}
+          ry={G * 0.48}
+          transform={`rotate(-24 ${g.x} ${g.y})`}
           className="ghost-head"
           style={{
-            fill: tool.base >= 8 ? 'transparent' : (noteColor(g.p) ?? undefined),
-            stroke: noteColor(g.p) ?? undefined,
+            fill: tool.base >= 8 ? '#fffefb' : col,
+            stroke: tool.base >= 8 ? col : '#231914',
+            strokeWidth: tool.base >= 8 ? 3.8 : 1.6,
           }}
         />
         <NameTag
@@ -1535,7 +2153,7 @@ function GhostView({ g, tool }: { g: NonNullable<Ghost>; tool: { base: number; r
   )
 }
 
-/** Pure engraved notes + dynamic-clearance pitch-colored solfège row BELOW the staff! */
+/** Classical engraved notes with plump -24° rainbow heads, glossy sheen, tall stems & solfège pills! */
 function MelodyNotesLayer({
   notes,
   trackId,
@@ -1567,9 +2185,14 @@ function MelodyNotesLayer({
           selection.bar === n.bar &&
           selection.index === n.index &&
           (selection.trackId ?? 'melody') === trackId
-        const color = n.p === null ? undefined : (noteColor(n.p) ?? undefined)
+        const pc = n.p !== null ? ((n.p % 12) + 12) % 12 : -1
+        const color = n.p !== null ? v8PitchColor(n.p) : undefined
         const open = n.head === 'open' || n.head === 'whole'
-        const solfegeInk = n.p !== null ? (SOLFEGE_INK[n.p % 12] ?? '#2b221c') : undefined
+        const solfegeInk = pc >= 0 ? (SOLFEGE_INK[pc] ?? '#231914') : '#231914'
+        const solfegeBg = pc >= 0 ? (SOLFEGE_BG[pc] ?? '#ffffff') : '#ffffff'
+        const label = n.p !== null ? noteName(n.p) : ''
+        const pillW = Math.max(G * 1.55, label.length * 8.2 + 12)
+        const pillH = G * 1.04
 
         return (
           <g
@@ -1581,7 +2204,7 @@ function MelodyNotesLayer({
             data-selected={sel ? 'true' : undefined}
             data-dragging={sel && dragging ? 'true' : undefined}
           >
-            {sel && <circle className="sel-ring" cx={n.x} cy={n.y} r={G * 1.1} />}
+            {sel && <circle className="sel-ring" cx={n.x} cy={n.y} r={G * 1.15} />}
             {n.ledgers.map((ly) => (
               <line
                 key={ly}
@@ -1603,40 +2226,85 @@ function MelodyNotesLayer({
                     className="stem"
                     x1={n.stemX}
                     x2={n.stemX}
-                    y1={n.y + (n.stemUp ? -2 : 2)}
+                    y1={n.y + (n.stemUp ? -2.2 : 2.2)}
                     y2={n.stemEndY}
                   />
                 )}
                 {!n.beamed && <Flags it={n} count={n.flags} />}
-                <circle className="halo" cx={n.x} cy={n.y} r={G * 1.05} style={{ fill: color }} />
-                {/* 100% pure engraved musical notehead — ZERO text inside! */}
+                <circle className="halo" cx={n.x} cy={n.y} r={G * 1.1} style={{ fill: color }} />
+                {/* Pure classical tilted -24° notehead with glossy highlight / crisp hollow counter */}
                 <g className="pop head-wrap">
-                  <ellipse
-                    className="head"
-                    data-open={open ? 'true' : 'false'}
-                    cx={n.x}
-                    cy={n.y}
-                    rx={m.headRx * (open ? 1.05 : 1)}
-                    ry={m.headRy * (open ? 1.05 : 1)}
-                    transform={`rotate(-20 ${n.x} ${n.y})`}
-                    style={open ? { stroke: color } : { fill: color }}
-                  />
-                  {open && (
-                    <ellipse
-                      className="head-rim"
-                      cx={n.x}
-                      cy={n.y}
-                      rx={m.headRx * 1.05 + 1.8}
-                      ry={m.headRy * 1.05 + 1.8}
-                      transform={`rotate(-20 ${n.x} ${n.y})`}
-                    />
+                  {open ? (
+                    <>
+                      <ellipse
+                        className="head-outer-dark"
+                        cx={n.x}
+                        cy={n.y}
+                        rx={m.headRx * 1.08 + 1.5}
+                        ry={m.headRy * 1.08 + 1.5}
+                        transform={`rotate(-24 ${n.x} ${n.y})`}
+                      />
+                      <ellipse
+                        className="head"
+                        data-open="true"
+                        cx={n.x}
+                        cy={n.y}
+                        rx={m.headRx * 1.04}
+                        ry={m.headRy * 1.04}
+                        transform={`rotate(-24 ${n.x} ${n.y})`}
+                        style={{ stroke: color }}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <ellipse
+                        className="head"
+                        data-open="false"
+                        cx={n.x}
+                        cy={n.y}
+                        rx={m.headRx}
+                        ry={m.headRy}
+                        transform={`rotate(-24 ${n.x} ${n.y})`}
+                        style={{ fill: color }}
+                      />
+                      <ellipse
+                        className="head-gloss"
+                        cx={n.x - m.headRx * 0.24}
+                        cy={n.y - m.headRy * 0.28}
+                        rx={m.headRx * 0.42}
+                        ry={m.headRy * 0.22}
+                        transform={`rotate(-24 ${n.x - m.headRx * 0.24} ${n.y - m.headRy * 0.28})`}
+                      />
+                    </>
                   )}
                 </g>
-                {/* Dynamic-clearance harmonized pitch-colored solfège ALWAYS rendered when showNoteNames is on! */}
+
+                {/* Pitch-colored rounded solfège pill cleanly below the staff */}
                 {showNoteNames && n.p !== null && (
-                  <text className="solfege-below" x={n.x} y={solfegeY} style={{ fill: solfegeInk }}>
-                    {noteName(n.p)}
-                  </text>
+                  <g className="solfege-pill-g" transform={`translate(${n.x} ${solfegeY - 4})`}>
+                    <rect
+                      className="solfege-pill-bg"
+                      x={-pillW / 2}
+                      y={-pillH / 2}
+                      width={pillW}
+                      height={pillH}
+                      rx={pillH / 2}
+                      style={{
+                        fill: sel ? color : solfegeBg,
+                        stroke: color,
+                      }}
+                    />
+                    <text
+                      className="solfege-below"
+                      x={0}
+                      y={4.5}
+                      style={{
+                        fill: sel ? (pc === 4 ? '#3a2600' : '#ffffff') : solfegeInk,
+                      }}
+                    >
+                      {label}
+                    </text>
+                  </g>
                 )}
               </>
             )}
@@ -1645,11 +2313,11 @@ function MelodyNotesLayer({
                 // biome-ignore lint/suspicious/noArrayIndexKey: dots have no identity
                 key={k}
                 className="ink-fill"
-                cx={n.x + m.headRx + G * 0.45 + k * G * 0.4}
+                cx={n.x + m.headRx + G * 0.48 + k * G * 0.42}
                 cy={
                   n.rest ? midY - G * 0.5 : n.step !== null && n.step % 2 === 0 ? n.y - G / 2 : n.y
                 }
-                r={G * 0.16}
+                r={G * 0.17}
               />
             ))}
           </g>
@@ -1669,6 +2337,7 @@ function ExtraMelodyLane({
   isActive,
   showNoteNames,
   isEmptyTrack,
+  assembly,
 }: {
   em: ExtraMelodySystemLayout
   sys: ScoreSystemLayout
@@ -1678,6 +2347,7 @@ function ExtraMelodyLane({
   isActive: boolean
   showNoteNames: boolean
   isEmptyTrack: boolean
+  assembly: SheetAssembly
 }) {
   const bottomY = em.staff.bottomY
   const topY = em.staff.topY
@@ -1695,9 +2365,9 @@ function ExtraMelodyLane({
         <rect
           className="lane-active-bg"
           x={em.staff.left - 8}
-          y={topY - m.topPad * 0.6}
+          y={topY - m.topPad * 0.55}
           width={em.staff.right - em.staff.left + 14}
-          height={4 * G + m.topPad * 0.6 + m.bottomPad * 0.85}
+          height={4 * G + m.topPad * 0.55 + m.bottomPad * 0.8}
           rx={10}
         />
       )}
@@ -1715,15 +2385,16 @@ function ExtraMelodyLane({
         <line key={y} className="staff-line" x1={em.staff.left} x2={em.staff.right} y1={y} y2={y} />
       ))}
       <line className="barline" x1={em.staff.left} x2={em.staff.left} y1={topY} y2={bottomY} />
-      <Clef x={sys.header.clefX} bottomY={bottomY} />
-      {em.keyGlyphs.map((k) => (
-        <Accidental key={`${k.kind}${k.step}`} kind={k.kind} x={k.x} y={k.y} />
-      ))}
-      {sys.timeSig && (
+      {assembly.hasClef && <Clef x={sys.header.clefX} bottomY={bottomY} />}
+      {assembly.hasClef &&
+        em.keyGlyphs.map((k) => (
+          <Accidental key={`${k.kind}${k.step}`} kind={k.kind} x={k.x} y={k.y} />
+        ))}
+      {assembly.hasTimeSig && sys.timeSig && (
         <TimeSig x={sys.timeSig.x} bottomY={bottomY} num={sys.timeSig.num} den={sys.timeSig.den} />
       )}
       {em.bars.map((b) =>
-        b.end === 'final' ? (
+        b.end === 'final' && assembly.hasEndBar ? (
           <g key={b.index}>
             <line
               className="barline"
@@ -1764,7 +2435,6 @@ function ExtraMelodyLane({
         />
       ))}
 
-      {/* Quiet Vietnamese empty-track prompt in Bar 1–2 when this melodic track has 0 notes */}
       {isEmptyTrack && sys.index === 0 && firstBar && (
         <text className="sv-empty-track-hint" x={firstBar.innerX + G * 0.4} y={bottomY - 1.65 * G}>
           Chạm để viết cho {meta.name}
@@ -1830,6 +2500,8 @@ function SystemImpl({
   showNoteNames,
   isEmptyScore,
   emptyExtraIds,
+  assembly,
+  dragZone,
 }: {
   sys: ScoreSystemLayout
   metrics: Fit['layout']['metrics']
@@ -1841,6 +2513,8 @@ function SystemImpl({
   showNoteNames: boolean
   isEmptyScore: boolean
   emptyExtraIds: ReadonlySet<string>
+  assembly: SheetAssembly
+  dragZone: DragDropZone
 }) {
   const score = useEditor((s) => s.score)
   const bottomY = sys.staff.bottomY
@@ -1863,7 +2537,6 @@ function SystemImpl({
   const isPrimaryActive = multiMelodies && activeMelodyId === primaryTrackId
   const totalLanes = (hidden ? 0 : 1) + sys.extraMelodies.length + sys.rhythmRows.length
 
-  // Bottom coordinate for ensemble bracket and continuous connecting barlines
   const lastRhythm = sys.rhythmRows[sys.rhythmRows.length - 1]
   const lastExtra = sys.extraMelodies[sys.extraMelodies.length - 1]
   const ensembleTopY = hidden && sys.rhythmRows[0] ? sys.rhythmRows[0].top + G * 0.2 : topY
@@ -1873,7 +2546,6 @@ function SystemImpl({
       ? lastExtra.staff.bottomY
       : bottomY
 
-  // Lookup note pitch by bar:index so redundant plain-black solfège lyrics are suppressed when showNoteNames is on
   const notePitchByKey = useMemo(() => {
     const map = new Map<string, number>()
     for (const n of sys.notes) {
@@ -1883,13 +2555,14 @@ function SystemImpl({
   }, [sys.notes])
 
   const visibleLyrics = useMemo(() => {
+    if (!score.showLyrics) return []
     if (!showNoteNames) return sys.lyrics
     return sys.lyrics.filter((l) => {
       if (l.verse !== 0) return true
       const p = notePitchByKey.get(`${l.bar}:${l.index}`)
       return p === undefined || !matchesNoteSolfege(l.text, p)
     })
-  }, [showNoteNames, sys.lyrics, notePitchByKey])
+  }, [score.showLyrics, showNoteNames, sys.lyrics, notePitchByKey])
 
   return (
     <g className="system" data-system={sys.index}>
@@ -1922,8 +2595,8 @@ function SystemImpl({
           <line
             key={`cb${b.index}`}
             className="ensemble-barline"
-            x1={b.end === 'final' ? b.x + b.width - 2.5 : b.x + b.width}
-            x2={b.end === 'final' ? b.x + b.width - 2.5 : b.x + b.width}
+            x1={b.end === 'final' && assembly.hasEndBar ? b.x + b.width - 2.5 : b.x + b.width}
+            x2={b.end === 'final' && assembly.hasEndBar ? b.x + b.width - 2.5 : b.x + b.width}
             y1={topY}
             y2={ensembleBottomY}
           />
@@ -1940,9 +2613,9 @@ function SystemImpl({
             <rect
               className="lane-active-bg"
               x={sys.staff.left - 8}
-              y={topY - m.topPad * 0.6}
+              y={topY - m.topPad * 0.55}
               width={sys.staff.right - sys.staff.left + 14}
-              height={4 * G + m.topPad * 0.6 + m.bottomPad * 0.85}
+              height={4 * G + m.topPad * 0.55 + m.bottomPad * 0.8}
               rx={10}
             />
           )}
@@ -1975,11 +2648,16 @@ function SystemImpl({
             y1={topY}
             y2={bottomY}
           />
-          <Clef x={sys.header.clefX} bottomY={bottomY} />
-          {sys.keyGlyphs.map((k) => (
-            <Accidental key={`${k.kind}${k.step}`} kind={k.kind} x={k.x} y={k.y} />
-          ))}
-          {sys.timeSig && (
+
+          {/* Clef shown ONLY when assembly.hasClef */}
+          {assembly.hasClef && <Clef x={sys.header.clefX} bottomY={bottomY} />}
+          {assembly.hasClef &&
+            sys.keyGlyphs.map((k) => (
+              <Accidental key={`${k.kind}${k.step}`} kind={k.kind} x={k.x} y={k.y} />
+            ))}
+
+          {/* TimeSig shown ONLY when assembly.hasTimeSig */}
+          {assembly.hasTimeSig && sys.timeSig && (
             <TimeSig
               x={sys.timeSig.x}
               bottomY={bottomY}
@@ -1987,8 +2665,10 @@ function SystemImpl({
               den={sys.timeSig.den}
             />
           )}
+
+          {/* Crisp vertical barlines (thick double endbar ONLY when assembly.hasEndBar) */}
           {sys.bars.map((b) =>
-            b.end === 'final' ? (
+            b.end === 'final' && assembly.hasEndBar ? (
               <g key={b.index}>
                 <line
                   className="barline"
@@ -2015,6 +2695,18 @@ function SystemImpl({
                 y2={bottomY}
               />
             ),
+          )}
+
+          {/* Highlight right edge when dragging Ô nhịp | */}
+          {dragZone?.kind === 'barline-edge' && last && (
+            <rect
+              className="sv-barline-drop-hi"
+              x={last.x + last.width - 6}
+              y={topY - 6}
+              width={12}
+              height={4 * G + 12}
+              rx={5}
+            />
           )}
         </g>
       )}
@@ -2058,7 +2750,7 @@ function SystemImpl({
         )),
       )}
 
-      {/* Lyric lane verse numbers */}
+      {/* Lyric lane verse numbers ONLY when score.showLyrics === true */}
       {score.showLyrics &&
         score.verses > 1 &&
         sys.lyricLanes.map((l) => (
@@ -2090,35 +2782,19 @@ function SystemImpl({
         showNoteNames={showNoteNames}
       />
 
-      {/* Quiet hollow note silhouette ONLY on empty score (Bar 1 Beat 1) */}
+      {/* Quiet hollow note silhouette ONLY when assembled & empty */}
       {!hidden && isEmptyScore && firstEmpty && sys.index === 0 && (
         <ellipse
           className="hint-head"
-          cx={firstEmpty.innerX + m.headInset + G * 0.4}
+          cx={firstEmpty.innerX + m.headInset + G * 0.35}
           cy={midY}
           rx={m.headRx}
           ry={m.headRy}
-          transform={`rotate(-20 ${firstEmpty.innerX + m.headInset + G * 0.4} ${midY})`}
+          transform={`rotate(-24 ${firstEmpty.innerX + m.headInset + G * 0.35} ${midY})`}
         />
       )}
 
-      {/* Lyric lane hints ONLY when score.showLyrics === true */}
-      {score.showLyrics &&
-        sys.lyricLanes
-          .filter((l) => !visibleLyrics.some((x) => x.verse === l.verse))
-          .map((l) => (
-            <text
-              key={`hint${l.verse}`}
-              className="hint-text"
-              x={(sys.bars[0]?.innerX ?? sys.header.startX) + G * 0.4}
-              y={l.y + m.lyricFontPx * 0.3}
-              fontSize={m.lyricFontPx * 0.8}
-            >
-              {`Lời ${l.verse + 1}`}
-            </text>
-          ))}
-
-      {/* Sung lyrics (redundant solfège verse-0 syllables auto-suppressed when showNoteNames is active) */}
+      {/* Sung lyrics ONLY when score.showLyrics === true (ZERO ghost "Lời 1"!) */}
       {visibleLyrics.map((l) => (
         <text
           key={`${l.verse}:${l.bar}:${l.index}`}
@@ -2144,10 +2820,11 @@ function SystemImpl({
             isActive={activeMelodyId === em.id}
             showNoteNames={showNoteNames}
             isEmptyTrack={emptyExtraIds.has(em.id)}
+            assembly={assembly}
           />
         ))}
 
-      {/* Clean 1-Line Textbook Percussion Notation (ZERO duplicate SVG icon, ZERO cluttered hit clipart!) */}
+      {/* Clean 1-Line Textbook Percussion Notation */}
       {sys.rhythmRows.map((rl) => {
         const row = score.rhythm.find((r) => r.id === rl.rowId)
         if (!row) return null
@@ -2169,7 +2846,6 @@ function SystemImpl({
               height={bandH}
               rx={G * 0.45}
             />
-            {/* Crisp 1-line percussion staff */}
             <line
               className="rrow-line"
               x1={bandX + G * 0.35}
@@ -2177,7 +2853,6 @@ function SystemImpl({
               y1={head}
               y2={head}
             />
-            {/* Clean barlines inside the percussion band */}
             {sys.bars.map((b) => (
               <line
                 key={`rb${b.index}`}
@@ -2197,7 +2872,7 @@ function SystemImpl({
                 <Beam
                   key={`${b.items[0]?.bar}:${b.items[0]?.index}`}
                   b={b}
-                  thick={m.beamThickness * 0.85}
+                  thick={m.beamThickness * 0.88}
                 />
               ))}
             {hits.map((h) => {
@@ -2223,7 +2898,7 @@ function SystemImpl({
                           className="stem"
                           x1={h.stemX}
                           x2={h.stemX}
-                          y1={head - 2}
+                          y1={head - 2.2}
                           y2={h.stemEndY}
                         />
                       )}
@@ -2236,9 +2911,19 @@ function SystemImpl({
                           cy={head}
                           rx={m.headRx * 0.94}
                           ry={m.headRy * 0.94}
-                          transform={`rotate(-20 ${h.x} ${head})`}
+                          transform={`rotate(-24 ${h.x} ${head})`}
                           style={open ? { stroke: accent } : { fill: accent }}
                         />
+                        {!open && (
+                          <ellipse
+                            className="head-gloss"
+                            cx={h.x - m.headRx * 0.22}
+                            cy={head - m.headRy * 0.25}
+                            rx={m.headRx * 0.36}
+                            ry={m.headRy * 0.19}
+                            transform={`rotate(-24 ${h.x - m.headRx * 0.22} ${head - m.headRy * 0.25})`}
+                          />
+                        )}
                       </g>
                     </>
                   )}
