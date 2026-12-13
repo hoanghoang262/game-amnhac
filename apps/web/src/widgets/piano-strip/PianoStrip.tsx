@@ -1,55 +1,46 @@
-import { noteColor, noteName, noteNameWithOctave, pianoKeys, WHITE_KEY_COUNT } from '@vonhac/core'
-import { type KeyboardEvent, useEffect, useRef } from 'react'
+import { MIDI_C4, noteColor, noteNameWithOctave, pianoKeys, WHITE_KEY_COUNT } from '@vonhac/core'
+import { type CSSProperties, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { getEditor } from '@/entities/score'
 import { getPlayback, subscribePlayhead, usePlayback } from '@/features/playback'
+import { ART } from '@/shared/assets/art'
 import { audio } from '@/shared/audio'
 import { setPrefs, usePrefs } from '@/shared/settings/prefs'
 import { Icon } from '@/shared/ui'
+import {
+  clampStartOctave,
+  defaultStartOctave,
+  formatKeyLabel,
+  type LabelDisplayMode,
+  labelModeButtonText,
+  nextLabelMode,
+  type OctaveZoom,
+  shiftOctaveWindow,
+  sliceOctaveWindow,
+} from './octaveWindow'
 import './piano-strip.css'
 
-const KEYS = pianoKeys()
-const WHITE = KEYS.filter((k) => !k.black)
-const BLACK = KEYS.filter((k) => k.black)
-const ORDER = KEYS.map((k) => k.midi).sort((a, b) => a - b)
-const keyLabel = (midi: number) => noteNameWithOctave(midi)
-const blackLeft = (whiteIndex: number) =>
-  `calc(${((whiteIndex + 1) / WHITE_KEY_COUNT) * 100}% - var(--bw) / 2)`
+export interface PianoStripProps {
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  recording?: boolean
+  onToggleRecording?: () => void
+  onNotePress?: (midi: number) => void
+  /** Slim playback mode (26px lit key tops) when stage/presentation mode is playing */
+  slim?: boolean
+}
 
-/**
- * The keys never change: built once, so React never re-renders them (playing, opening the piano)
- * and the roving tab stop set by the keyboard handler stays where it is.
- */
-const KEY_NODES = (
-  <>
-    {WHITE.map((k) => (
-      <div
-        key={k.midi}
-        className="pkey pkey-white"
-        data-midi={k.midi}
-        role="button"
-        tabIndex={k.midi === 60 ? 0 : -1}
-        aria-label={keyLabel(k.midi)}
-        style={{ ['--key' as string]: noteColor(k.midi) ?? '#ccc' }}
-      >
-        <span className="pkey-name">{noteName(k.midi)}</span>
-      </div>
-    ))}
-    {BLACK.map((k) => (
-      <div
-        key={k.midi}
-        className="pkey pkey-black"
-        data-midi={k.midi}
-        role="button"
-        tabIndex={-1}
-        aria-label={keyLabel(k.midi)}
-        style={{ left: blackLeft(k.whiteIndex) }}
-      />
-    ))}
-  </>
-)
+const ALL_KEYS = pianoKeys()
+const ALL_WHITE = ALL_KEYS.filter((k) => !k.black)
+const ALL_BLACK = ALL_KEYS.filter((k) => k.black)
+const ZOOMS: readonly OctaveZoom[] = [1, 2, 3]
+
+const blackLeft = (whiteIndex: number, whiteCount: number) =>
+  `calc(${((whiteIndex + 1) / whiteCount) * 100}% - var(--bw) / 2)`
+
+/** Slim playback strip covers the full C3..C6 range once so every score note lights up cleanly. */
 const SLIM_NODES = (
   <>
-    {WHITE.map((k) => (
+    {ALL_WHITE.map((k) => (
       <div
         key={k.midi}
         className="ps-key"
@@ -57,29 +48,75 @@ const SLIM_NODES = (
         style={{ ['--key' as string]: noteColor(k.midi) ?? '#ccc' }}
       />
     ))}
-    {BLACK.map((k) => (
+    {ALL_BLACK.map((k) => (
       <div
         key={k.midi}
         className="ps-key ps-black"
         data-midi={k.midi}
-        style={{ left: blackLeft(k.whiteIndex) }}
+        style={{ left: blackLeft(k.whiteIndex, WHITE_KEY_COUNT) }}
       />
     ))}
   </>
 )
 
 /**
- * Rainbow piano C3..C6 under the dock: click/touch to hear (the score's melody instrument), lights
- * up on playback. Press and lit state are `data-down` / `data-lit` attributes painted by CSS.
+ * Tactile Wooden 3D Rainbow Piano Drawer (C3..C6 with 1/2/3-octave zoom, default 2 = C4..C6).
+ * Press and playback-lit states paint directly via `data-down` / `data-lit` DOM attributes
+ * with zero React renders per note during playback.
  */
-export function PianoStrip() {
-  const open = usePrefs().dockOpen
+export function PianoStrip(props?: PianoStripProps) {
+  const prefs = usePrefs()
+  const isOpen = props?.open ?? prefs.dockOpen
+  const isSlimOnly = Boolean(props?.slim)
+  const recording = Boolean(props?.recording)
+  const sustain = prefs.sustain
   const playing = usePlayback((p) => p.playing)
-  /** The piano keys (pointer input). */
-  const ref = useRef<HTMLDivElement>(null)
-  /** The whole strip: playback lights the key and its slim-strip twin. */
+
+  const [zoom, setZoom] = useState<OctaveZoom>(2)
+  const [startOctave, setStartOctave] = useState<number>(() => defaultStartOctave(2))
+  const [labelMode, setLabelMode] = useState<LabelDisplayMode>('solfege')
+
+  /** The interactive piano keybed (pointer + keyboard input). */
+  const keysRef = useRef<HTMLDivElement>(null)
+  /** The whole strip: playback lights both the keybed and its slim-strip twin. */
   const rootRef = useRef<HTMLDivElement>(null)
 
+  const onNotePressRef = useRef(props?.onNotePress)
+  onNotePressRef.current = props?.onNotePress
+  const sustainRef = useRef(sustain)
+  sustainRef.current = sustain
+
+  const win = useMemo(() => sliceOctaveWindow(zoom, startOctave), [zoom, startOctave])
+  const defaultFocusMidi = useMemo(() => {
+    if (MIDI_C4 >= win.minMidi && MIDI_C4 <= win.maxMidi) return MIDI_C4
+    return win.whites[0]?.midi ?? win.minMidi
+  }, [win])
+
+  const setOpen = (next: boolean) => {
+    if (props?.onOpenChange) props.onOpenChange(next)
+    else setPrefs({ dockOpen: next })
+  }
+
+  const handleZoomChange = (nextZoom: OctaveZoom) => {
+    setZoom(nextZoom)
+    setStartOctave((prev) =>
+      nextZoom === 3
+        ? 3
+        : zoom === 3
+          ? defaultStartOctave(nextZoom)
+          : clampStartOctave(nextZoom, prev),
+    )
+  }
+
+  const playNote = (midi: number) => {
+    const s = getEditor().score
+    void audio.unlock()
+    const duration = sustainRef.current ? 2.2 : 0.85
+    audio.noteWith(s.melody.instrument, midi, audio.now() + 0.005, duration)
+    onNotePressRef.current?.(midi)
+  }
+
+  // Zero-React-render playback lighting: directly toggles data-lit on matching keys.
   useEffect(() => {
     const root = rootRef.current
     if (!root) return
@@ -102,54 +139,109 @@ export function PianoStrip() {
     })
   }, [])
 
+  // Multitouch pointer support + finger glissando (no React re-renders per press).
   useEffect(() => {
-    const root = ref.current
-    if (!root || !open) return
-    const down = new Map<number, HTMLElement>()
-    const press = (e: PointerEvent) => {
-      const el = (e.target as HTMLElement).closest<HTMLElement>('[data-midi]')
-      if (!el || getPlayback().playing) return // the keys are folded away while playing
-      e.preventDefault()
+    const root = keysRef.current
+    if (!root || !isOpen || isSlimOnly) return
+
+    const held = new Map<number, { midi: number; el: HTMLElement }>()
+    const counts = new Map<number, number>()
+
+    const setDown = (el: HTMLElement, midi: number, active: boolean) => {
+      const next = Math.max(0, (counts.get(midi) ?? 0) + (active ? 1 : -1))
+      counts.set(midi, next)
+      if (next > 0) el.dataset.down = 'true'
+      else el.removeAttribute('data-down')
+    }
+
+    const triggerKey = (pointerId: number, el: HTMLElement) => {
       const midi = Number(el.dataset.midi)
-      el.dataset.down = 'true'
-      down.set(e.pointerId, el)
+      held.set(pointerId, { midi, el })
+      setDown(el, midi, true)
       const s = getEditor().score
       void audio.unlock()
-      audio.noteWith(s.melody.instrument, midi, audio.now() + 0.005, 0.9)
+      const duration = sustainRef.current ? 2.2 : 0.85
+      audio.noteWith(s.melody.instrument, midi, audio.now() + 0.005, duration)
+      onNotePressRef.current?.(midi)
     }
-    const release = (e: PointerEvent) => {
-      const el = down.get(e.pointerId)
-      if (!el) return
-      down.delete(e.pointerId)
-      el.removeAttribute('data-down')
-    }
-    root.addEventListener('pointerdown', press)
-    window.addEventListener('pointerup', release)
-    window.addEventListener('pointercancel', release)
-    return () => {
-      root.removeEventListener('pointerdown', press)
-      window.removeEventListener('pointerup', release)
-      window.removeEventListener('pointercancel', release)
-    }
-  }, [open])
 
-  // Keyboard: Tab reaches the piano (one stop), ← → move between keys, Enter or Space plays.
+    const releasePointer = (pointerId: number) => {
+      const entry = held.get(pointerId)
+      if (!entry) return
+      held.delete(pointerId)
+      setDown(entry.el, entry.midi, false)
+    }
+
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return
+      if (getPlayback().playing) return // keys are tucked away while playing (no pointer-events CSS flip)
+      const el = (e.target as HTMLElement).closest<HTMLElement>('[data-midi]')
+      if (!el || !root.contains(el)) return
+      e.preventDefault()
+      if (root.setPointerCapture) {
+        try {
+          root.setPointerCapture(e.pointerId)
+        } catch {
+          /* synthetic mouse events in tests may not support capture */
+        }
+      }
+      triggerKey(e.pointerId, el)
+    }
+
+    const onMove = (e: PointerEvent) => {
+      const cur = held.get(e.pointerId)
+      if (!cur || getPlayback().playing) return
+      const hit = document
+        .elementFromPoint(e.clientX, e.clientY)
+        ?.closest<HTMLElement>('[data-midi]')
+      if (!hit || !root.contains(hit)) return
+      const nextMidi = Number(hit.dataset.midi)
+      if (nextMidi === cur.midi) return
+      releasePointer(e.pointerId)
+      triggerKey(e.pointerId, hit)
+    }
+
+    const onEnd = (e: PointerEvent) => releasePointer(e.pointerId)
+
+    const onBlur = () => {
+      for (const id of [...held.keys()]) releasePointer(id)
+    }
+
+    root.addEventListener('pointerdown', onDown)
+    root.addEventListener('pointermove', onMove)
+    root.addEventListener('lostpointercapture', onEnd)
+    window.addEventListener('pointerup', onEnd)
+    window.addEventListener('pointercancel', onEnd)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      root.removeEventListener('pointerdown', onDown)
+      root.removeEventListener('pointermove', onMove)
+      root.removeEventListener('lostpointercapture', onEnd)
+      window.removeEventListener('pointerup', onEnd)
+      window.removeEventListener('pointercancel', onEnd)
+      window.removeEventListener('blur', onBlur)
+      onBlur()
+    }
+  }, [isOpen, isSlimOnly])
+
+  // Keyboard navigation: roving tabindex across visible keys, ArrowLeft/Right moves, Enter/Space plays.
   const onKeysKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-midi]')
     if (!el) return
     const midi = Number(el.dataset.midi)
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
-      void audio.unlock()
-      audio.noteWith(getEditor().score.melody.instrument, midi, audio.now() + 0.005, 0.9)
+      playNote(midi)
       el.dataset.down = 'true'
-      setTimeout(() => el.removeAttribute('data-down'), 160)
+      window.setTimeout(() => el.removeAttribute('data-down'), 160)
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault()
-      const i = ORDER.indexOf(midi) + (e.key === 'ArrowRight' ? 1 : -1)
-      const next = ORDER[i]
+      const idx = win.midiOrder.indexOf(midi) + (e.key === 'ArrowRight' ? 1 : -1)
+      const next = win.midiOrder[idx]
       const to =
-        next === undefined ? null : ref.current?.querySelector<HTMLElement>(`[data-midi="${next}"]`)
+        next === undefined
+          ? null
+          : keysRef.current?.querySelector<HTMLElement>(`[data-midi="${next}"]`)
       if (!to) return
       el.tabIndex = -1
       to.tabIndex = 0
@@ -157,30 +249,208 @@ export function PianoStrip() {
     }
   }
 
+  const keyNodes = useMemo(
+    () => (
+      <>
+        {win.whites.map((k) => {
+          const text = formatKeyLabel(k.midi, labelMode)
+          return (
+            <div
+              key={k.midi}
+              className="pkey pkey-white"
+              data-midi={k.midi}
+              data-mid-c={k.midi === MIDI_C4 ? 'true' : undefined}
+              role="button"
+              tabIndex={k.midi === defaultFocusMidi ? 0 : -1}
+              aria-label={noteNameWithOctave(k.midi, 'solfege')}
+              style={{ ['--key' as string]: noteColor(k.midi) ?? '#ccc' }}
+            >
+              {k.midi === MIDI_C4 && <span className="pkey-dot" aria-hidden="true" />}
+              {text && <span className="pkey-name">{text}</span>}
+            </div>
+          )
+        })}
+        {win.blacks.map((k) => (
+          <div
+            key={k.midi}
+            className="pkey pkey-black"
+            data-midi={k.midi}
+            role="button"
+            tabIndex={-1}
+            aria-label={noteNameWithOctave(k.midi, 'solfege')}
+            style={{ left: blackLeft(k.localWhiteIndex, win.whiteCount) }}
+          />
+        ))}
+      </>
+    ),
+    [win, labelMode, defaultFocusMidi],
+  )
+
+  const woodStyle = {
+    ['--piano-wood-img' as string]: `url(${ART.wood})`,
+  } as CSSProperties
+
+  if (isSlimOnly) {
+    return (
+      <div
+        ref={rootRef}
+        className="piano-strip piano-strip-slim"
+        data-open="true"
+        data-slim="true"
+        data-playing={playing ? 'true' : 'false'}
+      >
+        <div
+          className="piano-slim piano-slim-standalone"
+          role="img"
+          aria-label="Phím đàn trình chiếu"
+        >
+          {SLIM_NODES}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div
       ref={rootRef}
       className="piano-strip"
-      data-open={open ? 'true' : 'false'}
+      data-open={isOpen ? 'true' : 'false'}
       data-playing={playing ? 'true' : 'false'}
+      data-zoom={zoom}
+      style={woodStyle}
     >
-      <button
-        type="button"
-        className="piano-toggle"
-        aria-expanded={open}
-        aria-label={open ? 'Thu nhỏ đàn' : 'Mở đàn'}
-        onClick={() => setPrefs({ dockOpen: !open })}
-      >
-        <Icon name="dan" size={28} />
-      </button>
-      {open && (
-        <div className="piano-board">
-          <div className="piano-keys" ref={ref} role="group" aria-label="Đàn" onKeyDown={onKeysKey}>
-            {KEY_NODES}
+      {!isOpen ? (
+        <button
+          type="button"
+          className="piano-toggle"
+          aria-expanded={false}
+          aria-label="Mở đàn"
+          onClick={() => setOpen(true)}
+        >
+          <Icon name="dan" size={24} />
+          <span className="piano-toggle-text">Mở đàn ▲</span>
+        </button>
+      ) : (
+        <div className="piano-case">
+          <div className="piano-rail">
+            <div className="piano-rail-group piano-rail-left">
+              {props?.onToggleRecording && (
+                <button
+                  type="button"
+                  className="prail-btn prail-rec"
+                  aria-pressed={recording}
+                  onClick={props.onToggleRecording}
+                >
+                  <span className="prail-rec-dot" aria-hidden="true" />
+                  <span>Ghi vào vở</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="prail-btn"
+                aria-pressed={sustain}
+                onClick={() => setPrefs({ sustain: !sustain })}
+              >
+                <span>Ngân</span>
+              </button>
+            </div>
+
+            <div className="piano-rail-group piano-rail-center">
+              {zoom < 3 && (
+                <button
+                  type="button"
+                  className="prail-btn prail-shift"
+                  aria-label="Quãng thấp hơn"
+                  disabled={!win.canShiftLeft}
+                  onClick={() => setStartOctave((o) => shiftOctaveWindow(zoom, o, -1))}
+                >
+                  ◀
+                </button>
+              )}
+              <div className="prail-zoom" role="radiogroup" aria-label="Số quãng tám">
+                {ZOOMS.map((z) => (
+                  <button
+                    key={z}
+                    type="button"
+                    role="radio"
+                    aria-checked={zoom === z}
+                    aria-label={`${z} quãng tám`}
+                    className="prail-zoom-btn"
+                    onClick={() => handleZoomChange(z)}
+                  >
+                    {z}
+                  </button>
+                ))}
+                <span className="prail-zoom-unit" aria-hidden="true">
+                  quãng
+                </span>
+              </div>
+              {zoom < 3 && (
+                <button
+                  type="button"
+                  className="prail-btn prail-shift"
+                  aria-label="Quãng cao hơn"
+                  disabled={!win.canShiftRight}
+                  onClick={() => setStartOctave((o) => shiftOctaveWindow(zoom, o, 1))}
+                >
+                  ▶
+                </button>
+              )}
+              <span className="prail-range" aria-hidden="true">
+                {win.rangeLabel}
+              </span>
+            </div>
+
+            <div className="piano-rail-group piano-rail-right">
+              <button
+                type="button"
+                className="prail-btn"
+                aria-label={`Hiển thị tên nốt: ${labelModeButtonText(labelMode)}`}
+                onClick={() => setLabelMode((m) => nextLabelMode(m))}
+              >
+                <span>{labelModeButtonText(labelMode)}</span>
+              </button>
+              <button
+                type="button"
+                className="prail-btn prail-close"
+                aria-expanded={true}
+                aria-label="Thu nhỏ đàn"
+                onClick={() => setOpen(false)}
+              >
+                <span>Thu đàn ▼</span>
+              </button>
+            </div>
           </div>
-          {/* while playing, the piano rests as a slim strip of coloured key tops that light up */}
-          <div className="piano-slim" aria-hidden="true">
-            {SLIM_NODES}
+
+          <div
+            className="piano-board"
+            style={
+              {
+                ['--white-count' as string]: win.whiteCount,
+                ['--bw' as string]: `calc(100% / ${win.whiteCount} * 0.62)`,
+              } as CSSProperties
+            }
+          >
+            <div
+              className="piano-keys"
+              ref={keysRef}
+              role="group"
+              aria-label="Đàn cầu vồng"
+              onKeyDown={onKeysKey}
+              onContextMenu={(e) => e.preventDefault()}
+            >
+              {keyNodes}
+            </div>
+            {/* Performance moment: while playing, the full keys tuck down and a 26px strip of key tops lights up */}
+            <div
+              className="piano-slim"
+              aria-hidden="true"
+              style={
+                { ['--bw' as string]: `calc(100% / ${WHITE_KEY_COUNT} * 0.6)` } as CSSProperties
+              }
+            >
+              {SLIM_NODES}
+            </div>
           </div>
         </div>
       )}
