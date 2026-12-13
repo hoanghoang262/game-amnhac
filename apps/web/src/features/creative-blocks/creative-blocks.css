@@ -1,0 +1,139 @@
+.cb-beat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cb-beat-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 7px 10px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border-card, #dec99e);
+  background: var(--surface-card, #fffdf8);
+  box-shadow: 0 2px 0 var(--card-lip, #d4bc8c);
+  color: var(--ink, #2b221c);
+  font-family: var(--font-display, "Quicksand", system-ui, sans-serif);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 120ms var(--ease-out, ease-out);
+}
+
+.cb-beat-card:hover {
+  background: var(--surface-card-hover, #ffffff);
+  border-color: #c9a86a;
+}
+
+.cb-beat-card:active {
+  transform: translateY(2px);
+}
+
+.cb-beat-card[aria-pressed="true"] {
+  background: var(--accent-soft, #fff2c2);
+  border: 2px solid var(--accent, #e6a817);
+  box-shadow: 0 2px 0 #c98c12;
+}
+
+.cb-beat-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.cb-beat-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.cb-beat-name {
+  font-size: 0.88rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--ink, #2b221c);
+}
+
+.cb-beat-sub {
+  font-family: var(--font-body, "Be Vietnam Pro", system-ui, sans-serif);
+  font-size: 0.72rem;
+  line-height: 1.2;
+  color: var(--ink-soft, #5e5045);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cb-beat-meter {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--bg-linen, #f4ead6);
+  border: 1px solid var(--border-subtle, #dec99e);
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--ink-soft, #5e5045);
+}
+
+.cb-motif-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cb-motif-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 54px;
+  padding: 6px 8px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border-card, #dec99e);
+  background: var(--surface-card, #fffdf8);
+  box-shadow: 0 2px 0 var(--card-lip, #d4bc8c);
+  color: var(--ink, #2b221c);
+  font-family: var(--font-display, "Quicksand", system-ui, sans-serif);
+  cursor: pointer;
+  transition: transform 120ms var(--ease-out, ease-out);
+}
+
+.cb-motif-card:hover {
+  background: var(--surface-card-hover, #ffffff);
+  border-color: #c9a86a;
+}
+
+.cb-motif-card:active {
+  transform: translateY(2px);
+}
+
+.cb-motif-contour {
+  width: 100%;
+  max-width: 92px;
+  height: 24px;
+  display: block;
+}
+
+.cb-motif-name {
+  font-size: 0.8rem;
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+  color: var(--ink, #2b221c);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cb-beat-card,
+  .cb-motif-card {
+    transition: none;
+  }
+  .cb-beat-card:active,
+  .cb-motif-card:active {
+    transform: none;
+  }
+}
