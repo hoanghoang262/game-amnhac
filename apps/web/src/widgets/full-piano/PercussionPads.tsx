@@ -69,8 +69,14 @@ export function PercussionPads({ activePercs, onPadPress, onPadRelease }: Percus
   return (
     <section className="fp-case fp-case-perc" data-surface="percussion" aria-label="Bộ gõ lớp học">
       <div className="fp-case-bar">
-        <span className="fp-case-title">Bộ Gõ Lớp Học</span>
-        <span className="fp-case-range">Chạm nhiều mặt trống hoặc bấm phím 1 – 7</span>
+        <div className="fp-case-bar-left">
+          <span className="fp-bezel-rivet" aria-hidden="true" />
+          <span className="fp-case-title">Bộ gõ · Lớp học</span>
+        </div>
+        <div className="fp-case-bar-right">
+          <span className="fp-case-range">Chạm nhiều mặt trống hoặc bấm phím 1 – 7</span>
+          <span className="fp-bezel-rivet" aria-hidden="true" />
+        </div>
       </div>
 
       <div

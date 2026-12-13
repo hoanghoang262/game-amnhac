@@ -2,7 +2,6 @@ import { setTitle } from '@vonhac/core'
 import { useEffect, useRef, useState } from 'react'
 import { commit, getEditor, redo, saveNow, undo, useEditor } from '@/entities/score'
 import { EXAMPLES, exportScore, importFile } from '@/features/library'
-import logo128 from '@/shared/assets/brand/logo-128.webp'
 import logo256 from '@/shared/assets/brand/logo-256.webp'
 import { audio } from '@/shared/audio'
 import { showToast } from '@/shared/lib/toast'
@@ -48,7 +47,7 @@ const MODES: { id: StudioMode; icon: IconName; label: string }[] = [
   { id: 'library', icon: 'kho-bai-hat', label: 'Thư viện' },
 ]
 
-/** Slim 56px warm cream top navigation ribbon for V6 Behavior-First Creative Studio. */
+/** Bright 66px warm ivory top navigation ribbon with enlarged Team cô Thúy mascot. */
 export function TopBar({
   mode,
   onMode,
@@ -153,10 +152,10 @@ export function TopBar({
           type="button"
           className="tb-mascot-btn"
           onClick={handleMascotClick}
-          aria-label="Trường Tiểu học Thị trấn An Lão · Cô Nguyễn Thị Thúy"
-          title="Trường Tiểu học Thị trấn An Lão · Cô Nguyễn Thị Thúy"
+          aria-label="Trường Tiểu học Lê Chân · Giáo viên: Nguyễn Thị Thúy"
+          title="Trường Tiểu học Lê Chân · Giáo viên: Nguyễn Thị Thúy"
         >
-          <img className="tb-mascot" src={logo128} alt="" width={42} height={42} />
+          <img className="tb-mascot" src={logo256} alt="" width={50} height={50} />
         </button>
 
         <div className="tb-brand-stack">
@@ -197,10 +196,10 @@ export function TopBar({
           )}
           <span
             className="tb-identity"
-            title="Trường Tiểu học Thị trấn An Lão · Giáo viên: Nguyễn Thị Thúy"
+            title="Trường Tiểu học Lê Chân · Giáo viên: Nguyễn Thị Thúy"
           >
-            <span className="tb-identity-school">Trường TH Thị trấn An Lão · </span>
-            <span className="tb-identity-teacher">Cô Nguyễn Thị Thúy</span>
+            <span className="tb-identity-school">Trường Tiểu học Lê Chân · </span>
+            <span className="tb-identity-teacher">Giáo viên: Nguyễn Thị Thúy</span>
           </span>
         </div>
       </div>
@@ -394,14 +393,14 @@ export function TopBar({
         <div className="about-hero">
           <img
             src={logo256}
-            alt="Logo Trường Tiểu học Thị trấn An Lão · Cô Nguyễn Thị Thúy"
+            alt="Logo Trường Tiểu học Lê Chân · Giáo viên: Nguyễn Thị Thúy"
             width={68}
             height={68}
             className="about-logo"
           />
           <div className="about-brand">
             <div className="about-app-name">Vở Nhạc Sáng Tạo</div>
-            <div className="about-school">Trường Tiểu học Thị trấn An Lão</div>
+            <div className="about-school">Trường Tiểu học Lê Chân</div>
             <div className="about-teacher">Giáo viên: Nguyễn Thị Thúy · Lớp học Âm nhạc</div>
           </div>
         </div>

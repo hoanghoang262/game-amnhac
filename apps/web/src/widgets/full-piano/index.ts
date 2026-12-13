@@ -1,5 +1,11 @@
 export { FullPiano, type FullPianoProps } from './FullPiano'
 export {
+  computeWheelSlot,
+  InstrumentWheel,
+  type InstrumentWheelProps,
+  type WheelSlotGeometry,
+} from './InstrumentWheel'
+export {
   clampFullStartOctave,
   codeToMidi,
   codeToOctaveShift,
@@ -27,3 +33,4 @@ export {
   shiftFullStartOctave,
   sliceFullOctaveWindow,
 } from './keyboardMap'
+export { type LiveNoteRecord, LiveStaff, type LiveStaffProps } from './LiveStaff'

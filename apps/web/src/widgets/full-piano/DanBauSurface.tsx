@@ -1,5 +1,5 @@
 import { MIDI_C4, noteColor, noteInk, noteNameWithOctave } from '@vonhac/core'
-import { type CSSProperties, type RefObject, useId } from 'react'
+import { type CSSProperties, type ReactNode, type RefObject, useId } from 'react'
 import {
   type FullLabelMode,
   type FullOctaveWindow,
@@ -17,6 +17,7 @@ export interface DanBauSurfaceProps {
   keyFocusOctave?: number
   showKeyHints?: boolean
   keyZoneLabel?: string
+  bezelControls?: ReactNode
 }
 
 /**
@@ -34,6 +35,7 @@ export function DanBauSurface({
   keyFocusOctave = win.startOctave,
   showKeyHints = true,
   keyZoneLabel,
+  bezelControls,
 }: DanBauSurfaceProps) {
   const uid = useId().replace(/:/g, '')
   const zoneText = keyZoneLabel ?? formatKeyboardZoneRange(keyFocusOctave, win)
@@ -55,13 +57,19 @@ export function DanBauSurface({
       style={{ ['--db-glow' as string]: activeColor } as CSSProperties}
     >
       <div className="fp-case-bar">
-        <span className="fp-case-title">Đàn Bầu Việt Nam</span>
-        {showKeyHints && (
-          <span className="fp-key-zone-pill" data-focus-octave={keyFocusOctave}>
-            Phím máy tính: {zoneText} (Z / X đổi quãng)
-          </span>
-        )}
-        <span className="fp-case-range">{win.rangeLabel}</span>
+        <div className="fp-case-bar-left">
+          <span className="fp-bezel-rivet" aria-hidden="true" />
+          <span className="fp-case-title">Đàn bầu · Việt Nam</span>
+          {showKeyHints && (
+            <span className="fp-key-zone-pill" data-focus-octave={keyFocusOctave}>
+              Phím máy tính: {zoneText} (Z / X đổi quãng)
+            </span>
+          )}
+        </div>
+        <div className="fp-case-bar-right">
+          {bezelControls ?? <span className="fp-case-range">{win.rangeLabel}</span>}
+          <span className="fp-bezel-rivet" aria-hidden="true" />
+        </div>
       </div>
 
       <div className="fp-db-body">

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { DanBauSurface } from './DanBauSurface'
 import { FluteSurface } from './FluteSurface'
 import { FullPiano } from './FullPiano'
+import { computeWheelSlot, InstrumentWheel } from './InstrumentWheel'
 import {
   clampKeyFocusOctave,
   codeToMidi,
@@ -28,6 +29,7 @@ import {
   sliceFullOctaveWindow,
 } from './keyboardMap'
 import { LiveBeatStage } from './LiveBeatStage'
+import { LiveStaff } from './LiveStaff'
 import { XylophoneSurface } from './XylophoneSurface'
 
 const OS_EMOJI_RE = /\p{Extended_Pictographic}/u
@@ -403,5 +405,65 @@ describe('FullPiano 5-surface rendering & zero-emoji contract', () => {
     expect(html).toContain('Cốc!')
     expect(html).toContain('Gõ cùng lúc 2 nhạc cụ')
     expect(html).toContain('Nhịp vừa gõ')
+  })
+
+  it('computes symmetric rotary InstrumentWheel arc slots with active instrument at 12 o clock', () => {
+    // When Mộc cầm (index 1) is active among 5 instruments:
+    // Bộ gõ (4) -> -2, Piano (0) -> -1, Mộc cầm (1) -> 0, Sáo (2) -> +1, Đàn bầu (3) -> +2
+    expect(computeWheelSlot(4, 1, 5).delta).toBe(-2)
+    expect(computeWheelSlot(0, 1, 5).delta).toBe(-1)
+    const top = computeWheelSlot(1, 1, 5)
+    expect(top.delta).toBe(0)
+    expect(top.angleDeg).toBe(0)
+    expect(top.sin).toBe(0)
+    expect(top.cos).toBe(1)
+    expect(top.isActive).toBe(true)
+    expect(computeWheelSlot(2, 1, 5).delta).toBe(1)
+    expect(computeWheelSlot(3, 1, 5).delta).toBe(2)
+
+    const wheelHtml = renderToStaticMarkup(
+      createElement(InstrumentWheel, { activeInstrument: 'xylophone', onSelect: () => {} }),
+    )
+    expect(OS_EMOJI_RE.test(wheelHtml)).toBe(false)
+    expect(wheelHtml).toContain('role="tablist"')
+    expect(wheelHtml).toContain('role="tab"')
+    expect(wheelHtml).toContain('data-instrument-tab="xylophone"')
+    expect(wheelHtml).toContain('aria-selected="true"')
+    expect(wheelHtml).toContain('Vòng xoay nhạc cụ')
+    expect(wheelHtml).toContain('2/5')
+    expect(wheelHtml).toContain('Xoay tiếp')
+  })
+
+  it('renders LiveStaff multi-note trail (up to 6 notes), live pill, Xoá button, and tall stems', () => {
+    const html = renderToStaticMarkup(
+      createElement(LiveStaff, {
+        activeMidis: [67],
+        lastNote: { midi: 67, seq: 5 },
+        recentNotes: [
+          { midi: 60, seq: 1 },
+          { midi: 64, seq: 2 },
+          { midi: 67, seq: 3 },
+          { midi: 69, seq: 4 },
+          { midi: 67, seq: 5 },
+        ],
+        onClearRecent: () => {},
+        labelMode: 'solfege',
+      }),
+    )
+    expect(OS_EMOJI_RE.test(html)).toBe(false)
+    expect(html).toContain('Khuông nhạc trực tiếp')
+    expect(html).toContain('Vừa gõ: Son 4')
+    expect(html).toContain('Xoá')
+    expect(html).toContain('fp-note-spotlight')
+    expect(html).toContain('Đô')
+    expect(html).toContain('Mi')
+    expect(html).toContain('Son')
+    expect(html).toContain('La')
+    // Verify 5 rendered notes with tall stems (|y1 - y2| === 54)
+    const stemMatches = [...html.matchAll(/class="fp-stem"[^>]*y1="(\d+)"[^>]*y2="(\d+)"/g)]
+    expect(stemMatches).toHaveLength(5)
+    for (const m of stemMatches) {
+      expect(Math.abs(Number(m[1]) - Number(m[2]))).toBeGreaterThanOrEqual(50)
+    }
   })
 })
