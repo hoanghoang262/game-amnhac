@@ -93,4 +93,18 @@ describe('verse text', () => {
     expect(setVerseText(s, 2, 'a').ok).toBe(false)
     expect(setVerseText(s, 0, 'x'.repeat(30)).ok).toBe(false)
   })
+
+  it('only enables showLyrics when at least one syllable is actually assigned to a slot', () => {
+    let s = newScoreFromPreset('lop1', { bars: 1 })
+    s = must(insertScoreNote(s, 0, 0, { p: 60, d: 4 }))
+    expect(s.showLyrics).toBe(false)
+    const skipped = setVerseText(s, 0, '_ extra')
+    expect(skipped.ok).toBe(true)
+    if (skipped.ok) {
+      expect(skipped.leftover).toBe(1)
+      expect(skipped.score.showLyrics).toBe(false)
+    }
+    const assigned = setVerseText(s, 0, 'Đô')
+    expect(assigned.ok && assigned.score.showLyrics).toBe(true)
+  })
 })

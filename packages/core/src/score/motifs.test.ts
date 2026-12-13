@@ -94,6 +94,30 @@ describe('motifs', () => {
     expect(insertMotif(full, 'buoc-len')).toEqual({ ok: false, reason: 'limit' })
   })
 
+  it('never overwrites an occupied bar after an isolated empty bar; reuses trailing empty bar', () => {
+    // [empty, occupied, occupied, occupied] -> must append at bars 4..5, preserving bar 1
+    let s = newScoreFromPreset('lop1', { bars: 4, timeSig: '2/4' })
+    s = must(insertScoreNote(s, 1, 0, { p: 72, d: 8 }))
+    s = must(insertScoreNote(s, 2, 0, { p: 69, d: 8 }))
+    s = must(insertScoreNote(s, 3, 0, { p: 67, d: 8 }))
+    const appended = must(insertMotif(s, 'ket-em'))
+    expect(barCount(appended)).toBe(6)
+    expect(appended.melody.bars[0]).toEqual([])
+    expect(appended.melody.bars[1]).toEqual([{ p: 72, d: 8 }])
+    expect(appended.melody.bars[5]).toEqual([{ p: 60, d: 8 }])
+
+    // [occupied, occupied, occupied, empty] -> reuses trailing bar 3 + appends bar 4
+    let t = newScoreFromPreset('lop1', { bars: 4, timeSig: '2/4' })
+    t = must(insertScoreNote(t, 0, 0, { p: 72, d: 8 }))
+    t = must(insertScoreNote(t, 1, 0, { p: 69, d: 8 }))
+    t = must(insertScoreNote(t, 2, 0, { p: 67, d: 8 }))
+    const reused = must(insertMotif(t, 'ket-em'))
+    expect(barCount(reused)).toBe(5)
+    expect(reused.melody.bars[2]).toEqual([{ p: 67, d: 8 }])
+    expect(reused.melody.bars[3]?.length).toBeGreaterThan(0)
+    expect(reused.melody.bars[4]).toEqual([{ p: 60, d: 8 }])
+  })
+
   it('adaptMotifBar handles smaller capacities safely without overflow', () => {
     const trimmed = adaptMotifBar(getMotif('buoc-len').bars[0], 4)
     expect(ticksUsed(trimmed)).toBe(4)

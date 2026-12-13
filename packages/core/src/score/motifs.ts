@@ -174,11 +174,11 @@ function findMotifSlot(s: Score): number {
       return b
     }
   }
-  // Otherwise, the first single empty bar.
-  for (let b = first; b < total; b++) {
-    if ((s.melody.bars[b]?.length ?? 0) === 0) return b
+  // Only reuse a single empty bar if it is the trailing bar (pairs with 1 appended bar without overwriting).
+  if (total - 1 >= first && (s.melody.bars[total - 1]?.length ?? 0) === 0) {
+    return total - 1
   }
-  // All bars occupied: append at the end.
+  // Otherwise append 2 fresh bars at the end so existing notes are never overwritten.
   return total
 }
 

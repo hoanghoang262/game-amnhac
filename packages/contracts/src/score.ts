@@ -239,7 +239,9 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
 const hasAnyLyric = (bars: readonly ScoreNote[][]): boolean =>
-  bars.some((bar) => bar.some((n) => n.lyric?.some((s) => typeof s === 'string' && s !== '')))
+  bars.some((bar) =>
+    bar.some((n) => n.lyric?.some((s) => typeof s === 'string' && s.trim() !== '')),
+  )
 
 /**
  * Structural validation of unknown data (storage or an imported file) into a v4 Score. Accepts v4

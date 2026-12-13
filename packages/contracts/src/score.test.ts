@@ -285,9 +285,9 @@ describe('migration from v3 / v2 / v1 to v4', () => {
     expect(r.score.decor).toEqual(defaultScoreDecor('meadow'))
     expect(r.score.melody.bars[0]?.[0]?.lyric).toEqual(['a', 'b'])
   })
-  it('v3 without lyrics migrates to v4 with showLyrics=false', () => {
+  it('v3 without lyrics (or whitespace-only lyrics) migrates to v4 with showLyrics=false', () => {
     const base = score()
-    base.melody.bars = [[{ p: 60, d: 2 }], [{ p: 64, d: 4 }], []]
+    base.melody.bars = [[{ p: 60, d: 2, lyric: ['   ', null] }], [{ p: 64, d: 4 }], []]
     const { showLyrics: _sl, showNoteNames: _sn, decor: _d, ...v3Base } = toStoredScore(base)
     const v3 = { ...v3Base, version: 3 }
     const r = parseStoredScore(v3)
