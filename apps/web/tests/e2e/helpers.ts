@@ -90,6 +90,8 @@ const STEP: Record<number, number> = {
   71: 4,
   72: 5,
   74: 6,
+  76: 7,
+  79: 9,
 }
 
 /** Client point on the staff of bar `bar` at a written pitch, `fx` across the bar. */

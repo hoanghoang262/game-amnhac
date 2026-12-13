@@ -4,10 +4,10 @@ import { describe, expect, it } from 'vitest'
 import { copyOfExample, EXAMPLES, SOLFEGE } from './examples'
 
 describe('Bài mẫu', () => {
-  it('has 9 pieces with unique ids, titles and credits', () => {
-    expect(EXAMPLES).toHaveLength(9)
-    expect(new Set(EXAMPLES.map((e) => e.id)).size).toBe(9)
-    expect(new Set(EXAMPLES.map((e) => e.title)).size).toBe(9)
+  it('has 10 pieces with unique ids, titles and credits', () => {
+    expect(EXAMPLES).toHaveLength(10)
+    expect(new Set(EXAMPLES.map((e) => e.id)).size).toBe(10)
+    expect(new Set(EXAMPLES.map((e) => e.title)).size).toBe(10)
     for (const e of EXAMPLES) expect(e.credit.length, e.id).toBeGreaterThan(3)
   })
 

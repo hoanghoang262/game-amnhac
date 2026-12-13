@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 
 /** A picture confirm (replaces window.confirm). `askConfirm` resolves true when the child agrees. */
 export interface ConfirmRequest {
-  icon: string
+  icon?: string
   title: string
   confirmLabel: string
   danger?: boolean

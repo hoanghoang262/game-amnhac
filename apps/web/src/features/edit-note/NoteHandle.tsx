@@ -16,7 +16,17 @@ import {
  * The small handle next to the selected note: Nghe · value · up/down · tie · delete. Positioned by
  * the score view (`left`/`top` in px of its overlay, the handle centres itself above that point).
  */
-export function NoteHandle({ left, top, below }: { left: number; top: number; below: boolean }) {
+export function NoteHandle({
+  left,
+  top,
+  below,
+  valuesBelow = false,
+}: {
+  left: number
+  top: number
+  below: boolean
+  valuesBelow?: boolean
+}) {
   const selection = useEditor((s) => s.selection)
   useEditor((s) => s.score)
   const [values, setValues] = useState(false)
@@ -30,6 +40,7 @@ export function NoteHandle({ left, top, below }: { left: number; top: number; be
     <div
       className="note-handle"
       data-below={below ? 'true' : 'false'}
+      data-values-below={valuesBelow ? 'true' : 'false'}
       style={{ transform: `translate(${left}px, ${top}px)` }}
       onPointerDown={(e) => e.stopPropagation()}
     >

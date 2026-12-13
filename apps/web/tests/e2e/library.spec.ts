@@ -64,7 +64,11 @@ test.describe('library', () => {
     app: p,
   }) => {
     await p.locator('[data-mode-tab="library"]').click()
-    await expect(p.locator('.ex-card')).toHaveCount(9)
+    await expect(p.locator('.lv-sec-title').first()).toContainText('Bài của bạn')
+    await expect(p.locator('.ex-card')).toHaveCount(10)
+    await expect(
+      p.locator('.ex-card[data-example="mua-lan-le-hoi"] .lv-rhythm-preview'),
+    ).toBeVisible()
     await p.locator('.ex-card[data-example="frere-jacques"]').click()
     await expect(p.locator('.tb-title-text')).toHaveText('Kìa chuông reo')
     // Multi-instrument ensemble: Piano + Sáo + Trống
@@ -107,7 +111,7 @@ test.describe('library', () => {
     await clickStaff(p, 0, 72)
     await p.getByRole('button', { name: 'Menu' }).click()
     const dl = p.waitForEvent('download')
-    await p.getByRole('menuitem', { name: /Xuất tệp/ }).click()
+    await p.getByRole('menuitem', { name: 'Lưu bản sao' }).click()
     const file = await dl
     expect(file.suggestedFilename()).toBe('bai-hat-moi.json')
     const path = info.outputPath('bai.json')

@@ -15,17 +15,17 @@ type Rows = { id: string; bars: { d: number; rest?: true }[][] }[]
 test.describe('with the demo song', () => {
   test.use({ seed: demoSeed() })
 
-  test('playing with wooden piano open lights slim strip of key tops cleanly', async ({
+  test('Stage/TV presentation lights slim piano key visualizer cleanly while playing', async ({
     app: p,
   }) => {
-    await p.getByRole('button', { name: 'Mở đàn' }).click()
-    await expect(p.locator('.piano-slim')).toHaveCSS('opacity', '0')
-    await playBtn(p).click()
-    await expect(p.locator('.piano-slim')).toHaveCSS('opacity', '1')
-    await expect(p.locator('.piano-keys')).toHaveCSS('opacity', '0')
-    await expect(p.locator('.ps-key[data-lit]').first()).toBeAttached({ timeout: 4000 })
-    await playBtn(p).click()
-    await expect(p.locator('.piano-keys')).toHaveCSS('opacity', '1')
+    await p.getByRole('button', { name: 'Trình chiếu' }).click()
+    await expect(p.locator('.stage-overlay')).toBeVisible()
+    await p.locator('.stage-overlay').getByRole('button', { name: 'Phát' }).click()
+    await expect(p.locator('.stage-overlay .ps-key[data-lit]').first()).toBeAttached({
+      timeout: 4000,
+    })
+    await p.locator('.stage-overlay').getByRole('button', { name: 'Dừng' }).click()
+    await p.keyboard.press('Escape')
   })
 
   test('rests cover their beats: no empty-beat dots behind a written rest', async ({ app: p }) => {
@@ -35,10 +35,8 @@ test.describe('with the demo song', () => {
   test('a tap on a rhythm rest writes a hit there, even with the rest tool picked', async ({
     app: p,
   }) => {
-    await p.locator('.tbx-rail-btn[data-tbx-tab="notes"]').click()
-    await p.getByRole('radio', { name: 'Móc đơn' }).click()
-    await p.getByRole('button', { name: 'Dấu lặng' }).click()
-    await p.keyboard.press('Escape')
+    await p.locator('.sv-note-ribbon').getByRole('radio', { name: 'Móc đơn' }).click()
+    await p.locator('.sv-note-ribbon').getByRole('button', { name: 'Dấu lặng' }).click()
     await clickRow(p, 'r2', 0, 0.06)
     await expectStored(p, (s) => {
       const first = (s.rhythm as Rows).find((r) => r.id === 'r2')?.bars[0]?.[0]
@@ -46,17 +44,14 @@ test.describe('with the demo song', () => {
     })
   })
 
-  test('keyboard: piano keys are reachable and playable with Enter / arrows', async ({
-    app: p,
-  }) => {
-    await p.getByRole('button', { name: 'Mở đàn' }).click()
-    const key = p.locator('.pkey[tabindex="0"]')
-    await key.focus()
-    await expect(key).toHaveAttribute('data-midi', '60')
-    await p.keyboard.press('Enter')
-    await expect(p.locator('.pkey[data-midi="60"]')).toHaveAttribute('data-down', 'true')
-    await p.keyboard.press('ArrowRight')
-    await expect(p.locator('.pkey[data-midi="61"]')).toBeFocused()
+  test('keyboard: Nhạc cụ piano keys respond cleanly to computer keyboard', async ({ app: p }) => {
+    await p.locator('[data-mode-tab="piano"]').click()
+    const keyC4 = p.locator('.fp-key[data-midi="60"]')
+    await expect(keyC4).toBeVisible()
+    await p.keyboard.down('KeyA')
+    await expect(keyC4).toHaveAttribute('data-down', 'true')
+    await p.keyboard.up('KeyA')
+    await expect(keyC4).not.toHaveAttribute('data-down', 'true')
   })
 
   test('Space and arrows belong to a control reached by keyboard, not to playback', async ({
@@ -80,14 +75,18 @@ test.describe('with the demo song', () => {
   })
 })
 
-test('all creative tools (Móc kép, Chấm dôi, 3 themes, watercolor decor) are unlocked on blank score', async ({
+test('all creative tools (Móc kép, Chấm dôi in Khác popover; Tẩy tranh & 3 themes in Lời & Vẽ -> Vẽ & Nền) are unlocked on blank score', async ({
   app: p,
 }) => {
-  await p.locator('.tbx-rail-btn[data-tbx-tab="notes"]').click()
+  await p.locator('.sv-nr-more-btn').click()
   await expect(p.getByRole('radio', { name: 'Móc kép' })).toBeVisible()
+  await expect(p.getByRole('radio', { name: 'Nốt tròn' })).toBeVisible()
   await expect(p.getByRole('button', { name: /^Chấm dôi/ })).toBeVisible()
+  await p.keyboard.press('Escape')
 
   await p.locator('.tbx-rail-btn[data-tbx-tab="decor"]').click()
+  await p.locator('.tbx-flyout').getByRole('tab', { name: 'Vẽ & Nền' }).click()
+  await expect(p.locator('.tbx-flyout').getByRole('button', { name: 'Tẩy tranh' })).toBeVisible()
   await p.locator('[data-theme-card="festival"]').click()
   await expect(p.locator('.studio-app')).toHaveAttribute('data-theme', 'festival')
 })

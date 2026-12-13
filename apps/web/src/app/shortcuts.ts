@@ -46,7 +46,6 @@ export function keyBelongsToTarget(
 export interface ShortcutHost {
   enabled: boolean
   pageBy: (d: 1 | -1) => void
-  togglePiano?: () => void
   toggleStage?: () => void
   /** Escape: close the open flyout/stage; returns whether something was closed. */
   closePanel: () => boolean
@@ -112,9 +111,6 @@ export function useShortcuts(host: ShortcutHost): void {
       } else if (k === 'Delete' || k === 'Backspace') {
         e.preventDefault()
         deleteSelected()
-      } else if (k === 'p' || k === 'P') {
-        e.preventDefault()
-        host.togglePiano?.()
       } else if (k === 'f' || k === 'F') {
         e.preventDefault()
         host.toggleStage?.()

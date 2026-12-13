@@ -546,3 +546,60 @@ describe('multi-instrument stacked staves & focusTrackId layout', () => {
     expect(s.melody.bars[0]).toEqual([{ p: 60, d: 4 }])
   })
 })
+
+describe('V6 dynamic solfège clearance & zero downward-beam collision', () => {
+  it('clears beamed G4–E5 downward stems and low C4/A3 ledgers by >= 0.5*G without touching next lane', () => {
+    let s = newScoreFromPreset('lop3', { bars: 4, rhythmRows: 1 })
+    s = must(addMelodyTrack(s, 'sao'))
+    // Beamed G4 (67) – E5 (76) eighth notes produce downward stems/beam reaching below staff
+    s = must(insertScoreNote(s, 0, 0, { p: 67, d: 2 }))
+    s = must(insertScoreNote(s, 0, 1, { p: 76, d: 2 }))
+    // Also place low C4 (60) in bar 1
+    s = must(insertScoreNote(s, 1, 0, { p: 60, d: 4 }))
+    // Also place G4–E5 on extra melody track
+    s = must(placeNoteOnTrack(s, 'm2', 0, 0, { p: 67, d: 2 }))
+    s = must(placeNoteOnTrack(s, 'm2', 0, 1, { p: 76, d: 2 }))
+
+    const L = layoutScore(s, { width: 1200, gap: 20, scrollable: true })
+    const sys = L.systems[0] as (typeof L.systems)[number]
+    const G = L.metrics.gap
+
+    // Primary staff downward beam clears solfegeY by >= 0.5*G
+    const bm = sys.beams[0]
+    expect(bm).toBeDefined()
+    expect(bm?.up).toBe(false)
+    const lowestStemOrBeam = Math.max(
+      bm?.y1 ?? 0,
+      bm?.y2 ?? 0,
+      ...sys.notes.filter((n) => !n.stemUp && n.stemEndY !== null).map((n) => n.stemEndY as number),
+    )
+    expect(sys.staff.solfegeY - lowestStemOrBeam).toBeGreaterThanOrEqual(G * 0.5)
+    // Beam slope is clamped <= 1.0*G
+    expect(Math.abs((bm?.y2 ?? 0) - (bm?.y1 ?? 0))).toBeLessThanOrEqual(G)
+    // Extra clearance propagated cleanly: solfege stays above next lane's top
+    const em = sys.extraMelodies[0] as (typeof sys.extraMelodies)[number]
+    expect(sys.staff.solfegeY).toBeLessThan(sys.staff.zoneBottom)
+    expect(sys.staff.zoneBottom).toBeLessThan(em.staff.topY)
+    // Extra melody downward beam also clears its solfegeY by >= 0.5*G and clears rhythm row below
+    const emBm = em.beams[0]
+    expect(emBm?.up).toBe(false)
+    expect(em.staff.solfegeY - Math.max(emBm?.y1 ?? 0, emBm?.y2 ?? 0)).toBeGreaterThanOrEqual(
+      G * 0.5,
+    )
+    expect(em.staff.solfegeY).toBeLessThan(sys.rhythmRows[0]?.top ?? 0)
+  })
+
+  it('keeps bar widths stable (0px jump) when placing notes in a 4-bar system', () => {
+    const empty = newScoreFromPreset('lop1', { bars: 8, rhythmRows: 0 })
+    const L0 = layoutScore(empty, { width: 1100, gap: 20, scrollable: true })
+    let filled = must(insertScoreNote(empty, 0, 0, { p: 64, d: 4 }))
+    filled = must(insertScoreNote(filled, 0, 1, { p: 67, d: 4 }))
+    const L1 = layoutScore(filled, { width: 1100, gap: 20, scrollable: true })
+
+    // Barlines on System 0 stay rock-steady before & after placing notes!
+    for (let b = 0; b < 4; b++) {
+      expect(L1.bars[b]?.x).toBeCloseTo(L0.bars[b]?.x ?? -1, 1)
+      expect(L1.bars[b]?.width).toBeCloseTo(L0.bars[b]?.width ?? -1, 1)
+    }
+  })
+})

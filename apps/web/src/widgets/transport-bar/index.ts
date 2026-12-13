@@ -1,1 +1,1 @@
-export { TransportBar, type TransportBarProps } from './TransportBar'
+export { TransportBar } from './TransportBar'

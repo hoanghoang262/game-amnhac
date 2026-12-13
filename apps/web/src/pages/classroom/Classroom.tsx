@@ -1,7 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { getEditor, useEditor } from '@/entities/score'
 import { exportScoreToPng } from '@/features/export-png'
-import { recordMidiNote, toggleRecording, useRecording } from '@/features/piano-record'
 import { FullPiano } from '@/widgets/full-piano'
 import { LibraryView } from '@/widgets/library-view'
 import { PianoStrip } from '@/widgets/piano-strip'
@@ -15,8 +14,6 @@ import './classroom.css'
 export interface ClassroomProps {
   mode: StudioMode
   onMode: (mode: StudioMode) => void
-  pianoOpen: boolean
-  onPianoOpen: (open: boolean) => void
   stageOpen: boolean
   onStageOpen: (open: boolean) => void
   openTab: ToolboxTabId | null
@@ -26,19 +23,19 @@ export interface ClassroomProps {
 }
 
 /**
- * V5 Storybook Watercolour Creative Studio Shell:
- * - Slim 52px TopNav (`Sáng tác` | `Đàn lớn` | `Thư viện`, Undo/Redo, Stage, Menu)
- * - Compose Mode: 64px Wooden Left Icon Rail + Floating Flyout Layer + Scrollable Spiral Notebook
- *   + ONE Unified Bottom Region (floating 4-item pill when piano closed; flush 3D wooden rainbow
- *   piano with single 38px wooden rail when open — ZERO double bottom bars!)
- * - Full Piano Mode (`Đàn lớn`) & Storybook Library Gallery (`Thư viện`)
- * - Fullscreen Stage / TV Presentation Overlay (`Trình chiếu`)
+ * V6 Behavior-First Storybook Creative Studio Shell (Full-Height 2-Row Grid):
+ * - Row 1 (`56px`): TopBar (`Sáng tác` | `Nhạc cụ` | `Thư viện`, Undo/Redo, Trình chiếu, ☰ Menu)
+ * - Row 2 (`1fr`, 56px -> 100dvh):
+ *   * Compose Mode: Full-Height 3-Tab Push Sidebar (`76px` <-> `304px`, slide-over drawer `<=900px`)
+ *     + Scrollable Spiral Notebook Stage with Unified Opaque Sticky Header & Inline Note Ribbon
+ *     + Always-Visible Stage-Anchored Floating Playback Capsule inside Col 2 ONLY (ZERO bottom piano!).
+ *   * Mode 2 (`Nhạc cụ`): Authentic 5-surface multi-instrument playground.
+ *   * Mode 3 (`Thư viện`): Storybook Library Gallery.
+ * - Fullscreen Stage / TV Presentation Overlay (`Trình chiếu`).
  */
 export function Classroom({
   mode,
   onMode,
-  pianoOpen,
-  onPianoOpen,
   stageOpen,
   onStageOpen,
   openTab,
@@ -50,7 +47,6 @@ export function Classroom({
   const [stageDark, setStageDark] = useState(false)
   const [stageInfo, setStageInfo] = useState<ScorePageInfo>({ pages: 1, perPage: 2, pageOfBar: [] })
   const svgExportRef = useRef<SVGSVGElement | null>(null)
-  const recording = useRecording()
   const scoreTheme = useEditor((s) => s.score.decor.theme)
 
   const onStageInfo = useCallback((info: ScorePageInfo) => setStageInfo(info), [])
@@ -59,12 +55,20 @@ export function Classroom({
     void exportScoreToPng(svgExportRef.current, getEditor().score)
   }
 
+  const handleToggleMobileToolbox = () => {
+    setMobileToolboxOpen((wasOpen) => {
+      const next = !wasOpen
+      if (next && openTab === null) onOpenTab('band')
+      if (!next) onOpenTab(null)
+      return next
+    })
+  }
+
   return (
     <div
       className="studio-shell classroom"
       data-mode={mode}
       data-theme={scoreTheme}
-      data-piano={pianoOpen ? 'open' : 'closed'}
       data-sidebar={openTab ? 'open' : 'collapsed'}
     >
       <div className="studio-top">
@@ -77,57 +81,42 @@ export function Classroom({
           }}
           onStage={() => {
             onOpenTab(null)
+            setMobileToolboxOpen(false)
             onStagePage(0)
             onStageOpen(true)
           }}
           onExportPng={handleExportPng}
           mobileToolboxOpen={mobileToolboxOpen}
-          onToggleMobileToolbox={() => setMobileToolboxOpen((o) => !o)}
+          onToggleMobileToolbox={handleToggleMobileToolbox}
         />
       </div>
 
       {mode === 'compose' && (
-        <>
-          <div className="studio-workspace">
-            {mobileToolboxOpen && (
-              <div
-                className="studio-drawer-backdrop"
-                aria-hidden="true"
-                onClick={() => setMobileToolboxOpen(false)}
-              />
-            )}
-            <Toolbox
-              openTab={openTab}
-              onOpenTab={onOpenTab}
-              onOpenPianoAndRecord={() => {
-                onPianoOpen(true)
-                if (!recording) toggleRecording()
+        <div className="studio-workspace">
+          {mobileToolboxOpen && (
+            <div
+              className="studio-drawer-backdrop"
+              aria-hidden="true"
+              onClick={() => {
+                setMobileToolboxOpen(false)
+                onOpenTab(null)
               }}
-              onExportPng={handleExportPng}
-              mobileOpen={mobileToolboxOpen}
-              onMobileClose={() => setMobileToolboxOpen(false)}
             />
-            <main className="studio-stage cr-stage">
-              <ScoreView svgExportRef={svgExportRef} />
-            </main>
-          </div>
-
-          <div className="studio-bottom">
-            {pianoOpen ? (
-              <PianoStrip
-                open={true}
-                onOpenChange={onPianoOpen}
-                recording={recording}
-                onToggleRecording={toggleRecording}
-                onNotePress={(midi) => {
-                  recordMidiNote(midi)
-                }}
-              />
-            ) : (
-              <TransportBar onOpenPiano={() => onPianoOpen(true)} />
-            )}
-          </div>
-        </>
+          )}
+          <Toolbox
+            openTab={openTab}
+            onOpenTab={onOpenTab}
+            mobileOpen={mobileToolboxOpen}
+            onMobileClose={() => {
+              setMobileToolboxOpen(false)
+              onOpenTab(null)
+            }}
+          />
+          <main className="studio-stage cr-stage">
+            <ScoreView svgExportRef={svgExportRef} />
+            <TransportBar />
+          </main>
+        </div>
       )}
 
       {mode === 'piano' && (

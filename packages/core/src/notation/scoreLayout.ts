@@ -233,7 +233,14 @@ export interface ExtraMelodySystemLayout {
   instrument: MelodyInstrument
   /** Page-local top line y of this extra melody staff (same as `staff.topY`). */
   staffTop: number
-  staff: { topY: number; bottomY: number; left: number; right: number; zoneBottom: number }
+  staff: {
+    topY: number
+    bottomY: number
+    left: number
+    right: number
+    zoneBottom: number
+    solfegeY: number
+  }
   keyGlyphs: KeyGlyphLayout[]
   bars: ScoreBarLayout[]
   notes: ScoreNoteLayout[]
@@ -255,7 +262,14 @@ export interface ScoreSystemLayout {
   keyGlyphs: KeyGlyphLayout[]
   timeSig: { x: number; num: number; den: number } | null
   /** Page-local y of the bottom of the staff zone (ledgers included) and of every lyric lane. */
-  staff: { topY: number; bottomY: number; left: number; right: number; zoneBottom: number }
+  staff: {
+    topY: number
+    bottomY: number
+    left: number
+    right: number
+    zoneBottom: number
+    solfegeY: number
+  }
   lyricLanes: { verse: number; y: number }[]
   extraMelodies: ExtraMelodySystemLayout[]
   rhythmRows: RhythmRowLayout[]
@@ -373,27 +387,34 @@ function applyBeam<T extends ItemBase>(
   up: boolean,
   m: ScoreMetrics,
   stemLen: number = m.stemLen,
+  midY?: number,
 ): ScoreBeamLayout<T> {
   const first = items[0] as T
   const last = items[items.length - 1] as T
   const sx = (it: T) => it.stemX
   const dir = up ? -1 : 1
-  let y1 = first.y + dir * stemLen
-  let y2 = last.y + dir * stemLen
+  // Gently tame downward beam overhang when a downward-beamed group includes a low note below mid-staff.
+  const effStemLen =
+    !up && midY !== undefined && items.some((it) => it.y > midY)
+      ? Math.min(stemLen, m.gap * 2.85)
+      : stemLen
+  const maxSlope = m.gap * 0.9
+  let y1 = first.y + dir * effStemLen
+  let y2 = last.y + dir * effStemLen
   if (up) {
     const hi = Math.min(y1, y2)
-    y1 = Math.min(y1, hi + m.gap)
-    y2 = Math.min(y2, hi + m.gap)
+    y1 = Math.min(y1, hi + maxSlope)
+    y2 = Math.min(y2, hi + maxSlope)
   } else {
     const lo = Math.max(y1, y2)
-    y1 = Math.max(y1, lo - m.gap)
-    y2 = Math.max(y2, lo - m.gap)
+    y1 = Math.max(y1, lo - maxSlope)
+    y2 = Math.max(y2, lo - maxSlope)
   }
   const span = sx(last) - sx(first) || 1
   const at = (x: number, a: number, b: number) => a + ((b - a) * (x - sx(first))) / span
   let deficit = 0
   for (const it of items) {
-    const need = it.y + dir * stemLen * 0.8
+    const need = it.y + dir * effStemLen * 0.8
     const line = at(sx(it), y1, y2)
     deficit = Math.max(deficit, up ? line - need : need - line)
   }
@@ -410,6 +431,34 @@ function applyBeam<T extends ItemBase>(
     y2,
     segments: segmentsFor(items.map((i) => i.d)),
   }
+}
+
+/**
+ * Compute dynamic solfège baseline Y for one melodic staff lane, clearing every downward stem,
+ * downward beam, downward flag, low notehead, and low ledger line by a safe margin.
+ */
+function computeSolfegeY(
+  bottomY: number,
+  notes: readonly ScoreNoteLayout[],
+  beams: readonly ScoreBeamLayout<ScoreNoteLayout>[],
+  m: ScoreMetrics,
+): number {
+  let lowestInk = bottomY
+  for (const n of notes) {
+    if (n.rest) continue
+    lowestInk = Math.max(lowestInk, n.y + m.headRy)
+    for (const ly of n.ledgers) lowestInk = Math.max(lowestInk, ly + m.headRy)
+    if (!n.stemUp && n.stemEndY !== null) {
+      const flagExtra = !n.beamed && n.flags > 0 ? m.gap * 0.25 : 0
+      lowestInk = Math.max(lowestInk, n.stemEndY + flagExtra)
+    }
+  }
+  for (const bm of beams) {
+    if (!bm.up) {
+      lowestInk = Math.max(lowestInk, Math.max(bm.y1, bm.y2) + m.beamThickness)
+    }
+  }
+  return Math.max(bottomY + m.gap * 1.95, lowestInk + m.gap * 0.95)
 }
 
 // ---- layout ----
@@ -674,14 +723,45 @@ export function layoutScore(score: Score, opts: ScoreLayoutOptions): ScoreLayout
     const sigX = first ? keyX + keyW + (keyW > 0 ? m.keyAccW * 0.5 : 0) : null
     const startX = m.sidePad + headerWidth(score, m, first, hidden)
     const barsAvail = opts.width - startX - m.sidePad - m.endPad
-    const pads = g.length * m.barPad * 2
-    const content = g.reduce((t, b) => t + (cols[b] as BarColumns).natural, 0)
     const isLast = si === groups.length - 1
-    // Justify to the full width; a short last system is stretched at most a little.
-    let f = content > 0 ? (barsAvail - pads) / content : 1
-    if (isLast && g.filter((b) => !(pickup && b === 0)).length < maxBars) f = Math.min(f, 1.25)
-    f = Math.max(1, f)
-    widthNeeded = Math.max(widthNeeded, startX + pads + content * f + m.sidePad + m.endPad)
+    const fullCap = barCapacity(score.timeSig)
+    const normalInSys = g.filter((b) => !(pickup && b === 0)).length
+    const weights = g.map((b) => (pickup && b === 0 ? capacityOf(score, b) / fullCap : 1))
+    const totalWeight = weights.reduce((a, b) => a + b, 0) || 1
+    // Equal-baseline bar widths so placing the first note never jumps barlines!
+    // A short last system keeps the same per-bar baseline as a full `maxBars` system.
+    const sysTargetW =
+      isLast && normalInSys < maxBars
+        ? Math.min(barsAvail, (barsAvail * totalWeight) / maxBars)
+        : barsAvail
+    const minWidths = g.map((b) => m.barPad * 2 + (cols[b] as BarColumns).natural)
+    const barWidths = new Array<number>(g.length).fill(0)
+    const locked = new Array<boolean>(g.length).fill(false)
+    let remW = sysTargetW
+    let remWeight = totalWeight
+    for (let pass = 0; pass < g.length; pass++) {
+      let lockedAny = false
+      for (let i = 0; i < g.length; i++) {
+        if (locked[i]) continue
+        const share = remWeight > 0 ? (remW * (weights[i] as number)) / remWeight : 0
+        if ((minWidths[i] as number) > share) {
+          barWidths[i] = minWidths[i] as number
+          locked[i] = true
+          remW -= minWidths[i] as number
+          remWeight -= weights[i] as number
+          lockedAny = true
+        }
+      }
+      if (!lockedAny) break
+    }
+    for (let i = 0; i < g.length; i++) {
+      if (!locked[i]) {
+        const share = remWeight > 0 ? (remW * (weights[i] as number)) / remWeight : 0
+        barWidths[i] = Math.max(minWidths[i] as number, share)
+      }
+    }
+    const sysTotalBarsW = barWidths.reduce((a, b) => a + b, 0)
+    widthNeeded = Math.max(widthNeeded, startX + sysTotalBarsW + m.sidePad + m.endPad)
 
     const makeKeyGlyphs = (staffBottom: number): KeyGlyphLayout[] =>
       glyphs.map((gl, i) => ({
@@ -711,6 +791,7 @@ export function layoutScore(score: Score, opts: ScoreLayoutOptions): ScoreLayout
         left: m.sidePad,
         right: 0,
         zoneBottom: hidden ? top : top + lanesTop,
+        solfegeY: bottomY + m.gap * 1.95,
       },
       lyricLanes: Array.from({ length: lanes }, (_, v) => ({
         verse: v,
@@ -730,6 +811,7 @@ export function layoutScore(score: Score, opts: ScoreLayoutOptions): ScoreLayout
             left: m.sidePad,
             right: 0,
             zoneBottom: emBottomY + m.bottomPad,
+            solfegeY: emBottomY + m.gap * 1.95,
           },
           keyGlyphs: makeKeyGlyphs(emBottomY),
           bars: [],
@@ -746,7 +828,7 @@ export function layoutScore(score: Score, opts: ScoreLayoutOptions): ScoreLayout
           instrument: r.instrument,
           top: rowTop,
           height: m.rhythmRowH,
-          headY: rowTop + m.rhythmRowH * 0.72 - m.gap * 0.1,
+          headY: rowTop + m.rhythmRowH * 0.64,
           iconX: m.sidePad + m.clefW / 2,
           iconY: rowTop + m.rhythmRowH / 2,
         }
@@ -761,12 +843,14 @@ export function layoutScore(score: Score, opts: ScoreLayoutOptions): ScoreLayout
     }
 
     let x = startX
-    for (const b of g) {
+    g.forEach((b, bi) => {
       const c = cols[b] as BarColumns
       const ticks = capacityOf(score, b)
-      const knots = knotsOf(c, ticks, f)
+      const width = barWidths[bi] as number
+      const targetInner = Math.max(c.natural, width - m.barPad * 2)
+      const fBar = c.natural > 0 ? targetInner / c.natural : 1
+      const knots = knotsOf(c, ticks, fBar)
       const inner = (knots[knots.length - 1] as { x: number }).x
-      const width = m.barPad * 2 + inner
       const bar: ScoreBarLayout = {
         index: b,
         system: si,
@@ -784,15 +868,110 @@ export function layoutScore(score: Score, opts: ScoreLayoutOptions): ScoreLayout
       sys.bars.push(bar)
       allBars[b] = bar
       x += width
-    }
+    })
     sys.staff.right = x
     for (const em of sys.extraMelodies) {
       em.staff.right = x
       em.bars = sys.bars
     }
     layoutBar(score, sys, m, bottomY, primaryTrack, visibleExtraTracks, slotStep)
+    if (!hidden) {
+      sys.staff.solfegeY = computeSolfegeY(sys.staff.bottomY, sys.notes, sys.beams, m)
+      for (const em of sys.extraMelodies) {
+        em.staff.solfegeY = computeSolfegeY(em.staff.bottomY, em.notes, em.beams, m)
+      }
+    }
     systems.push(sys)
   })
+
+  // Propagate any extra downward solfège clearance uniformly into lane offsets & systemHeight
+  // so downward stems/beams never collide with solfège above OR lyrics/next-staves/bar-numbers below.
+  let finalSysH = sysH
+  if (!hidden) {
+    const solfRoom = m.gap * 0.45
+    let maxPrimExtra = 0
+    const maxEmExtra = visibleExtraTracks.map(() => 0)
+    for (const sys of systems) {
+      if (sys.notes.some((n) => !n.rest)) {
+        const needBottom = sys.staff.solfegeY + solfRoom
+        const curBottom = sys.staff.bottomY + m.bottomPad
+        if (needBottom > curBottom) {
+          maxPrimExtra = Math.max(maxPrimExtra, needBottom - curBottom)
+        }
+      }
+      sys.extraMelodies.forEach((em, ei) => {
+        if (em.notes.some((n) => !n.rest)) {
+          const needBottom = em.staff.solfegeY + solfRoom
+          const curBottom = em.staff.bottomY + m.bottomPad
+          if (needBottom > curBottom) {
+            maxEmExtra[ei] = Math.max(maxEmExtra[ei] ?? 0, needBottom - curBottom)
+          }
+        }
+      })
+    }
+    const extraPerSys = maxPrimExtra + maxEmExtra.reduce((a, b) => a + b, 0)
+    if (extraPerSys > 0) {
+      finalSysH = sysH + extraPerSys
+      const shiftNotes = (notes: ScoreNoteLayout[], dy: number) => {
+        if (dy === 0) return
+        for (const n of notes) {
+          n.y += dy
+          if (n.stemEndY !== null) n.stemEndY += dy
+          for (let i = 0; i < n.ledgers.length; i++) n.ledgers[i] = (n.ledgers[i] as number) + dy
+        }
+      }
+      const shiftBeams = <T extends ItemBase>(beams: ScoreBeamLayout<T>[], dy: number) => {
+        if (dy === 0) return
+        for (const bm of beams) {
+          bm.y1 += dy
+          bm.y2 += dy
+        }
+      }
+      for (const sys of systems) {
+        const dSys = sys.indexInPage * extraPerSys
+        sys.y += dSys
+        sys.height = finalSysH
+        sys.staff.topY += dSys
+        sys.staff.bottomY += dSys
+        sys.staff.solfegeY += dSys
+        sys.staff.zoneBottom += dSys + maxPrimExtra
+        for (const k of sys.keyGlyphs) k.y += dSys
+        shiftNotes(sys.notes, dSys)
+        shiftBeams(sys.beams, dSys)
+
+        const dAfterPrim = dSys + maxPrimExtra
+        for (const lane of sys.lyricLanes) lane.y += dAfterPrim
+        for (const ly of sys.lyrics) ly.y += dAfterPrim
+
+        let emAcc = dAfterPrim
+        sys.extraMelodies.forEach((em, ei) => {
+          const emExtra = maxEmExtra[ei] ?? 0
+          em.staffTop += emAcc
+          em.staff.topY += emAcc
+          em.staff.bottomY += emAcc
+          em.staff.solfegeY += emAcc
+          em.staff.zoneBottom += emAcc + emExtra
+          for (const k of em.keyGlyphs) k.y += emAcc
+          shiftNotes(em.notes, emAcc)
+          shiftBeams(em.beams, emAcc)
+          emAcc += emExtra
+        })
+
+        const dRhythm = emAcc
+        for (const rl of sys.rhythmRows) {
+          rl.top += dRhythm
+          rl.headY += dRhythm
+          rl.iconY += dRhythm
+        }
+        for (const h of sys.hits) {
+          h.y += dRhythm
+          if (h.stemEndY !== null) h.stemEndY += dRhythm
+          h.syllableY += dRhythm
+        }
+        shiftBeams(sys.hitBeams, dRhythm)
+      }
+    }
+  }
 
   // Ties (may cross barlines and systems): only to the note at the very next tick, same pitch.
   layoutTrackTies(
@@ -821,7 +1000,7 @@ export function layoutScore(score: Score, opts: ScoreLayoutOptions): ScoreLayout
       pages[sys.page] = p
     }
     p.systems.push(sys)
-    p.height = (sys.indexInPage + 1) * sysH
+    p.height = (sys.indexInPage + 1) * finalSysH
   }
   return {
     width: widthNeeded,
@@ -830,7 +1009,7 @@ export function layoutScore(score: Score, opts: ScoreLayoutOptions): ScoreLayout
     systemsPerPage: perPage,
     melodyHidden: hidden,
     focusedTrackId,
-    systemHeight: sysH,
+    systemHeight: finalSysH,
     systems,
     pages,
     bars: allBars,
@@ -954,7 +1133,7 @@ function layoutMelodyBar(
       it.stemUp = up
       it.stemX = up ? it.x + m.headRx : it.x - m.headRx
     }
-    beams.push(applyBeam(members, up, m))
+    beams.push(applyBeam(members, up, m, m.stemLen, midY))
   }
   return { items, beams }
 }

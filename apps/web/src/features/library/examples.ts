@@ -472,6 +472,29 @@ const SOURCES: Source[] = [
       { instrument: 'trong', bars: 'x4 r4 x4 r4' },
     ],
   },
+  {
+    id: 'mua-lan-le-hoi',
+    title: 'Múa lân lễ hội',
+    credit: 'Nhịp trống múa lân · Lễ hội Việt Nam',
+    preset: 'lop1',
+    timeSig: '2/4',
+    key: 'C',
+    bpm: 104,
+    melody: [],
+    bars: 8,
+    rows: [
+      {
+        instrument: 'trong',
+        bars: ['x4 x4', 'r4 x4', 'x4 x4', 'r4 x4', 'x2 x2 x4', 'r4 x4', 'x2 x2 x2 x2', 'x8'],
+        say: 'bùng',
+      },
+      {
+        instrument: 'song-loan',
+        bars: ['r4 r4', 'x4 r4', 'r4 r4', 'x4 r4', 'r4 r4', 'x4 r4', 'r4 r4', 'x4 r4'],
+        say: 'choang',
+      },
+    ],
+  },
 ]
 
 const freeze = <T>(o: T): T => {

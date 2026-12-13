@@ -3,8 +3,8 @@ import { useState } from 'react'
 import { BeatPresetList, MotifList } from '@/features/creative-blocks'
 
 /**
- * Tab 3 ("Ghép mẫu"): dedicated, spacious pattern & motif workshop.
- * Clean segmented switch between `Mẫu nhịp (6)` and `Câu nhạc (8)` with full readable text.
+ * Tab 2 ("Ghép mẫu"): dedicated, spacious pattern & motif workshop.
+ * Clean 2-pill sub-switch between `Mẫu nhịp (6)` and `Câu nhạc (8)` with full readable text.
  */
 export function PatternsTab() {
   const [subTab, setSubTab] = useState<'beats' | 'motifs'>('beats')

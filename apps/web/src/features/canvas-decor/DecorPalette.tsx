@@ -23,19 +23,19 @@ export interface DecorPaletteProps {
 const MODES: readonly {
   id: DecorMode
   label: string
-  icon: 'not-nhac' | 've' | 'tay' | 'hinh-dan'
+  icon: 've' | 'tay' | 'hinh-dan' | 'not-nhac'
 }[] = [
-  { id: 'off', label: 'Tắt', icon: 'not-nhac' },
   { id: 'draw', label: 'Bút vẽ', icon: 've' },
-  { id: 'erase', label: 'Tẩy', icon: 'tay' },
-  { id: 'sticker', label: 'Sticker', icon: 'hinh-dan' },
+  { id: 'erase', label: 'Tẩy tranh', icon: 'tay' },
+  { id: 'sticker', label: 'Hình dán', icon: 'hinh-dan' },
+  { id: 'off', label: 'Tắt vẽ', icon: 'not-nhac' },
 ]
 
 /**
- * Calm Progressive-Disclosure Decor Palette:
- * Shows 3 mode pills (`Bút vẽ` | `Tẩy` | `Sticker`); clicking an active pill returns to note mode.
- * Swatches & brush widths appear ONLY when `Bút vẽ` is active; watercolour stickers appear ONLY
- * when `Sticker` is active. 3 Paper Theme cards sit cleanly at the bottom.
+ * V6 Calm Decor Palette (`Vẽ & Nền` sub-tab of `Lời & Vẽ`):
+ * 4 clear buttons (`Bút vẽ` | `Tẩy tranh` | `Hình dán` | `Tắt vẽ`, ZERO OS emojis!),
+ * progressive-disclosure swatches/widths or 12 real .webp stickers, clear button,
+ * and 3 Paper Theme cards (`Đồng cỏ`, `Lễ hội`, `Giấy sạch`).
  */
 export function DecorPalette({ className }: DecorPaletteProps) {
   const tool = useDecorTool()
@@ -48,7 +48,6 @@ export function DecorPalette({ className }: DecorPaletteProps) {
   const handleClearDrawings = async () => {
     if (getEditor().score.decor.strokes.length === 0) return
     const ok = await askConfirm({
-      icon: '🎨',
       title: 'Xoá hết nét vẽ màu nước?',
       confirmLabel: 'Xoá tranh',
       danger: true,
@@ -66,7 +65,7 @@ export function DecorPalette({ className }: DecorPaletteProps) {
   return (
     <div className={className ? `cd-palette ${className}` : 'cd-palette'}>
       <section className="cd-section" aria-label="Công cụ vẽ và hình dán">
-        <div className="cd-mode-row" role="group" aria-label="Chế độ trang trí">
+        <div className="cd-mode-row" role="group" aria-label="Chế độ vẽ và hình dán">
           {MODES.map((m) => {
             const active = tool.mode === m.id
             return (
@@ -80,7 +79,7 @@ export function DecorPalette({ className }: DecorPaletteProps) {
                   setDecorTool({ mode: m.id === 'off' ? 'off' : active ? 'off' : m.id })
                 }
               >
-                <Icon name={m.icon} size={18} />
+                <Icon name={m.icon} size={20} />
                 <span>{m.label}</span>
               </button>
             )

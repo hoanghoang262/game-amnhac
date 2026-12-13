@@ -29,16 +29,17 @@ export const METRICS: Partial<ScoreMetrics> = {
   bottomPad: G * 2.4,
 }
 
-/** Balanced metrics for V5 scrollable notebook mode (roomy solfège row below staff, 2–3 systems visible). */
+/** Balanced metrics for V6 scrollable notebook mode (clean 1-line percussion, roomy solfège clearance). */
 export const SCROLL_METRICS: Partial<ScoreMetrics> = {
   sidePad: G * 1.1,
   topPad: G * 1.55,
   bottomPad: G * 2.35,
   lyricLaneH: G * 1.4,
   lyricFontPx: G * 1.05,
-  rhythmRowH: G * 3.4,
+  rhythmRowH: G * 3.1,
+  rhythmStemLen: G * 1.35,
   syllableFontPx: G * 0.8,
-  systemGap: G * 0.9,
+  systemGap: G * 0.95,
 }
 
 export type ZoomPreset = 'fit' | 'medium' | 'large'
@@ -182,19 +183,24 @@ export function fitScrollableScore(
   opts: { hideMelody?: boolean; focusTrackId?: string } = {},
 ): Fit {
   const isEnsemble = !opts.focusTrackId && score.extraMelodies.length > 0
-  const wide = w >= 1150
+  const xwide = w >= 1320
+  const wide = w >= 1120
   const targetScale =
     zoom === 'fit'
-      ? 0.72
+      ? 0.74
       : zoom === 'large'
-        ? 1.08
+        ? 1.14
         : isEnsemble
-          ? wide
-            ? 0.86
-            : 0.78
-          : wide
-            ? 0.94
-            : 0.85
+          ? xwide
+            ? 0.96
+            : wide
+              ? 0.88
+              : 0.78
+          : xwide
+            ? 1.06
+            : wide
+              ? 0.96
+              : 0.86
 
   const metrics: Partial<ScoreMetrics> = {
     ...SCROLL_METRICS,
