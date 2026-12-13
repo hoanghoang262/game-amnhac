@@ -1,53 +1,57 @@
 /* =====================================================================
-   Full-Screen Rainbow Piano Playground ("Đàn Cầu Vồng", Mode 2)
+   5-Surface Multi-Instrument Playground ("Nhạc cụ", Mode 2)
+   Surfaces: Piano, Mộc cầm (Xylophone), Sáo trúc (Flute), Đàn bầu, Bộ gõ
    Only transform and opacity animate; respects prefers-reduced-motion.
    ===================================================================== */
 
 .full-piano {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
   height: 100%;
   max-width: 1240px;
   margin: 0 auto;
-  padding: 12px clamp(10px, 2vw, 24px) 14px;
+  padding: 10px clamp(10px, 2vw, 22px) 12px;
   box-sizing: border-box;
   min-height: 0;
+  overflow: hidden;
 }
 
-/* ---- Top Strip: Instrument Cards + Controls ---- */
+/* ---- Top Strip: 5 Tactile Instrument Cards + Melodic Controls ---- */
 .fp-top {
   flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px 10px;
 }
 
 .fp-instruments {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .fp-inst-card {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 52px;
-  padding: 6px 16px;
+  justify-content: center;
+  gap: 7px;
+  min-height: 56px;
+  padding: 6px 13px;
   border-radius: 16px;
   border: 2px solid var(--paper-border, #dfc99e);
   background: var(--paper, #fffdf6);
   color: var(--ink, #2b221c);
-  font: 800 0.96rem / 1 var(--font-display);
+  font: 800 0.96rem / 1.1 var(--font-display);
   box-shadow:
     inset 0 1px 0 #ffffff,
     0 3px 0 #d5bc8c;
   cursor: pointer;
+  box-sizing: border-box;
   transition: transform 140ms var(--ease-calm, ease-out);
 }
 .fp-inst-card:hover {
@@ -77,19 +81,19 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .fp-octave-group {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .fp-zoom {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   min-height: 48px;
   padding: 4px 10px 4px 4px;
   border-radius: 14px;
@@ -119,8 +123,9 @@
 }
 .fp-zoom-unit {
   padding-left: 4px;
-  font: 700 0.82rem / 1 var(--font-body);
+  font: 700 0.88rem / 1 var(--font-body);
   color: var(--ink-soft, #5e5045);
+  white-space: nowrap;
 }
 
 .fp-ctrl-btn {
@@ -128,15 +133,16 @@
   align-items: center;
   justify-content: center;
   min-height: 48px;
-  padding: 0 14px;
+  padding: 0 13px;
   border-radius: 14px;
   border: 1.5px solid var(--paper-border, #dfc99e);
   background: var(--paper, #fffdf6);
   color: var(--ink, #2b221c);
-  font: 800 0.9rem / 1 var(--font-display);
+  font: 800 0.94rem / 1 var(--font-display);
   box-shadow: 0 2px 0 #d5bc8c;
   cursor: pointer;
   white-space: nowrap;
+  box-sizing: border-box;
   transition: transform 120ms ease-out;
 }
 .fp-ctrl-btn:hover:not(:disabled) {
@@ -156,19 +162,20 @@
   box-shadow: 0 2px 0 #c58a10;
 }
 .fp-shift-btn {
-  min-width: 44px;
+  min-width: 40px;
   padding: 0;
 }
 
-/* ---- Middle Interactive Feedback Stage ---- */
+/* ---- Middle Interactive Feedback Stage (Melodic LiveStaff + Percussion LiveBeatStage) ---- */
 .fp-stage {
-  flex: 1 1 180px;
-  min-height: 150px;
+  flex: 1 1 150px;
+  min-height: 124px;
+  max-height: 270px;
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(210px, 0.75fr);
   align-items: center;
-  gap: 16px;
-  padding: 12px 20px;
+  gap: 14px;
+  padding: 10px 18px;
   border-radius: 22px;
   border: 2px solid var(--paper-border, #dfc99e);
   background: var(--paper, #fffdf6);
@@ -194,7 +201,7 @@
 .fp-staff-svg {
   width: 100%;
   height: 100%;
-  max-height: 210px;
+  max-height: 205px;
   display: block;
 }
 .fp-staff-line {
@@ -258,7 +265,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -267,9 +274,9 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-width: 152px;
-  padding: 16px 26px;
-  border-radius: 28px;
+  min-width: 146px;
+  padding: 13px 22px;
+  border-radius: 26px;
   background: var(--bubble-bg, #e53935);
   color: var(--bubble-ink, #ffffff);
   box-shadow:
@@ -289,13 +296,13 @@
   }
 }
 .fp-bubble-main {
-  font: 800 clamp(1.9rem, 3.2vw, 2.7rem) / 1.05 var(--font-display);
+  font: 800 clamp(1.7rem, 3vw, 2.5rem) / 1.05 var(--font-display);
   letter-spacing: -0.01em;
 }
 .fp-bubble-sub {
-  margin-top: 4px;
-  font: 700 0.95rem / 1 var(--font-body);
-  opacity: 0.86;
+  margin-top: 3px;
+  font: 700 0.94rem / 1 var(--font-body);
+  opacity: 0.88;
 }
 
 .fp-chord-row {
@@ -309,15 +316,15 @@
   border-radius: 999px;
   background: var(--chip-bg, #e53935);
   color: var(--chip-ink, #ffffff);
-  font: 800 0.84rem / 1 var(--font-display);
+  font: 800 0.86rem / 1 var(--font-display);
 }
 
 .fp-empty-prompt {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 14px 18px;
+  gap: 5px;
+  padding: 12px 16px;
   border-radius: 18px;
   border: 2px dashed var(--paper-border, #dfc99e);
   background: #fff9e8;
@@ -326,25 +333,232 @@
 .fp-empty-icon {
   display: inline-grid;
   place-items: center;
-  width: 46px;
-  height: 46px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
   background: var(--accent-soft, #fff2c2);
   color: #9e660c;
 }
 .fp-empty-title {
-  font: 800 1.02rem / 1.2 var(--font-display);
+  font: 800 1rem / 1.2 var(--font-display);
   color: var(--ink, #2b221c);
 }
 .fp-empty-hint {
-  font: 600 0.84rem / 1.3 var(--font-body);
+  font: 600 0.88rem / 1.3 var(--font-body);
   color: var(--ink-soft, #5e5045);
 }
 
-/* ---- Bottom Giant Wooden Rainbow Piano ---- */
+/* ---- LiveBeatStage (Percussion Feedback Stage) ---- */
+.fp-beat-stage {
+  grid-template-columns: minmax(0, 1.15fr) minmax(240px, 0.85fr);
+  background:
+    radial-gradient(circle at 24% 50%, var(--beat-tint, #fff7e2) 0%, transparent 62%),
+    var(--paper, #fffdf6);
+}
+
+.fp-beat-hero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.fp-beat-medallion {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.fp-beat-ring {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 4px solid var(--beat-accent, #d93829);
+  pointer-events: none;
+}
+.fp-beat-ring-1 {
+  animation: fp-beat-ripple 520ms ease-out forwards;
+}
+.fp-beat-ring-2 {
+  border-width: 3px;
+  animation: fp-beat-ripple-far 660ms ease-out 70ms forwards;
+}
+
+@keyframes fp-beat-ripple {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.84);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.58);
+  }
+}
+@keyframes fp-beat-ripple-far {
+  0% {
+    opacity: 0.6;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.92);
+  }
+}
+
+.fp-beat-disc {
+  position: relative;
+  z-index: 1;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--beat-tint, #fff2e8);
+  border: 3px solid var(--beat-accent, #d93829);
+  box-shadow:
+    inset 0 2px 0 #ffffffcc,
+    0 5px 0 color-mix(in srgb, var(--beat-accent, #d93829) 42%, #ffffff);
+  animation: fp-beat-bounce 260ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes fp-beat-bounce {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.82);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.07);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.fp-beat-readout {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  animation: fp-bubble-pop 220ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.fp-beat-word {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--beat-accent, #d93829);
+  color: #ffffff;
+  font: 800 1.05rem / 1.1 var(--font-display);
+}
+
+.fp-beat-name {
+  font: 800 clamp(1.45rem, 2.5vw, 2rem) / 1.1 var(--font-display);
+  color: var(--ink, #2b221c);
+}
+
+.fp-beat-combo {
+  font: 700 0.88rem / 1.2 var(--font-body);
+  color: var(--beat-rim, #8c2c16);
+}
+
+.fp-beat-empty {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 18px;
+  border-radius: 18px;
+  border: 2px dashed var(--paper-border, #dfc99e);
+  background: #fff9e8;
+}
+.fp-beat-empty-art {
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: #fff2c2;
+  flex: none;
+}
+.fp-beat-empty-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fp-beat-trail-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: #faf2df;
+  border: 1.5px solid #e5d2ab;
+  min-width: 0;
+}
+
+.fp-beat-trail-title {
+  font: 800 0.9rem / 1 var(--font-display);
+  color: var(--ink-soft, #5e5045);
+}
+
+.fp-beat-trail {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.fp-beat-trail-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 999px;
+  background: var(--trail-tint, #ffffff);
+  border: 1.5px solid color-mix(in srgb, var(--trail-accent, #d93829) 55%, #ffffff);
+  color: var(--ink, #2b221c);
+  font: 700 0.86rem / 1 var(--font-body);
+  animation: fp-bubble-pop 200ms ease-out both;
+}
+.fp-beat-trail-item[data-latest="true"] {
+  border-color: var(--trail-accent, #d93829);
+  font-weight: 800;
+}
+.fp-beat-trail-label {
+  white-space: nowrap;
+}
+
+.fp-beat-trail-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 4px;
+}
+.fp-beat-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #e2cfa6;
+}
+
+/* =====================================================================
+   Shared Bottom Instrument Case Frame
+   ===================================================================== */
 .fp-case {
   flex: none;
-  height: clamp(220px, 42vh, 340px);
+  height: clamp(244px, 46dvh, 380px);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -363,6 +577,7 @@
     inset 0 0 0 2px #d8a45c66,
     0 14px 28px -14px #3c2a1088;
   box-sizing: border-box;
+  min-height: 0;
 }
 
 .fp-case-bar {
@@ -370,19 +585,23 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 0 4px;
 }
 .fp-case-title {
-  font: 800 0.88rem / 1 var(--font-display);
+  font: 800 0.94rem / 1.1 var(--font-display);
   color: #fff6e2;
   text-shadow: 0 1px 2px #3b200a99;
 }
 .fp-case-range {
-  font: 700 0.82rem / 1 var(--font-body);
+  font: 700 0.88rem / 1.1 var(--font-body);
   color: #fbe5be;
   text-shadow: 0 1px 2px #3b200a99;
 }
 
+/* =====================================================================
+   Surface 1: Đàn Piano (Chunky 3D Wooden Rainbow Piano)
+   ===================================================================== */
 .fp-board {
   --white-count: 15;
   --bw: calc(100% / var(--white-count) * 0.62);
@@ -542,23 +761,884 @@
   pointer-events: none;
 }
 
-/* ---- Responsive Portrait Tablet ---- */
-@media (max-width: 860px) {
-  .fp-stage {
-    grid-template-columns: 1fr;
-    gap: 10px;
-    padding: 10px 14px;
+/* =====================================================================
+   Surface 2: Mộc Cầm (Xylophone — Trapezoidal Frame & Graduated Bars)
+   ===================================================================== */
+.fp-case-xylophone {
+  border-color: #6b3b15;
+  background: linear-gradient(180deg, #a7662c 0%, #7f4618 100%);
+}
+
+.fp-xylo-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 50% 45%, #4a2a12 0%, #2c1708 100%);
+  box-shadow: inset 0 6px 14px #00000066;
+  overflow: hidden;
+  padding: 10px 14px;
+  box-sizing: border-box;
+}
+
+.fp-xylo-frame-svg {
+  position: absolute;
+  inset: 6px 8px;
+  width: calc(100% - 16px);
+  height: calc(100% - 12px);
+  pointer-events: none;
+}
+
+.fp-xylo-bars {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: clamp(4px, 0.7vw, 10px);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.fp-xylo-bar {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: var(--bar-h, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 4px;
+  border-radius: 12px;
+  cursor: pointer;
+  box-sizing: border-box;
+  background:
+    repeating-linear-gradient(
+      95deg,
+      rgba(255, 255, 255, 0.08) 0px,
+      rgba(255, 255, 255, 0.08) 2px,
+      transparent 2px,
+      transparent 7px
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--key) 75%, #ffffff) 0%,
+      var(--key) 38%,
+      color-mix(in srgb, var(--key) 82%, #2b1404) 100%
+    );
+  border: 2px solid color-mix(in srgb, var(--key) 60%, #2b1404);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -6px 0 color-mix(in srgb, var(--key) 52%, #200d02),
+    0 5px 10px rgba(0, 0, 0, 0.35);
+  transition: transform 75ms ease-out;
+}
+
+.fp-xylo-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle at 50% 50%, #ffffffdd 0%, #fff4b866 55%, transparent 100%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 90ms ease-out;
+}
+
+.fp-xylo-bar[data-down] {
+  transform: translateY(4px) scale(0.96);
+}
+.fp-xylo-bar[data-down]::after {
+  opacity: 0.72;
+}
+
+.fp-xylo-pin {
+  position: relative;
+  z-index: 2;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff7cf 0%, #e5b343 55%, #7c520c 100%);
+  border: 1.5px solid #4d3006;
+  pointer-events: none;
+  flex: none;
+}
+
+.fp-xylo-strike {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  margin-top: -22px;
+  border-radius: 50%;
+  border: 3px solid #fff8d6;
+  opacity: 0;
+  transform: scale(0.5);
+  pointer-events: none;
+  transition:
+    transform 160ms ease-out,
+    opacity 160ms ease-out;
+}
+.fp-xylo-bar[data-down] .fp-xylo-strike {
+  opacity: 0.9;
+  transform: scale(1.15);
+}
+
+.fp-xylo-center {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.fp-xylo-cap {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #3d2410;
+  font: 800 11px / 1.1 var(--font-body);
+}
+
+.fp-xylo-name {
+  padding: 3px 6px;
+  border-radius: 8px;
+  background: rgba(255, 253, 246, 0.92);
+  color: #24170e;
+  font: 800 17px / 1 var(--font-display);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+.full-piano[data-zoom="3"] .fp-xylo-name {
+  font-size: 13px;
+  padding: 2px 4px;
+}
+.full-piano[data-zoom="1"] .fp-xylo-name {
+  font-size: 21px;
+  padding: 4px 10px;
+}
+
+/* =====================================================================
+   Surface 3: Sáo Trúc (Tied Golden Bamboo Tone Pipes + Breath Glow)
+   ===================================================================== */
+.fp-case-sao {
+  border-color: #3d5b2d;
+  background: linear-gradient(180deg, #5d8241 0%, #3d5c29 100%);
+}
+
+.fp-sao-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #25381b 0%, #1a2912 100%);
+  box-shadow: inset 0 6px 14px rgba(0, 0, 0, 0.55);
+  padding: 16px 14px 10px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+/* Woven rattan cords tying the bamboo pipes together */
+.fp-sao-cord {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: 11px;
+  z-index: 3;
+  border-radius: 999px;
+  background:
+    repeating-linear-gradient(
+      60deg,
+      rgba(255, 236, 179, 0.45) 0px,
+      rgba(255, 236, 179, 0.45) 5px,
+      rgba(128, 72, 20, 0.55) 5px,
+      rgba(128, 72, 20, 0.55) 10px
+    ),
+    linear-gradient(180deg, #d79c4c 0%, #8f531b 100%);
+  border: 1.5px solid #59300c;
+  box-shadow: 0 3px 5px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+.fp-sao-cord-top {
+  top: 30%;
+}
+.fp-sao-cord-bot {
+  top: 62%;
+}
+
+.fp-sao-pipes {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: clamp(4px, 0.7vw, 10px);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.fp-sao-pipe {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: var(--pipe-h, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 6px 3px 10px;
+  border-radius: 10px 10px 16px 16px;
+  cursor: pointer;
+  box-sizing: border-box;
+  /* Golden cylindrical bamboo shading */
+  background: linear-gradient(
+    90deg,
+    #9f6e22 0%,
+    #deb458 24%,
+    #f9e5a6 44%,
+    #d4a145 72%,
+    #885b18 100%
+  );
+  border: 2px solid #5d3c0d;
+  box-shadow:
+    inset 0 -8px 10px rgba(74, 43, 8, 0.45),
+    0 5px 10px rgba(0, 0, 0, 0.38);
+  transition: transform 90ms ease-out;
+}
+
+.fp-sao-pipe[data-down] {
+  transform: translateY(3px);
+}
+
+/* Warm golden breath-shimmer glow at top mouthpiece */
+.fp-sao-breath {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  width: 135%;
+  height: 52px;
+  margin-left: -67.5%;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at 50% 65%,
+    #fff7bf 0%,
+    color-mix(in srgb, var(--key) 75%, #ffe57f) 42%,
+    transparent 74%
+  );
+  opacity: 0;
+  transform: translateY(8px) scale(0.75);
+  pointer-events: none;
+  transition:
+    opacity 120ms ease-out,
+    transform 150ms ease-out;
+}
+.fp-sao-pipe[data-down] .fp-sao-breath {
+  opacity: 0.96;
+  transform: translateY(-2px) scale(1.08);
+}
+
+.fp-sao-mouth {
+  position: relative;
+  z-index: 2;
+  width: 68%;
+  max-width: 34px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 45%, #231405 0%, #4d2f0c 72%, #8e5f1e 100%);
+  border: 1.5px solid #f7df96;
+  pointer-events: none;
+  flex: none;
+}
+
+.fp-sao-node {
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  height: 5px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #f3da91 0%, #7d5114 55%, #b6802d 100%);
+  opacity: 0.85;
+  pointer-events: none;
+}
+.fp-sao-node-1 {
+  top: 22%;
+}
+.fp-sao-node-2 {
+  top: 78%;
+}
+
+.fp-sao-band {
+  position: relative;
+  z-index: 4;
+  margin-top: auto;
+  margin-bottom: auto;
+  width: calc(100% + 4px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 7px 2px;
+  border-radius: 8px;
+  background: var(--key, #e53935);
+  color: var(--key-ink, #ffffff);
+  border-top: 2px solid rgba(255, 255, 255, 0.55);
+  border-bottom: 2px solid rgba(0, 0, 0, 0.28);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+}
+.fp-sao-name {
+  font: 800 16px / 1 var(--font-display);
+}
+.full-piano[data-zoom="3"] .fp-sao-name {
+  font-size: 13px;
+}
+.full-piano[data-zoom="1"] .fp-sao-name {
+  font-size: 20px;
+}
+
+.fp-sao-cap {
+  position: relative;
+  z-index: 4;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 252, 238, 0.88);
+  color: #4b2d0a;
+  font: 800 11px / 1.1 var(--font-body);
+  pointer-events: none;
+}
+
+/* =====================================================================
+   Surface 4: Đàn Bầu (Lacquered Monochord + Bamboo Gourd + Glowing String)
+   ===================================================================== */
+.fp-case-danbau {
+  border-color: #541c0d;
+  background: linear-gradient(180deg, #87321b 0%, #581d0d 100%);
+}
+
+.fp-db-body {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  border-radius: 14px;
+  padding: 8px 10px;
+  background: linear-gradient(180deg, #4b1a0c 0%, #2d0e06 52%, #3f1509 100%);
+  border: 2px solid #c99242;
+  box-shadow:
+    inset 0 0 0 2px rgba(246, 206, 125, 0.25),
+    inset 0 8px 18px rgba(0, 0, 0, 0.55);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.fp-db-headstock {
+  flex: 0 0 84px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.fp-db-gourd-svg {
+  width: 100%;
+  height: 100%;
+  max-height: 220px;
+  display: block;
+}
+.fp-case-danbau[data-vibrating="true"] .fp-db-gourd-svg {
+  animation: fp-db-gourd-shimmer 220ms ease-in-out infinite alternate;
+}
+@keyframes fp-db-gourd-shimmer {
+  0% {
+    transform: rotate(-1.5deg) scale(1);
   }
-  .fp-key-cap,
-  .fp-black-cap {
-    display: none;
+  100% {
+    transform: rotate(1.5deg) scale(1.02);
   }
 }
 
-/* ---- High Contrast ---- */
+.fp-db-deck {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Gleaming taut horizontal string + GPU vibration waves */
+.fp-db-string-track {
+  position: absolute;
+  top: 22px;
+  left: 0;
+  right: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.fp-db-string-core {
+  position: relative;
+  z-index: 2;
+  width: calc(100% - 14px);
+  height: 3.5px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffffff 0%, #dce6f2 55%, #8a99ad 100%);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.65);
+}
+
+.fp-db-string-wave {
+  position: absolute;
+  left: 0;
+  right: 14px;
+  top: 50%;
+  height: 18px;
+  margin-top: -9px;
+  border-radius: 999px;
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    #ffffff 0%,
+    var(--db-glow, #ffd166) 45%,
+    transparent 80%
+  );
+  opacity: 0;
+  transform: scaleY(0.2);
+}
+
+.fp-db-string-wave-a[data-pluck="true"] {
+  animation: fp-string-vibrate 460ms ease-out both;
+}
+.fp-db-string-wave-b[data-pluck="true"] {
+  animation: fp-string-vibrate-b 560ms ease-out 40ms both;
+}
+.fp-case-danbau[data-vibrating="true"] .fp-db-string-wave-a {
+  animation: fp-string-hold 140ms ease-in-out infinite alternate;
+}
+
+@keyframes fp-string-vibrate {
+  0% {
+    opacity: 0.95;
+    transform: scaleY(1.25);
+  }
+  30% {
+    opacity: 0.72;
+    transform: scaleY(0.6);
+  }
+  65% {
+    opacity: 0.45;
+    transform: scaleY(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(0.2);
+  }
+}
+@keyframes fp-string-vibrate-b {
+  0% {
+    opacity: 0.65;
+    transform: scaleY(0.8);
+  }
+  45% {
+    opacity: 0.45;
+    transform: scaleY(1.35);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(0.2);
+  }
+}
+@keyframes fp-string-hold {
+  0% {
+    opacity: 0.88;
+    transform: scaleY(0.75);
+  }
+  100% {
+    opacity: 0.96;
+    transform: scaleY(1.22);
+  }
+}
+
+.fp-db-bridge {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  width: 14px;
+  height: 22px;
+  margin-top: -11px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #ffe39e 0%, #c88b2a 55%, #6e4409 100%);
+  border: 1.5px solid #442805;
+}
+
+.fp-db-frets {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  gap: clamp(3px, 0.5vw, 7px);
+  padding-right: 16px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.fp-db-fret {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 1px 4px;
+  cursor: pointer;
+  border-right: 1.5px solid rgba(243, 211, 147, 0.25);
+  box-sizing: border-box;
+}
+.fp-db-fret:last-child {
+  border-right: 0;
+}
+
+/* Harmonic node bead directly on the taut string */
+.fp-db-pluck-node {
+  position: absolute;
+  top: 28px;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  border-radius: 50%;
+  background: var(--key, #ffd166);
+  border: 2px solid #fffdf5;
+  opacity: 0.45;
+  transform: scale(0.72);
+  z-index: 5;
+  pointer-events: none;
+  transition:
+    transform 80ms ease-out,
+    opacity 80ms ease-out;
+}
+.fp-db-fret[data-down] .fp-db-pluck-node {
+  opacity: 1;
+  transform: scale(1.28);
+}
+
+.fp-db-fret-pad {
+  width: 100%;
+  height: calc(100% - 56px);
+  min-height: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 12px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--key) 78%, #ffffff) 0%,
+    var(--key) 55%,
+    color-mix(in srgb, var(--key) 75%, #2b1206) 100%
+  );
+  color: var(--key-ink, #ffffff);
+  border: 2px solid rgba(255, 240, 200, 0.45);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.4),
+    inset 0 -5px 0 rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  transition: transform 75ms ease-out;
+}
+.fp-db-fret[data-down] .fp-db-fret-pad {
+  transform: translateY(3px) scale(0.97);
+}
+
+.fp-db-cap {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #3a1d0c;
+  font: 800 11px / 1.1 var(--font-body);
+}
+
+.fp-db-name {
+  font: 800 17px / 1 var(--font-display);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+.full-piano[data-zoom="3"] .fp-db-name {
+  font-size: 13px;
+}
+.full-piano[data-zoom="1"] .fp-db-name {
+  font-size: 21px;
+}
+
+/* =====================================================================
+   Surface 5: Bộ Gõ (7 Large Tactile Illustrated Percussion Pads, 4+3 Grid)
+   ===================================================================== */
+.fp-case-perc {
+  height: clamp(256px, 49dvh, 396px);
+  border-color: #824b1d;
+  background: linear-gradient(180deg, #b8783a 0%, #8c5420 100%);
+}
+
+.fp-perc-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(96px, 1fr));
+  gap: 10px;
+  padding: 8px;
+  border-radius: 14px;
+  background: #3b2210;
+  box-shadow: inset 0 5px 12px rgba(0, 0, 0, 0.55);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  box-sizing: border-box;
+}
+
+/* Centered 4 + 3 desktop layout using 8-column grid */
+.fp-perc-pad {
+  position: relative;
+  grid-column: span 2;
+  min-height: 96px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 18px;
+  border: 3px solid var(--pad-accent, #d93829);
+  background: linear-gradient(180deg, #ffffff 0%, var(--pad-tint, #fff1ee) 100%);
+  box-shadow:
+    inset 0 2px 0 #ffffff,
+    inset 0 -5px 0 color-mix(in srgb, var(--pad-accent, #d93829) 34%, #ffffff),
+    0 4px 10px rgba(0, 0, 0, 0.32);
+  cursor: pointer;
+  box-sizing: border-box;
+  overflow: hidden;
+  transition: transform 75ms ease-out;
+}
+.fp-perc-pad:nth-child(5) {
+  grid-column: 2 / span 2;
+}
+.fp-perc-pad:nth-child(6) {
+  grid-column: 4 / span 2;
+}
+.fp-perc-pad:nth-child(7) {
+  grid-column: 6 / span 2;
+}
+
+.fp-perc-pad::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    circle at 50% 50%,
+    color-mix(in srgb, var(--pad-accent, #d93829) 35%, #ffffff) 0%,
+    transparent 74%
+  );
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 85ms ease-out;
+}
+
+.fp-perc-pad[data-down] {
+  transform: translateY(3px) scale(0.95);
+}
+.fp-perc-pad[data-down]::after {
+  opacity: 0.9;
+}
+
+.fp-perc-ring {
+  position: absolute;
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  border: 3px solid var(--pad-accent, #d93829);
+  opacity: 0;
+  transform: scale(0.6);
+  pointer-events: none;
+  transition:
+    transform 150ms ease-out,
+    opacity 150ms ease-out;
+}
+.fp-perc-pad[data-down] .fp-perc-ring {
+  opacity: 0.72;
+  transform: scale(1.38);
+}
+
+.fp-perc-cap {
+  position: absolute;
+  top: 7px;
+  left: 8px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 8px;
+  display: inline-grid;
+  place-items: center;
+  background: var(--pad-accent, #d93829);
+  color: #ffffff;
+  font: 800 13px / 1 var(--font-display);
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+.fp-perc-art {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transition: transform 80ms ease-out;
+}
+.fp-perc-pad[data-down] .fp-perc-art {
+  transform: scale(1.1);
+}
+
+.fp-perc-label {
+  position: relative;
+  z-index: 1;
+  font: 800 0.98rem / 1.1 var(--font-display);
+  color: var(--ink, #2b221c);
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* =====================================================================
+   Compact Height Breakpoint (1280×640 & 1366×660 School Laptops)
+   Zero vertical cutoff!
+   ===================================================================== */
+@media (max-height: 680px) {
+  .full-piano {
+    gap: 8px;
+    padding: 8px clamp(10px, 2vw, 18px) 10px;
+  }
+  .fp-stage {
+    padding: 8px 16px;
+    min-height: 118px;
+  }
+  .fp-bubble {
+    padding: 10px 18px;
+    min-width: 132px;
+  }
+  .fp-beat-medallion {
+    width: 92px;
+    height: 92px;
+  }
+  .fp-beat-disc {
+    width: 82px;
+    height: 82px;
+  }
+  .fp-case {
+    height: clamp(236px, 46dvh, 286px);
+    padding: 7px 10px 9px;
+  }
+  .fp-case-perc {
+    height: clamp(248px, 49dvh, 300px);
+  }
+  .fp-perc-grid {
+    gap: 8px;
+    padding: 6px;
+  }
+  .fp-perc-pad {
+    min-height: 96px;
+    padding: 6px 8px;
+  }
+}
+
+/* ---- Medium Tablet Width (1024×768) ---- */
+@media (max-width: 1120px) {
+  .fp-inst-card {
+    padding: 6px 11px;
+    font-size: 0.94rem;
+  }
+  .fp-db-headstock {
+    flex: 0 0 68px;
+  }
+}
+
+/* ---- Portrait Tablet & Narrow Screens (820×1180) ---- */
+@media (max-width: 860px) {
+  .full-piano {
+    overflow-y: auto;
+  }
+  .fp-top {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .fp-instruments {
+    justify-content: center;
+  }
+  .fp-controls {
+    justify-content: center;
+  }
+  .fp-stage,
+  .fp-beat-stage {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    padding: 10px 14px;
+    max-height: none;
+  }
+  .fp-beat-trail-panel {
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .fp-key-cap,
+  .fp-black-cap,
+  .fp-xylo-cap,
+  .fp-sao-cap,
+  .fp-db-cap {
+    display: none;
+  }
+  .fp-case-perc {
+    height: auto;
+    min-height: 440px;
+  }
+  .fp-perc-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(4, minmax(96px, 1fr));
+  }
+  .fp-perc-pad,
+  .fp-perc-pad:nth-child(5),
+  .fp-perc-pad:nth-child(6),
+  .fp-perc-pad:nth-child(7) {
+    grid-column: auto;
+  }
+  .fp-perc-pad:nth-child(7) {
+    grid-column: 1 / -1;
+    max-width: 260px;
+    width: 100%;
+    justify-self: center;
+  }
+}
+
+/* =====================================================================
+   High Contrast Mode
+   ===================================================================== */
 [data-contrast="high"] .fp-stage,
 [data-contrast="high"] .fp-inst-card,
-[data-contrast="high"] .fp-ctrl-btn {
+[data-contrast="high"] .fp-ctrl-btn,
+[data-contrast="high"] .fp-beat-trail-panel {
   background: #ffffff;
   border-color: #000000;
   color: #000000;
@@ -574,7 +1654,11 @@
   color: #000000;
   text-shadow: none;
 }
-[data-contrast="high"] .fp-keys {
+[data-contrast="high"] .fp-keys,
+[data-contrast="high"] .fp-xylo-stage,
+[data-contrast="high"] .fp-sao-stage,
+[data-contrast="high"] .fp-db-body,
+[data-contrast="high"] .fp-perc-grid {
   background: #000000;
   box-shadow: none;
 }
@@ -587,8 +1671,18 @@
   color: #000000;
   text-shadow: none;
 }
+[data-contrast="high"] .fp-perc-pad {
+  background: #ffffff;
+  border-color: #000000;
+  box-shadow: none;
+}
+[data-contrast="high"] .fp-perc-label {
+  color: #000000;
+}
 
-/* ---- Reduced Motion ---- */
+/* =====================================================================
+   Reduced Motion (Only transform & opacity animate; disable all when reduced)
+   ===================================================================== */
 @media (prefers-reduced-motion: reduce) {
   .fp-inst-card,
   .fp-ctrl-btn,
@@ -596,10 +1690,29 @@
   .fp-key-white,
   .fp-key-white::after,
   .fp-key-black,
-  .fp-key-black::after {
+  .fp-key-black::after,
+  .fp-xylo-bar,
+  .fp-xylo-bar::after,
+  .fp-xylo-strike,
+  .fp-sao-pipe,
+  .fp-sao-breath,
+  .fp-db-pluck-node,
+  .fp-db-fret-pad,
+  .fp-perc-pad,
+  .fp-perc-pad::after,
+  .fp-perc-ring,
+  .fp-perc-art {
     transition: none;
   }
-  .fp-bubble {
+  .fp-bubble,
+  .fp-beat-ring-1,
+  .fp-beat-ring-2,
+  .fp-beat-disc,
+  .fp-beat-readout,
+  .fp-beat-trail-item,
+  .fp-db-string-wave-a,
+  .fp-db-string-wave-b,
+  .fp-case-danbau[data-vibrating="true"] .fp-db-gourd-svg {
     animation: none;
   }
 }

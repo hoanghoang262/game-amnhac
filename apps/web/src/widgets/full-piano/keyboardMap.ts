@@ -1,3 +1,4 @@
+import type { PercId } from '@vonhac/contracts'
 import {
   isBlackKey,
   keyToMidi,
@@ -14,9 +15,212 @@ import {
   pitchClass,
   stemUp,
 } from '@vonhac/core'
+import type { TimbreId } from '@/shared/audio'
+import type { InstrumentArtId } from '@/shared/ui'
 
 export type FullOctaveZoom = 1 | 2 | 3
 export type FullLabelMode = 'solfege' | 'letter'
+export type MelodicSurfaceId = 'piano' | 'xylophone' | 'sao' | 'dan-bau'
+export type PlaygroundInstrumentId = MelodicSurfaceId | 'percussion'
+
+export interface PlaygroundInstrumentMeta {
+  readonly id: PlaygroundInstrumentId
+  readonly label: string
+  readonly artId: InstrumentArtId
+  readonly surfaceLabel: string
+  readonly emptyPrompt: string
+  readonly isPercussion: boolean
+}
+
+export const PLAYGROUND_INSTRUMENTS: readonly PlaygroundInstrumentMeta[] = [
+  {
+    id: 'piano',
+    label: 'Đàn piano',
+    artId: 'piano',
+    surfaceLabel: 'Đàn Cầu Vồng',
+    emptyPrompt: 'Chạm phím đàn cầu vồng',
+    isPercussion: false,
+  },
+  {
+    id: 'xylophone',
+    label: 'Mộc cầm',
+    artId: 'xylophone',
+    surfaceLabel: 'Mộc Cầm Cầu Vồng',
+    emptyPrompt: 'Gõ thanh gỗ mộc cầm',
+    isPercussion: false,
+  },
+  {
+    id: 'sao',
+    label: 'Sáo trúc',
+    artId: 'sao',
+    surfaceLabel: 'Sáo Trúc Đồng Quê',
+    emptyPrompt: 'Chạm ống sáo trúc để thổi',
+    isPercussion: false,
+  },
+  {
+    id: 'dan-bau',
+    label: 'Đàn bầu',
+    artId: 'dan-bau',
+    surfaceLabel: 'Đàn Bầu Việt Nam',
+    emptyPrompt: 'Gảy dây đàn bầu theo phím màu',
+    isPercussion: false,
+  },
+  {
+    id: 'percussion',
+    label: 'Bộ gõ',
+    artId: 'trong',
+    surfaceLabel: 'Bộ Gõ Lớp Học',
+    emptyPrompt: 'Chạm mặt trống để gõ nhịp',
+    isPercussion: true,
+  },
+] as const
+
+export interface PercussionPadMeta {
+  readonly id: PercId
+  readonly label: string
+  readonly soundWord: string
+  readonly keyCap: string
+  readonly digitCode: string
+  readonly numpadCode: string
+  readonly accentColor: string
+  readonly tintBg: string
+  readonly rimColor: string
+}
+
+export const PERCUSSION_PADS: readonly PercussionPadMeta[] = [
+  {
+    id: 'trong',
+    label: 'Trống',
+    soundWord: 'Tùng!',
+    keyCap: '1',
+    digitCode: 'Digit1',
+    numpadCode: 'Numpad1',
+    accentColor: '#d93829',
+    tintBg: '#fff1ee',
+    rimColor: '#9e1f14',
+  },
+  {
+    id: 'thanh-phach',
+    label: 'Thanh phách',
+    soundWord: 'Cắc!',
+    keyCap: '2',
+    digitCode: 'Digit2',
+    numpadCode: 'Numpad2',
+    accentColor: '#b86524',
+    tintBg: '#fff4e6',
+    rimColor: '#7a3e10',
+  },
+  {
+    id: 'song-loan',
+    label: 'Song loan',
+    soundWord: 'Cốc!',
+    keyCap: '3',
+    digitCode: 'Digit3',
+    numpadCode: 'Numpad3',
+    accentColor: '#2e8540',
+    tintBg: '#eefaf0',
+    rimColor: '#1b5727',
+  },
+  {
+    id: 'triangle',
+    label: 'Tam giác',
+    soundWord: 'Keng!',
+    keyCap: '4',
+    digitCode: 'Digit4',
+    numpadCode: 'Numpad4',
+    accentColor: '#00838f',
+    tintBg: '#ebfafc',
+    rimColor: '#005660',
+  },
+  {
+    id: 'tambourine',
+    label: 'Trống lắc',
+    soundWord: 'Xèng!',
+    keyCap: '5',
+    digitCode: 'Digit5',
+    numpadCode: 'Numpad5',
+    accentColor: '#d48b0c',
+    tintBg: '#fff9e4',
+    rimColor: '#8c5704',
+  },
+  {
+    id: 'vo-tay',
+    label: 'Vỗ tay',
+    soundWord: 'Bốp!',
+    keyCap: '6',
+    digitCode: 'Digit6',
+    numpadCode: 'Numpad6',
+    accentColor: '#e05a47',
+    tintBg: '#fff0ed',
+    rimColor: '#9c2d1f',
+  },
+  {
+    id: 'giam-chan',
+    label: 'Giậm chân',
+    soundWord: 'Thịch!',
+    keyCap: '7',
+    digitCode: 'Digit7',
+    numpadCode: 'Numpad7',
+    accentColor: '#3949ab',
+    tintBg: '#eef1fd',
+    rimColor: '#212c70',
+  },
+] as const
+
+const CODE_TO_PERC: Record<string, PercId> = Object.fromEntries(
+  PERCUSSION_PADS.flatMap((pad) => [
+    [pad.digitCode, pad.id],
+    [pad.numpadCode, pad.id],
+  ]),
+)
+
+const PERC_BY_ID: Record<PercId, PercussionPadMeta> = Object.fromEntries(
+  PERCUSSION_PADS.map((pad) => [pad.id, pad]),
+) as Record<PercId, PercussionPadMeta>
+
+const INSTRUMENT_BY_ID: Record<PlaygroundInstrumentId, PlaygroundInstrumentMeta> =
+  Object.fromEntries(PLAYGROUND_INSTRUMENTS.map((inst) => [inst.id, inst])) as Record<
+    PlaygroundInstrumentId,
+    PlaygroundInstrumentMeta
+  >
+
+/** Map any legacy or current `TimbreId` or `PlaygroundInstrumentId` to one of the 5 surfaces. */
+export function resolvePlaygroundInstrument(
+  initial?: TimbreId | PlaygroundInstrumentId,
+): PlaygroundInstrumentId {
+  if (!initial || initial === 'piano') return 'piano'
+  if (initial === 'percussion') return 'percussion'
+  if (initial === 'xylophone' || initial === 'musicbox') return 'xylophone'
+  if (initial === 'sao' || initial === 'flute') return 'sao'
+  if (initial === 'dan-bau') return 'dan-bau'
+  return 'piano'
+}
+
+export function getPlaygroundInstrumentMeta(id: PlaygroundInstrumentId): PlaygroundInstrumentMeta {
+  return INSTRUMENT_BY_ID[id]
+}
+
+/** Map KeyboardEvent.code (`Digit1`–`Digit7`, `Numpad1`–`Numpad7`) to a percussion pad ID. */
+export function codeToPercId(code: string): PercId | null {
+  return CODE_TO_PERC[code] ?? null
+}
+
+export function percIdToMeta(id: PercId): PercussionPadMeta {
+  return PERC_BY_ID[id]
+}
+
+/** Smooth linear graduation from longest (index 0, low pitch) to shortest (index count-1, high pitch). */
+export function graduatedRatio(
+  index: number,
+  count: number,
+  minRatio: number,
+  maxRatio: number,
+): number {
+  if (count <= 1) return maxRatio
+  const clampedIdx = Math.max(0, Math.min(count - 1, index))
+  const t = clampedIdx / (count - 1)
+  return maxRatio - t * (maxRatio - minRatio)
+}
 
 export const FULL_MIN_OCTAVE = 3
 export const FULL_MAX_OCTAVE = 6

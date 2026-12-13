@@ -15,6 +15,7 @@ export interface LiveStaffProps {
   activeMidis: readonly number[]
   lastNote: { midi: number; seq: number } | null
   labelMode: FullLabelMode
+  emptyPrompt?: string
 }
 
 const STAFF: StaffGeometry = {
@@ -48,7 +49,12 @@ function badgeColors(midi: number): { bg: string; ink: string } {
   }
 }
 
-export function LiveStaff({ activeMidis, lastNote, labelMode }: LiveStaffProps) {
+export function LiveStaff({
+  activeMidis,
+  lastNote,
+  labelMode,
+  emptyPrompt = 'Chạm phím đàn cầu vồng',
+}: LiveStaffProps) {
   const activeVisuals = activeMidis
     .map(midiToStaffNote)
     .filter((n): n is StaffNoteVisual => n !== null)
@@ -246,7 +252,7 @@ export function LiveStaff({ activeMidis, lastNote, labelMode }: LiveStaffProps) 
             <span className="fp-empty-icon" aria-hidden="true">
               <Icon name="not-nhac" size={28} />
             </span>
-            <strong className="fp-empty-title">Chạm phím đàn cầu vồng</strong>
+            <strong className="fp-empty-title">{emptyPrompt}</strong>
             <span className="fp-empty-hint">hoặc bấm phím A S D F G H J K</span>
           </div>
         )}

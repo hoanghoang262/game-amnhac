@@ -1,61 +1,90 @@
+import type { PercId } from '@vonhac/contracts'
 import { MIDI_C4, noteColor, noteNameWithOctave } from '@vonhac/core'
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ART } from '@/shared/assets/art'
-import { audio, MELODY_TIMBRES, type TimbreId } from '@/shared/audio'
-import { InstrumentArt, type InstrumentArtId } from '@/shared/ui'
+import { audio, previewPerc, type TimbreId } from '@/shared/audio'
+import { InstrumentArt } from '@/shared/ui'
+import { DanBauSurface } from './DanBauSurface'
+import { FluteSurface } from './FluteSurface'
 import {
   clampFullStartOctave,
   codeToMidi,
   codeToOctaveShift,
+  codeToPercId,
   defaultFullStartOctave,
   type FullLabelMode,
   type FullOctaveZoom,
   formatFullKeyLabel,
+  getPlaygroundInstrumentMeta,
   isEditableTarget,
+  type MelodicSurfaceId,
   midiToKeyCap,
+  PLAYGROUND_INSTRUMENTS,
+  type PlaygroundInstrumentId,
+  resolvePlaygroundInstrument,
   shiftFullStartOctave,
   sliceFullOctaveWindow,
 } from './keyboardMap'
+import { LiveBeatStage, type PercHitRecord } from './LiveBeatStage'
 import { LiveStaff } from './LiveStaff'
+import { PercussionPads } from './PercussionPads'
+import { XylophoneSurface } from './XylophoneSurface'
 import './full-piano.css'
 
 export interface FullPianoProps {
-  initialInstrument?: TimbreId
+  initialInstrument?: TimbreId | PlaygroundInstrumentId
   onNotePress?: (midi: number) => void
 }
 
-const TIMBRE_ART: Record<TimbreId, InstrumentArtId> = {
-  piano: 'piano',
-  musicbox: 'xylophone',
-  xylophone: 'xylophone',
-  flute: 'sao',
-  sao: 'sao',
-  'dan-bau': 'dan-bau',
-}
-
 const ZOOMS: readonly FullOctaveZoom[] = [1, 2, 3]
+const MAX_RECENT_HITS = 6
 
 const blackLeft = (whiteIndex: number, whiteCount: number) =>
   `calc(${((whiteIndex + 1) / whiteCount) * 100}% - var(--bw) / 2)`
 
+function ChevronIcon({ dir }: { dir: 'left' | 'right' }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path
+        d={dir === 'left' ? 'M10.5 3.2L5.2 8l5.3 4.8' : 'M5.5 3.2L10.8 8l-5.3 4.8'}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
 /**
- * Full-Screen Rainbow Piano Playground ("Đàn Cầu Vồng") for Mode 2 (`Đàn lớn`).
- * Features 4 tactile instrument cards, a live treble-staff + solfège feedback stage,
- * and an extra-tall wooden rainbow keyboard with multitouch + computer-keyboard support.
+ * 5-Surface Multi-Instrument Playground ("Nhạc cụ", Mode 2).
+ * Features 5 tactile instrument cards (Piano, Mộc cầm, Sáo trúc, Đàn bầu, Bộ gõ),
+ * a responsive live feedback stage (LiveStaff for melodic instruments, LiveBeatStage for Bộ gõ),
+ * and 5 authentic interactive bottom surfaces with multitouch + glissando + keyboard support.
  */
 export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPianoProps) {
-  const [instrument, setInstrument] = useState<TimbreId>(initialInstrument)
+  const [surface, setSurface] = useState<PlaygroundInstrumentId>(() =>
+    resolvePlaygroundInstrument(initialInstrument),
+  )
   const [zoom, setZoom] = useState<FullOctaveZoom>(2)
   const [startOctave, setStartOctave] = useState<number>(() => defaultFullStartOctave(2))
   const [sustain, setSustain] = useState(false)
   const [labelMode, setLabelMode] = useState<FullLabelMode>('solfege')
   const [activeMidis, setActiveMidis] = useState<number[]>([])
   const [lastNote, setLastNote] = useState<{ midi: number; seq: number } | null>(null)
+  const [activePercs, setActivePercs] = useState<PercId[]>([])
+  const [lastHit, setLastHit] = useState<PercHitRecord | null>(null)
+  const [recentHits, setRecentHits] = useState<PercHitRecord[]>([])
 
-  const keysRef = useRef<HTMLDivElement>(null)
+  const surfaceRef = useRef<HTMLDivElement>(null)
   const seqRef = useRef(0)
-  const instrumentRef = useRef(instrument)
-  instrumentRef.current = instrument
+  const percSeqRef = useRef(0)
+  const percHeldRef = useRef(new Map<string, PercId>())
+  const percCountsRef = useRef(new Map<PercId, number>())
+
+  const surfaceIdRef = useRef(surface)
+  surfaceIdRef.current = surface
   const sustainRef = useRef(sustain)
   sustainRef.current = sustain
   const startOctaveRef = useRef(startOctave)
@@ -65,6 +94,8 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
   const onNotePressRef = useRef(onNotePress)
   onNotePressRef.current = onNotePress
 
+  const isPercussion = surface === 'percussion'
+  const currentMeta = getPlaygroundInstrumentMeta(surface)
   const win = useMemo(() => sliceFullOctaveWindow(zoom, startOctave), [zoom, startOctave])
 
   const handleZoomChange = (nextZoom: FullOctaveZoom) => {
@@ -78,12 +109,6 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
     )
   }
 
-  const handleInstrumentPick = (next: TimbreId) => {
-    setInstrument(next)
-    void audio.unlock()
-    audio.noteWith(next, MIDI_C4, audio.now() + 0.005, sustainRef.current ? 1.8 : 0.7)
-  }
-
   const syncActiveList = useCallback((counts: Map<number, number>) => {
     const next: number[] = []
     for (const [m, c] of counts) {
@@ -93,9 +118,61 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
     setActiveMidis(next)
   }, [])
 
-  // Multitouch pointer + glissando + computer keyboard (A S D F G H J K L / W E T Y U O P)
+  const syncActivePercs = useCallback(() => {
+    const next: PercId[] = []
+    for (const [id, count] of percCountsRef.current) {
+      if (count > 0) next.push(id)
+    }
+    setActivePercs(next)
+  }, [])
+
+  const pressPerc = useCallback(
+    (id: PercId, source: string) => {
+      const held = percHeldRef.current
+      if (held.has(source)) return
+      held.set(source, id)
+      const counts = percCountsRef.current
+      counts.set(id, (counts.get(id) ?? 0) + 1)
+      syncActivePercs()
+
+      percSeqRef.current += 1
+      const record: PercHitRecord = { id, seq: percSeqRef.current }
+      setLastHit(record)
+      setRecentHits((prev) => [...prev.slice(-(MAX_RECENT_HITS - 1)), record])
+      previewPerc(id, true)
+    },
+    [syncActivePercs],
+  )
+
+  const releasePerc = useCallback(
+    (source: string) => {
+      const held = percHeldRef.current
+      const id = held.get(source)
+      if (!id) return
+      held.delete(source)
+      const counts = percCountsRef.current
+      const next = Math.max(0, (counts.get(id) ?? 1) - 1)
+      if (next === 0) counts.delete(id)
+      else counts.set(id, next)
+      syncActivePercs()
+    },
+    [syncActivePercs],
+  )
+
+  const handleInstrumentPick = (next: PlaygroundInstrumentId) => {
+    setSurface(next)
+    if (next === 'percussion') {
+      previewPerc('trong', true)
+      return
+    }
+    void audio.unlock()
+    audio.noteWith(next, MIDI_C4, audio.now() + 0.005, sustainRef.current ? 1.8 : 0.7)
+  }
+
+  // Melodic surfaces: multitouch pointer + glissando + computer keyboard (A–L / W–P / Z–X)
   useEffect(() => {
-    const keysEl = keysRef.current
+    if (surface === 'percussion') return
+    const keysEl = surfaceRef.current
     if (!keysEl) return
 
     const heldSources = new Map<string, number>()
@@ -119,8 +196,9 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
       setLastNote({ midi, seq: seqRef.current })
 
       void audio.unlock()
-      const duration = sustainRef.current ? 2.4 : 0.95
-      audio.noteWith(instrumentRef.current, midi, audio.now() + 0.005, duration)
+      const timbre = surfaceIdRef.current as MelodicSurfaceId
+      const duration = sustainRef.current ? 2.4 : timbre === 'xylophone' ? 0.65 : 0.95
+      audio.noteWith(timbre, midi, audio.now() + 0.005, duration)
       onNotePressRef.current?.(midi)
     }
 
@@ -218,170 +296,246 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
       window.removeEventListener('blur', releaseAll)
       releaseAll()
     }
-  }, [syncActiveList])
+  }, [surface, syncActiveList])
+
+  // Percussion surface: computer keyboard keys 1–7 (Digit1..Digit7 & Numpad1..Numpad7)
+  useEffect(() => {
+    if (surface !== 'percussion') return
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || isEditableTarget(e.target)) return
+      const percId = codeToPercId(e.code)
+      if (!percId) return
+      e.preventDefault()
+      pressPerc(percId, `k${e.code}`)
+    }
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      releasePerc(`k${e.code}`)
+    }
+
+    const releaseAllPercs = () => {
+      for (const s of [...percHeldRef.current.keys()]) releasePerc(s)
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', releaseAllPercs)
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', releaseAllPercs)
+      releaseAllPercs()
+    }
+  }, [surface, pressPerc, releasePerc])
 
   const woodStyle = {
     ['--fp-wood-img' as string]: `url(${ART.wood})`,
   } as CSSProperties
 
   return (
-    <div className="full-piano" data-zoom={zoom} style={woodStyle}>
-      {/* Top Strip: 4 Tactile Instrument Cards + Octave Zoom + Sustain + Labels */}
+    <div className="full-piano" data-zoom={zoom} data-active-surface={surface} style={woodStyle}>
+      {/* Top Strip: 5 Large Tactile Instrument Cards + Melodic Controls */}
       <header className="fp-top">
         <div className="fp-instruments" role="radiogroup" aria-label="Chọn nhạc cụ">
-          {MELODY_TIMBRES.map((t) => (
+          {PLAYGROUND_INSTRUMENTS.map((inst) => (
             <button
-              key={t.value}
+              key={inst.id}
               type="button"
               role="radio"
-              aria-checked={instrument === t.value}
+              aria-checked={surface === inst.id}
+              data-instrument={inst.id}
               className="fp-inst-card"
-              onClick={() => handleInstrumentPick(t.value)}
+              onClick={() => handleInstrumentPick(inst.id)}
             >
               <span className="fp-inst-icon" aria-hidden="true">
-                <InstrumentArt id={TIMBRE_ART[t.value]} size={32} />
+                <InstrumentArt id={inst.artId} size={30} />
               </span>
-              <span className="fp-inst-label">{t.label}</span>
+              <span className="fp-inst-label">{inst.label}</span>
             </button>
           ))}
         </div>
 
-        <div className="fp-controls">
-          <div className="fp-octave-group">
-            {zoom < 3 && (
-              <button
-                type="button"
-                className="fp-ctrl-btn fp-shift-btn"
-                aria-label="Quãng thấp hơn"
-                disabled={!win.canShiftLeft}
-                onClick={() => setStartOctave((o) => shiftFullStartOctave(zoom, o, -1))}
-              >
-                ◀
-              </button>
-            )}
-            <div className="fp-zoom" role="radiogroup" aria-label="Số quãng tám">
-              {ZOOMS.map((z) => (
+        {!isPercussion && (
+          <div className="fp-controls">
+            <div className="fp-octave-group">
+              {zoom < 3 && (
                 <button
-                  key={z}
                   type="button"
-                  role="radio"
-                  aria-checked={zoom === z}
-                  aria-label={`${z} quãng tám`}
-                  className="fp-zoom-btn"
-                  onClick={() => handleZoomChange(z)}
+                  className="fp-ctrl-btn fp-shift-btn"
+                  aria-label="Quãng thấp hơn"
+                  disabled={!win.canShiftLeft}
+                  onClick={() => setStartOctave((o) => shiftFullStartOctave(zoom, o, -1))}
                 >
-                  {z}
+                  <ChevronIcon dir="left" />
                 </button>
-              ))}
-              <span className="fp-zoom-unit" aria-hidden="true">
-                quãng
-              </span>
+              )}
+              <div className="fp-zoom" role="radiogroup" aria-label="Số quãng tám">
+                {ZOOMS.map((z) => (
+                  <button
+                    key={z}
+                    type="button"
+                    role="radio"
+                    aria-checked={zoom === z}
+                    aria-label={`${z} quãng tám`}
+                    className="fp-zoom-btn"
+                    onClick={() => handleZoomChange(z)}
+                  >
+                    {z}
+                  </button>
+                ))}
+                <span className="fp-zoom-unit" aria-hidden="true">
+                  quãng
+                </span>
+              </div>
+              {zoom < 3 && (
+                <button
+                  type="button"
+                  className="fp-ctrl-btn fp-shift-btn"
+                  aria-label="Quãng cao hơn"
+                  disabled={!win.canShiftRight}
+                  onClick={() => setStartOctave((o) => shiftFullStartOctave(zoom, o, 1))}
+                >
+                  <ChevronIcon dir="right" />
+                </button>
+              )}
             </div>
-            {zoom < 3 && (
-              <button
-                type="button"
-                className="fp-ctrl-btn fp-shift-btn"
-                aria-label="Quãng cao hơn"
-                disabled={!win.canShiftRight}
-                onClick={() => setStartOctave((o) => shiftFullStartOctave(zoom, o, 1))}
-              >
-                ▶
-              </button>
-            )}
+
+            <button
+              type="button"
+              className="fp-ctrl-btn"
+              aria-pressed={sustain}
+              onClick={() => setSustain((s) => !s)}
+            >
+              Ngân
+            </button>
+
+            <button
+              type="button"
+              className="fp-ctrl-btn"
+              aria-label={`Kiểu tên nốt: ${labelMode === 'solfege' ? 'Đô Rê Mi' : 'C D E'}`}
+              onClick={() => setLabelMode((m) => (m === 'solfege' ? 'letter' : 'solfege'))}
+            >
+              {labelMode === 'solfege' ? 'Đô Rê Mi' : 'C D E'}
+            </button>
           </div>
-
-          <button
-            type="button"
-            className="fp-ctrl-btn"
-            aria-pressed={sustain}
-            onClick={() => setSustain((s) => !s)}
-          >
-            Ngân
-          </button>
-
-          <button
-            type="button"
-            className="fp-ctrl-btn"
-            aria-label={`Kiểu tên nốt: ${labelMode === 'solfege' ? 'Đô Rê Mi' : 'C D E'}`}
-            onClick={() => setLabelMode((m) => (m === 'solfege' ? 'letter' : 'solfege'))}
-          >
-            {labelMode === 'solfege' ? 'Đô Rê Mi' : 'C D E'}
-          </button>
-        </div>
+        )}
       </header>
 
       {/* Middle Interactive Feedback Stage */}
-      <LiveStaff activeMidis={activeMidis} lastNote={lastNote} labelMode={labelMode} />
+      {isPercussion ? (
+        <LiveBeatStage lastHit={lastHit} activePercs={activePercs} recentHits={recentHits} />
+      ) : (
+        <LiveStaff
+          activeMidis={activeMidis}
+          lastNote={lastNote}
+          labelMode={labelMode}
+          emptyPrompt={currentMeta.emptyPrompt}
+        />
+      )}
 
-      {/* Bottom Giant Wooden Rainbow Piano */}
-      <section className="fp-case" aria-label="Đàn cầu vồng toàn màn hình">
-        <div className="fp-case-bar">
-          <span className="fp-case-title">Đàn Cầu Vồng</span>
-          <span className="fp-case-range">{win.rangeLabel}</span>
-        </div>
-
-        <div
-          className="fp-board"
-          style={
-            {
-              ['--white-count' as string]: win.whiteCount,
-              ['--bw' as string]: `calc(100% / ${win.whiteCount} * 0.62)`,
-            } as CSSProperties
-          }
+      {/* Bottom Authentic Playable Instrument Surface (5 distinct surfaces) */}
+      {surface === 'piano' && (
+        <section
+          className="fp-case fp-case-piano"
+          data-surface="piano"
+          aria-label="Đàn cầu vồng toàn màn hình"
         >
-          <div
-            ref={keysRef}
-            className="fp-keys"
-            role="group"
-            aria-label="Bàn phím đàn cầu vồng"
-            onContextMenu={(e) => e.preventDefault()}
-          >
-            {win.whites.map((k) => {
-              const cap = midiToKeyCap(k.midi, win.startOctave)
-              return (
-                <div
-                  key={k.midi}
-                  className="fp-key fp-key-white"
-                  data-midi={k.midi}
-                  data-mid-c={k.midi === MIDI_C4 ? 'true' : undefined}
-                  role="button"
-                  tabIndex={-1}
-                  aria-label={noteNameWithOctave(k.midi, 'solfege')}
-                  style={{ ['--key' as string]: noteColor(k.midi) ?? '#ccc' }}
-                >
-                  {cap && (
-                    <span className="fp-key-cap" aria-hidden="true">
-                      {cap}
-                    </span>
-                  )}
-                  {k.midi === MIDI_C4 && <span className="fp-mid-dot" aria-hidden="true" />}
-                  <span className="fp-key-name">{formatFullKeyLabel(k.midi, labelMode)}</span>
-                </div>
-              )
-            })}
-            {win.blacks.map((k) => {
-              const cap = midiToKeyCap(k.midi, win.startOctave)
-              return (
-                <div
-                  key={k.midi}
-                  className="fp-key fp-key-black"
-                  data-midi={k.midi}
-                  role="button"
-                  tabIndex={-1}
-                  aria-label={noteNameWithOctave(k.midi, 'solfege')}
-                  style={{ left: blackLeft(k.localWhiteIndex, win.whiteCount) }}
-                >
-                  {cap && (
-                    <span className="fp-black-cap" aria-hidden="true">
-                      {cap}
-                    </span>
-                  )}
-                </div>
-              )
-            })}
+          <div className="fp-case-bar">
+            <span className="fp-case-title">Đàn Cầu Vồng</span>
+            <span className="fp-case-range">{win.rangeLabel}</span>
           </div>
-        </div>
-      </section>
+
+          <div
+            className="fp-board"
+            style={
+              {
+                ['--white-count' as string]: win.whiteCount,
+                ['--bw' as string]: `calc(100% / ${win.whiteCount} * 0.62)`,
+              } as CSSProperties
+            }
+          >
+            <div
+              ref={surfaceRef}
+              className="fp-keys"
+              role="group"
+              aria-label="Bàn phím đàn cầu vồng"
+              onContextMenu={(e) => e.preventDefault()}
+            >
+              {win.whites.map((k) => {
+                const cap = midiToKeyCap(k.midi, win.startOctave)
+                return (
+                  <div
+                    key={k.midi}
+                    className="fp-key fp-key-white"
+                    data-midi={k.midi}
+                    data-mid-c={k.midi === MIDI_C4 ? 'true' : undefined}
+                    role="button"
+                    tabIndex={-1}
+                    aria-label={noteNameWithOctave(k.midi, 'solfege')}
+                    style={{ ['--key' as string]: noteColor(k.midi) ?? '#ccc' }}
+                  >
+                    {cap && (
+                      <span className="fp-key-cap" aria-hidden="true">
+                        {cap}
+                      </span>
+                    )}
+                    {k.midi === MIDI_C4 && <span className="fp-mid-dot" aria-hidden="true" />}
+                    <span className="fp-key-name">{formatFullKeyLabel(k.midi, labelMode)}</span>
+                  </div>
+                )
+              })}
+              {win.blacks.map((k) => {
+                const cap = midiToKeyCap(k.midi, win.startOctave)
+                return (
+                  <div
+                    key={k.midi}
+                    className="fp-key fp-key-black"
+                    data-midi={k.midi}
+                    role="button"
+                    tabIndex={-1}
+                    aria-label={noteNameWithOctave(k.midi, 'solfege')}
+                    style={{ left: blackLeft(k.localWhiteIndex, win.whiteCount) }}
+                  >
+                    {cap && (
+                      <span className="fp-black-cap" aria-hidden="true">
+                        {cap}
+                      </span>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {surface === 'xylophone' && (
+        <XylophoneSurface surfaceRef={surfaceRef} win={win} labelMode={labelMode} />
+      )}
+
+      {surface === 'sao' && (
+        <FluteSurface surfaceRef={surfaceRef} win={win} labelMode={labelMode} />
+      )}
+
+      {surface === 'dan-bau' && (
+        <DanBauSurface
+          surfaceRef={surfaceRef}
+          win={win}
+          labelMode={labelMode}
+          activeMidis={activeMidis}
+          lastNote={lastNote}
+        />
+      )}
+
+      {surface === 'percussion' && (
+        <PercussionPads
+          activePercs={activePercs}
+          onPadPress={pressPerc}
+          onPadRelease={releasePerc}
+        />
+      )}
     </div>
   )
 }

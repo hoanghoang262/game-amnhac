@@ -1,16 +1,30 @@
 import { MIDI_C3, MIDI_C4, MIDI_C5, MIDI_C6 } from '@vonhac/core'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { FullPiano } from './FullPiano'
 import {
   codeToMidi,
   codeToOctaveShift,
+  codeToPercId,
   defaultFullStartOctave,
   formatFullKeyLabel,
+  getPlaygroundInstrumentMeta,
+  graduatedRatio,
   isEditableTarget,
   midiToKeyCap,
   midiToStaffNote,
+  PERCUSSION_PADS,
+  PLAYGROUND_INSTRUMENTS,
+  type PlaygroundInstrumentId,
+  percIdToMeta,
+  resolvePlaygroundInstrument,
   shiftFullStartOctave,
   sliceFullOctaveWindow,
 } from './keyboardMap'
+import { LiveBeatStage } from './LiveBeatStage'
+
+const OS_EMOJI_RE = /\p{Extended_Pictographic}/u
 
 describe('full-piano octave window slicing', () => {
   it('defaults to 2 octaves C4..C6 (15 white keys, 10 black keys)', () => {
@@ -106,5 +120,149 @@ describe('full-piano computer keyboard to MIDI mapping', () => {
 
     expect(formatFullKeyLabel(65, 'solfege')).toBe('Pha')
     expect(formatFullKeyLabel(60, 'letter')).toBe('C4')
+  })
+})
+
+describe('5-surface multi-instrument catalog & percussion key mapping', () => {
+  it('exposes the 5 authentic instruments in order without OS emojis', () => {
+    expect(PLAYGROUND_INSTRUMENTS.map((i) => i.id)).toEqual([
+      'piano',
+      'xylophone',
+      'sao',
+      'dan-bau',
+      'percussion',
+    ])
+    expect(PLAYGROUND_INSTRUMENTS.map((i) => i.label)).toEqual([
+      'Đàn piano',
+      'Mộc cầm',
+      'Sáo trúc',
+      'Đàn bầu',
+      'Bộ gõ',
+    ])
+    for (const inst of PLAYGROUND_INSTRUMENTS) {
+      expect(OS_EMOJI_RE.test(inst.label)).toBe(false)
+      expect(OS_EMOJI_RE.test(inst.surfaceLabel)).toBe(false)
+      expect(OS_EMOJI_RE.test(inst.emptyPrompt)).toBe(false)
+      expect(getPlaygroundInstrumentMeta(inst.id)).toEqual(inst)
+    }
+    expect(getPlaygroundInstrumentMeta('percussion').isPercussion).toBe(true)
+    expect(getPlaygroundInstrumentMeta('piano').isPercussion).toBe(false)
+  })
+
+  it('normalizes legacy TimbreId values to the 5 playground surfaces', () => {
+    expect(resolvePlaygroundInstrument(undefined)).toBe('piano')
+    expect(resolvePlaygroundInstrument('piano')).toBe('piano')
+    expect(resolvePlaygroundInstrument('musicbox')).toBe('xylophone')
+    expect(resolvePlaygroundInstrument('xylophone')).toBe('xylophone')
+    expect(resolvePlaygroundInstrument('flute')).toBe('sao')
+    expect(resolvePlaygroundInstrument('sao')).toBe('sao')
+    expect(resolvePlaygroundInstrument('dan-bau')).toBe('dan-bau')
+    expect(resolvePlaygroundInstrument('percussion')).toBe('percussion')
+  })
+
+  it('maps keyboard keys 1–7 (Digit1–Digit7 & Numpad1–Numpad7) to the 7 percussion instruments', () => {
+    expect(PERCUSSION_PADS).toHaveLength(7)
+    expect(PERCUSSION_PADS.map((p) => p.label)).toEqual([
+      'Trống',
+      'Thanh phách',
+      'Song loan',
+      'Tam giác',
+      'Trống lắc',
+      'Vỗ tay',
+      'Giậm chân',
+    ])
+
+    const expected: readonly [string, string, string][] = [
+      ['Digit1', 'Numpad1', 'trong'],
+      ['Digit2', 'Numpad2', 'thanh-phach'],
+      ['Digit3', 'Numpad3', 'song-loan'],
+      ['Digit4', 'Numpad4', 'triangle'],
+      ['Digit5', 'Numpad5', 'tambourine'],
+      ['Digit6', 'Numpad6', 'vo-tay'],
+      ['Digit7', 'Numpad7', 'giam-chan'],
+    ]
+
+    for (const [digit, numpad, percId] of expected) {
+      expect(codeToPercId(digit)).toBe(percId)
+      expect(codeToPercId(numpad)).toBe(percId)
+      const meta = percIdToMeta(percId as (typeof PERCUSSION_PADS)[number]['id'])
+      expect(meta.id).toBe(percId)
+      expect(OS_EMOJI_RE.test(meta.label)).toBe(false)
+      expect(OS_EMOJI_RE.test(meta.soundWord)).toBe(false)
+    }
+
+    expect(codeToPercId('Digit0')).toBeNull()
+    expect(codeToPercId('Digit8')).toBeNull()
+    expect(codeToPercId('KeyA')).toBeNull()
+  })
+
+  it('graduates xylophone bars & bamboo flute pipes monotonically from longest left to shortest right', () => {
+    const ratios = Array.from({ length: 15 }, (_, i) => graduatedRatio(i, 15, 60, 100))
+    expect(ratios[0]).toBe(100)
+    expect(ratios[14]).toBe(60)
+    for (let i = 1; i < ratios.length; i++) {
+      const cur = ratios[i] ?? 0
+      const prev = ratios[i - 1] ?? 0
+      expect(cur).toBeLessThan(prev)
+    }
+    expect(graduatedRatio(0, 1, 60, 100)).toBe(100)
+  })
+})
+
+describe('FullPiano 5-surface rendering & zero-emoji contract', () => {
+  const surfaces: readonly PlaygroundInstrumentId[] = [
+    'piano',
+    'xylophone',
+    'sao',
+    'dan-bau',
+    'percussion',
+  ]
+
+  it('renders 5 distinct playable surfaces with 5 instrument selector cards and zero OS emojis', () => {
+    for (const surface of surfaces) {
+      const html = renderToStaticMarkup(createElement(FullPiano, { initialInstrument: surface }))
+      expect(OS_EMOJI_RE.test(html)).toBe(false)
+      expect(html).toContain(`data-surface="${surface}"`)
+      expect(html).toContain('Đàn piano')
+      expect(html).toContain('Mộc cầm')
+      expect(html).toContain('Sáo trúc')
+      expect(html).toContain('Đàn bầu')
+      expect(html).toContain('Bộ gõ')
+
+      if (surface === 'percussion') {
+        // Octave/sustain/label controls hidden cleanly when Bộ gõ is active
+        expect(html).not.toContain('fp-controls')
+        expect(html).toContain('fp-beat-stage')
+        expect(html).toContain('fp-perc-grid')
+        for (const pad of PERCUSSION_PADS) {
+          expect(html).toContain(`data-perc="${pad.id}"`)
+          expect(html).toContain(pad.label)
+        }
+      } else {
+        // Melodic controls & LiveStaff shown for all 4 melodic surfaces
+        expect(html).toContain('fp-controls')
+        expect(html).toContain('fp-staff-svg')
+        expect(html).toContain('data-midi="60"')
+      }
+    }
+  })
+
+  it('renders LiveBeatStage active hit readout and recent hit trail without OS emojis', () => {
+    const html = renderToStaticMarkup(
+      createElement(LiveBeatStage, {
+        lastHit: { id: 'song-loan', seq: 3 },
+        activePercs: ['song-loan', 'trong'],
+        recentHits: [
+          { id: 'trong', seq: 1 },
+          { id: 'thanh-phach', seq: 2 },
+          { id: 'song-loan', seq: 3 },
+        ],
+      }),
+    )
+    expect(OS_EMOJI_RE.test(html)).toBe(false)
+    expect(html).toContain('Song loan')
+    expect(html).toContain('Cốc!')
+    expect(html).toContain('Gõ cùng lúc 2 nhạc cụ')
+    expect(html).toContain('Nhịp vừa gõ')
   })
 })
