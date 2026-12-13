@@ -45,30 +45,32 @@ function invariants(s: Score) {
   expect(parseStoredScore(toStoredScore(s)).ok).toBe(true)
 }
 
-describe('presets', () => {
-  it('new scores', () => {
+describe('presets (grades 1-5 unlocked)', () => {
+  it('new scores default to v4 with showLyrics=false, showNoteNames=true, meadow decor', () => {
     const a = newScoreFromPreset('lop1')
+    expect(a.version).toBe(4)
     expect(a.timeSig).toBe('2/4')
     expect(a.rhythm).toHaveLength(1)
+    expect(a.showLyrics).toBe(false)
+    expect(a.showNoteNames).toBe(true)
+    expect(a.decor).toEqual({ theme: 'meadow', strokes: [], stickers: [] })
     expect(newScoreFromPreset('lop3', { timeSig: '4/4' }).timeSig).toBe('4/4')
-    expect(newScoreFromPreset('lop1', { timeSig: '4/4' }).timeSig).toBe('2/4')
+    expect(newScoreFromPreset('lop1', { timeSig: '4/4' }).timeSig).toBe('4/4')
+    expect(newScoreFromPreset('lop1', { timeSig: '3/4' }).timeSig).toBe('3/4')
   })
-  it('lop1 refuses values it does not teach, lop3 accepts them', () => {
-    const s1 = blank('lop1')
-    expect(E.insertScoreNote(s1, 0, 0, { p: 60, d: 1 })).toEqual({
-      ok: false,
-      reason: 'not-allowed',
-    })
-    expect(E.insertScoreNote(s1, 0, 0, { p: 60, d: 12 })).toEqual({
-      ok: false,
-      reason: 'not-allowed',
-    })
-    expect(E.insertScoreNote(s1, 0, 0, { p: null, d: 2 })).toEqual({
-      ok: false,
-      reason: 'not-allowed',
-    })
-    expect(E.insertScoreNote(blank('lop2'), 0, 0, { p: null, d: 2 }).ok).toBe(true)
-    expect(E.insertScoreNote(blank('lop3'), 0, 0, { p: 60, d: 1 }).ok).toBe(true)
+  it('all presets unlock full note values, rests, dots, ties, and time signatures', () => {
+    for (const preset of ['lop1', 'lop2', 'lop3'] as const) {
+      const s = newScoreFromPreset(preset, { bars: 4, timeSig: '4/4' })
+      expect(E.insertScoreNote(s, 0, 0, { p: 60, d: 1 }).ok).toBe(true)
+      expect(E.insertScoreNote(s, 0, 0, { p: 60, d: 3 }).ok).toBe(true)
+      expect(E.insertScoreNote(s, 0, 0, { p: 60, d: 6 }).ok).toBe(true)
+      expect(E.insertScoreNote(s, 0, 0, { p: 60, d: 12 }).ok).toBe(true)
+      expect(E.insertScoreNote(s, 0, 0, { p: 60, d: 16 }).ok).toBe(true)
+      expect(E.insertScoreNote(s, 0, 0, { p: null, d: 2 }).ok).toBe(true)
+      expect(E.insertScoreNote(s, 0, 0, { p: null, d: 1 }).ok).toBe(true)
+      expect(E.setTimeSig(blank(preset), '3/4').ok).toBe(true)
+      expect(E.setTimeSig(blank(preset), '4/4').ok).toBe(true)
+    }
   })
 })
 
@@ -102,7 +104,7 @@ describe('melody edits', () => {
     const low = must(E.setScorePitch(s, 0, 0, 57))
     expect(E.movePitch(low, 0, 0, -1)).toEqual({ ok: false, reason: 'range' })
   })
-  it('ties need the same next pitch and vanish when it changes; lop1 refuses ties', () => {
+  it('ties need the same next pitch and vanish when it changes; allowed in all presets', () => {
     let s = blank()
     s = must(E.insertScoreNote(s, 0, 0, { p: 60, d: 8 }))
     s = must(E.insertScoreNote(s, 1, 0, { p: 60, d: 8 }))
@@ -113,8 +115,9 @@ describe('melody edits', () => {
     expect(must(E.toggleTie(s, 0, 0)).melody.bars[0]?.[0]?.tie).toBeUndefined()
     const d = must(E.setScorePitch(s, 1, 0, 62))
     expect(E.toggleTie(d, 0, 0)).toEqual({ ok: false, reason: 'invalid' })
-    const l1 = must(E.insertScoreNote(blank('lop1'), 0, 0, { p: 60, d: 4 }))
-    expect(E.toggleTie(l1, 0, 0)).toEqual({ ok: false, reason: 'not-allowed' })
+    let l1 = must(E.insertScoreNote(blank('lop1'), 0, 0, { p: 60, d: 4 }))
+    l1 = must(E.insertScoreNote(l1, 0, 1, { p: 60, d: 4 }))
+    expect(must(E.toggleTie(l1, 0, 0)).melody.bars[0]?.[0]?.tie).toBe(true)
   })
   it('lyrics per verse, trimmed, dropped with the verse', () => {
     let s = must(E.insertScoreNote(blank(), 0, 0, { p: 60, d: 4 }))
@@ -183,14 +186,84 @@ describe('bars, pickup, signatures', () => {
     s = must(E.deleteScoreNote(s, 0, 0))
     expect(barCount(must(E.setPickup(s, 0)))).toBe(32)
   })
-  it('time signature: preset gate and overflow refusal', () => {
+  it('time signature: allowed in all presets, refuses overflow', () => {
     let s = newScoreFromPreset('lop3', { bars: 4, timeSig: '3/4' })
     s = must(E.insertScoreNote(s, 0, 0, { p: 60, d: 12 }))
     expect(E.setTimeSig(s, '2/4')).toEqual({ ok: false, reason: 'overflow' })
     expect(must(E.setTimeSig(s, '4/4')).timeSig).toBe('4/4')
-    expect(E.setTimeSig(blank('lop1'), '3/4')).toEqual({ ok: false, reason: 'not-allowed' })
+    expect(must(E.setTimeSig(blank('lop1'), '3/4')).timeSig).toBe('3/4')
     const p = must(E.setPickup(newScoreFromPreset('lop3', { timeSig: '4/4' }), 12))
     expect(E.setTimeSig(p, '2/4')).toEqual({ ok: false, reason: 'overflow' })
+  })
+  it('duplicateBar clones melody and rhythm rows, respects pickup and 32-bar limit', () => {
+    let s = blank('lop1', 4)
+    s = must(E.insertScoreNote(s, 0, 0, { p: 60, d: 4 }))
+    s = must(E.setLyric(s, 0, 0, 0, 'Đô'))
+    s = must(E.setRhythmHit(s, 'r1', 0, 0, { d: 4 }))
+    const dup = must(E.duplicateBar(s, 0))
+    expect(barCount(dup)).toBe(5)
+    expect(dup.melody.bars[1]).toEqual([{ p: 60, d: 4, lyric: ['Đô'] }])
+    expect(dup.melody.bars[1]?.[0]).not.toBe(dup.melody.bars[0]?.[0])
+    expect(dup.rhythm[0]?.bars[1]).toEqual([{ d: 4 }])
+    expect(E.duplicateBar(s, 99)).toEqual({ ok: false, reason: 'not-found' })
+    const withPickup = must(E.setPickup(s, 2))
+    expect(E.duplicateBar(withPickup, 0)).toEqual({ ok: false, reason: 'invalid' })
+    expect(E.duplicateBar(blank('lop1', 32), 0)).toEqual({ ok: false, reason: 'limit' })
+    invariants(dup)
+  })
+  it('display toggles and decor stroke/sticker operations', () => {
+    let s = blank('lop1', 4)
+    expect(s.showLyrics).toBe(false)
+    expect(s.showNoteNames).toBe(true)
+    s = E.setShowLyrics(s, true)
+    expect(s.showLyrics).toBe(true)
+    s = E.setShowNoteNames(s, false)
+    expect(s.showNoteNames).toBe(false)
+    s = E.setDecorTheme(s, 'festival')
+    expect(s.decor.theme).toBe('festival')
+
+    s = must(
+      E.addDecorStroke(s, {
+        id: 'stroke-1',
+        color: '#e63946',
+        width: 6,
+        points: [
+          [10, 20],
+          [30, 40],
+        ],
+      }),
+    )
+    expect(s.decor.strokes).toHaveLength(1)
+    expect(
+      E.addDecorStroke(s, { id: 'stroke-1', color: '#000', width: 4, points: [[0, 0]] }),
+    ).toEqual({ ok: false, reason: 'invalid' }) // duplicate id
+    expect(
+      E.addDecorStroke(s, { id: 'bad-color', color: 'url(x)', width: 4, points: [[0, 0]] }),
+    ).toEqual({ ok: false, reason: 'invalid' })
+    expect(E.removeDecorStroke(s, 'missing')).toEqual({ ok: false, reason: 'not-found' })
+    const cleared = E.clearDecorStrokes(s)
+    expect(cleared.decor.strokes).toEqual([])
+    s = must(E.removeDecorStroke(s, 'stroke-1'))
+    expect(s.decor.strokes).toEqual([])
+
+    s = must(E.addDecorSticker(s, { id: 'st1', kind: 'sun', x: 50, y: 60, scale: 1, rot: 0 }))
+    expect(s.decor.stickers).toHaveLength(1)
+    expect(E.addDecorSticker(s, { id: 'st1', kind: 'star', x: 1, y: 1, scale: 1, rot: 0 })).toEqual(
+      { ok: false, reason: 'invalid' },
+    )
+    s = must(E.updateDecorSticker(s, 'st1', { x: 120, scale: 10, rot: -500 }))
+    expect(s.decor.stickers[0]).toEqual({
+      id: 'st1',
+      kind: 'sun',
+      x: 120,
+      y: 60,
+      scale: 3,
+      rot: -180,
+    })
+    expect(E.updateDecorSticker(s, 'missing', { x: 1 })).toEqual({ ok: false, reason: 'not-found' })
+    s = must(E.removeDecorSticker(s, 'st1'))
+    expect(s.decor.stickers).toEqual([])
+    invariants(s)
   })
   it('setters clamp', () => {
     const s = blank()
@@ -238,6 +311,7 @@ describe('property: random edits never break invariants', () => {
           () => E.setTimeSig(s, pick(['2/4', '3/4', '4/4'] as const)),
           () => ({ ok: true, score: E.setVerses(s, pick([1, 2, 3] as const)) }),
           () => E.clearBar(s, bar),
+          () => E.duplicateBar(s, bar),
         ]
         const r = pick(ops)()
         if (r.ok) {

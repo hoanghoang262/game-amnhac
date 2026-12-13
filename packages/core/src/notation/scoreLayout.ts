@@ -60,11 +60,11 @@ export function scoreMetrics(gap = 20, over: Partial<ScoreMetrics> = {}): ScoreM
     sigW: 40 * k,
     barPad: 12 * k,
     endPad: 14 * k,
-    topPad: gap * 1.8,
-    bottomPad: gap * 2.5,
+    topPad: gap * 1.6,
+    bottomPad: gap * 2.3,
     lyricLaneH: gap * 1.3,
-    rhythmRowH: gap * 3.1,
-    systemGap: gap * 0.8,
+    rhythmRowH: gap * 2.8,
+    systemGap: gap * 0.7,
     stemLen: gap * 3.4,
     rhythmStemLen: gap * 1.9,
     headRx: gap * 0.58,
@@ -87,8 +87,10 @@ export interface ScoreLayoutOptions {
   gap?: number
   /** Most normal bars per system (default 4); as many as fit are used. */
   barsPerSystem?: number
-  /** Default 2; reduced to what fits `height`. */
+  /** Default 2; reduced to what fits `height`. Pass `Infinity` (or `scrollable: true`) for 1 continuous vertical sheet. */
   systemsPerPage?: number
+  /** Place all systems on a single scrollable vertical page (equivalent to `systemsPerPage: Infinity`). */
+  scrollable?: boolean
   /** Width estimate of a text at a font size; default 0.6 em per character. */
   textWidth?: (text: string, fontPx: number) => number
   /** Grid of empty positions after a bar's content (for hit-testing; default 2 = eighth). */
@@ -389,13 +391,13 @@ function headerWidth(score: Score, m: ScoreMetrics, first: boolean, hidden = fal
 
 /** Natural width of a system's parts (everything but header and bars) in units of the gap. */
 function systemHeightOf(m: ScoreMetrics, verses: number, rows: number, hidden = false): number {
-  if (hidden) return m.gap * 1.2 + m.gap * 0.4 + rows * m.rhythmRowH + m.systemGap
+  if (hidden) return m.gap * 1.2 + m.gap * 0.35 + rows * m.rhythmRowH + m.systemGap
   return (
     m.topPad +
     m.gap * 4 +
     m.bottomPad +
     verses * m.lyricLaneH +
-    (rows > 0 ? m.gap * 0.4 : 0) +
+    (rows > 0 ? m.gap * 0.35 : 0) +
     rows * m.rhythmRowH +
     m.systemGap
   )
@@ -436,7 +438,10 @@ function barColumns(
   const ns = startTicks(notes)
   notes.forEach((n, i) => {
     let w = 0
-    for (const t of n.lyric ?? []) if (t) w = Math.max(w, textWidth(t, m.lyricFontPx) + m.gap * 0.5)
+    if (score.showLyrics) {
+      for (const t of n.lyric ?? [])
+        if (t) w = Math.max(w, textWidth(t, m.lyricFontPx) + m.gap * 0.5)
+    }
     add(ns[i] as number, n.d, w)
   })
   for (const row of score.rhythm) {
@@ -512,14 +517,22 @@ export function barXTick(bar: Pick<ScoreBarLayout, 'knots' | 'ticks'>, rel: numb
 export function layoutScore(score: Score, opts: ScoreLayoutOptions): ScoreLayout {
   const textWidth = opts.textWidth ?? defaultTextWidth
   const maxBars = Math.max(1, Math.round(opts.barsPerSystem ?? 4))
-  let perPage = Math.max(1, Math.round(opts.systemsPerPage ?? 2))
+  const continuous = opts.scrollable === true || opts.systemsPerPage === Number.POSITIVE_INFINITY
+  let perPage = continuous
+    ? Number.POSITIVE_INFINITY
+    : Math.max(1, Math.round(opts.systemsPerPage ?? 2))
   let gap = opts.gap ?? 20
   const hidden = opts.hideMelody === true && score.rhythm.length > 0
-  const lanes = hidden ? 0 : score.verses
+  const lanes = hidden || !score.showLyrics ? 0 : score.verses
   const rows = score.rhythm.length
   if (opts.height !== undefined) {
     const unit = systemHeightOf(scoreMetrics(1, opts.metrics), lanes, rows, hidden)
-    if (opts.gap === undefined) {
+    if (continuous) {
+      if (opts.gap === undefined) {
+        const g = Math.min(20, opts.height / (2.5 * unit))
+        gap = Math.max(14, Math.floor(g * 2) / 2)
+      }
+    } else if (opts.gap === undefined) {
       const g = Math.min(20, opts.height / (perPage * unit))
       if (g >= 14) gap = Math.floor(g * 2) / 2
       else {
@@ -559,12 +572,13 @@ export function layoutScore(score: Score, opts: ScoreLayoutOptions): ScoreLayout
     if (cursor >= total) break
   }
   const bps = Math.max(...groups.map((g) => g.filter((b) => !(pickup && b === 0)).length), 1)
+  if (continuous) perPage = Math.max(1, groups.length)
 
   const sysH = systemHeightOf(m, lanes, rows, hidden)
   const staffTopLocal = hidden ? m.gap * 1.2 : m.topPad
   const staffBottomLocal = hidden ? staffTopLocal : m.topPad + m.gap * 4
   const lanesTop = hidden ? staffBottomLocal : staffBottomLocal + m.bottomPad
-  const rowsTop = lanesTop + lanes * m.lyricLaneH + (rows > 0 ? m.gap * 0.4 : 0)
+  const rowsTop = lanesTop + lanes * m.lyricLaneH + (rows > 0 ? m.gap * 0.35 : 0)
 
   const systems: ScoreSystemLayout[] = []
   const allBars: ScoreBarLayout[] = []

@@ -2,14 +2,19 @@ import {
   barCapacity,
   DEFAULT_SCORE_BPM,
   DEFAULT_VOLUME,
+  type DecorTheme,
+  defaultScoreDecor,
   type KeySig,
   type PercId,
+  SCORE_DURATIONS,
+  SCORE_FORMAT_VERSION,
+  SCORE_TIME_SIGS,
   type Score,
   type ScorePreset,
   type ScoreTimeSig,
 } from '@vonhac/contracts'
 
-/** What a class level may use while editing (parsing never enforces this). Values are sixteenths. */
+/** Creative tool configuration. All grades 1-5 have full creative tools unlocked (no grade locks). */
 export interface PresetConfig {
   id: ScorePreset
   name: string
@@ -21,34 +26,35 @@ export interface PresetConfig {
   defaultRows: readonly PercId[]
 }
 
+export const ALL_TIME_SIGS: readonly ScoreTimeSig[] = SCORE_TIME_SIGS
+export const ALL_NOTE_VALUES: readonly number[] = SCORE_DURATIONS
+export const ALL_REST_VALUES: readonly number[] = SCORE_DURATIONS
+
 export const PRESETS: Record<ScorePreset, PresetConfig> = {
-  // quarter, eighth, half; quarter rest.
   lop1: {
     id: 'lop1',
     name: 'Lớp 1',
-    timeSigs: ['2/4'],
-    noteValues: [2, 4, 8],
-    restValues: [4],
-    ties: false,
+    timeSigs: ALL_TIME_SIGS,
+    noteValues: ALL_NOTE_VALUES,
+    restValues: ALL_REST_VALUES,
+    ties: true,
     defaultRows: ['trong'],
   },
-  // + 3/4, dotted half, eighth rest (and half rest).
   lop2: {
     id: 'lop2',
     name: 'Lớp 2',
-    timeSigs: ['2/4', '3/4'],
-    noteValues: [2, 4, 8, 12],
-    restValues: [2, 4, 8],
-    ties: false,
+    timeSigs: ALL_TIME_SIGS,
+    noteValues: ALL_NOTE_VALUES,
+    restValues: ALL_REST_VALUES,
+    ties: true,
     defaultRows: ['trong'],
   },
-  // + 4/4, dotted quarter, sixteenth, dotted eighth, whole note, ties.
   lop3: {
     id: 'lop3',
     name: 'Lớp 3',
-    timeSigs: ['2/4', '3/4', '4/4'],
-    noteValues: [1, 2, 3, 4, 6, 8, 12, 16],
-    restValues: [1, 2, 4, 6, 8, 12, 16],
+    timeSigs: ALL_TIME_SIGS,
+    noteValues: ALL_NOTE_VALUES,
+    restValues: ALL_REST_VALUES,
     ties: true,
     defaultRows: ['trong'],
   },
@@ -68,14 +74,23 @@ export interface NewScoreOptions {
   verses?: 1 | 2 | 3
   /** Number of default rhythm rows (0..3); default: the preset's. */
   rhythmRows?: number
+  /** Show lyric lanes below the staff (default false for blank scores). */
+  showLyrics?: boolean
+  /** Show Vietnamese solfège names on noteheads (default true). */
+  showNoteNames?: boolean
+  /** Sheet watercolour background theme (default 'meadow'). */
+  decorTheme?: DecorTheme
 }
 
 const ROW_PALETTE: readonly PercId[] = ['trong', 'thanh-phach', 'song-loan']
 
-/** A blank score for a class level: its first time signature, C major, 8 bars, default rhythm row(s). */
-export function newScoreFromPreset(preset: ScorePreset, opts: NewScoreOptions = {}): Score {
+/** A blank v4 score with all grades 1-5 creative tools unlocked. */
+export function newScoreFromPreset(
+  preset: ScorePreset = 'lop1',
+  opts: NewScoreOptions = {},
+): Score {
   const cfg = PRESETS[preset]
-  const timeSig = opts.timeSig && cfg.timeSigs.includes(opts.timeSig) ? opts.timeSig : '2/4'
+  const timeSig = opts.timeSig ?? '2/4'
   const bars = Math.max(1, Math.min(32, opts.bars ?? 8))
   const want = Math.max(0, Math.min(3, opts.rhythmRows ?? cfg.defaultRows.length))
   const rhythm = Array.from({ length: want }, (_, i) => ({
@@ -86,7 +101,7 @@ export function newScoreFromPreset(preset: ScorePreset, opts: NewScoreOptions = 
   const rows: Record<string, number> = {}
   for (const r of rhythm) rows[r.id] = DEFAULT_VOLUME
   return {
-    version: 3,
+    version: SCORE_FORMAT_VERSION,
     title: opts.title ?? 'Bài hát mới',
     preset,
     timeSig,
@@ -98,7 +113,15 @@ export function newScoreFromPreset(preset: ScorePreset, opts: NewScoreOptions = 
     rhythm,
     transpose: 0,
     volumes: { melody: DEFAULT_VOLUME, rows },
+    showLyrics: opts.showLyrics ?? false,
+    showNoteNames: opts.showNoteNames ?? true,
+    decor: defaultScoreDecor(opts.decorTheme),
   }
+}
+
+/** Create a blank creative studio score (full tools unlocked, no grade locks). */
+export function newCreativeScore(opts: NewScoreOptions = {}): Score {
+  return newScoreFromPreset('lop1', opts)
 }
 
 export { barCapacity }

@@ -1,11 +1,12 @@
 import { FORMAT_KIND, MAX_TITLE_LENGTH, type ParsedStoredPage, parseStoredPage } from './page'
 
 /**
- * Score: stored format v3 of the classroom tool (see docs/contracts/score.md).
- * Ticks are SIXTEENTH notes (quarter = 4). v1/v2 notebook pages are migrated by `parseStoredScore`.
+ * Score: stored format v4 of the creative music studio (see docs/contracts/score.md).
+ * Ticks are SIXTEENTH notes (quarter = 4). v1/v2 notebook pages and v3 scores are migrated by
+ * `parseStoredScore`.
  * The old `TimeSig` ('2/4' | '3/4') of the notebook keeps its name; the score one is `ScoreTimeSig`.
  */
-export const SCORE_FORMAT_VERSION = 3
+export const SCORE_FORMAT_VERSION = 4
 export const DEFAULT_SCORE_TITLE = 'Bài hát mới'
 
 export type ScoreTimeSig = '2/4' | '3/4' | '4/4'
@@ -39,6 +40,69 @@ export const MELODY_INSTRUMENTS: readonly MelodyInstrument[] = [
 export type ScorePreset = 'lop1' | 'lop2' | 'lop3'
 export const SCORE_PRESETS: readonly ScorePreset[] = ['lop1', 'lop2', 'lop3']
 
+export type DecorTheme = 'meadow' | 'festival' | 'minimal'
+export const DECOR_THEMES: readonly DecorTheme[] = ['meadow', 'festival', 'minimal']
+export const DEFAULT_DECOR_THEME: DecorTheme = 'meadow'
+
+export type DecorStickerKind =
+  | 'note'
+  | 'flower'
+  | 'sun'
+  | 'star'
+  | 'bird'
+  | 'butterfly'
+  | 'cloud'
+  | 'rainbow'
+  | 'drum'
+  | 'piano'
+  | 'heart'
+  | 'leaf'
+export const DECOR_STICKER_KINDS: readonly DecorStickerKind[] = [
+  'note',
+  'flower',
+  'sun',
+  'star',
+  'bird',
+  'butterfly',
+  'cloud',
+  'rainbow',
+  'drum',
+  'piano',
+  'heart',
+  'leaf',
+]
+
+export interface DecorStroke {
+  id: string
+  /** CSS color string (hex, rgb/rgba, hsl/hsla, or simple named color). */
+  color: string
+  /** Brush stroke width (1..40). */
+  width: number
+  /** Polyline coordinates `[x, y]`. */
+  points: [number, number][]
+}
+
+export interface DecorSticker {
+  id: string
+  kind: DecorStickerKind
+  x: number
+  y: number
+  scale: number
+  rot: number
+}
+
+export interface ScoreDecor {
+  theme: DecorTheme
+  strokes: DecorStroke[]
+  stickers: DecorSticker[]
+}
+
+export const defaultScoreDecor = (theme: DecorTheme = DEFAULT_DECOR_THEME): ScoreDecor => ({
+  theme,
+  strokes: [],
+  stickers: [],
+})
+
 export interface ScoreNote {
   /** Written MIDI pitch (a natural, 57..79); the key is applied at playback. null = rest. */
   p: number | null
@@ -60,7 +124,7 @@ export interface RhythmRow {
   bars: RhythmHit[][]
 }
 export interface Score {
-  version: 3
+  version: 4
   title: string
   preset: ScorePreset
   timeSig: ScoreTimeSig
@@ -74,6 +138,12 @@ export interface Score {
   rhythm: RhythmRow[]
   transpose: number
   volumes: { melody: number; rows: Record<string, number> }
+  /** Whether lyric lanes are shown under the staff (false by default on blank scores). */
+  showLyrics: boolean
+  /** Whether Vietnamese solfège names (Đô/Rê/Mi/Pha/Son/La/Si) are shown on noteheads. */
+  showNoteNames: boolean
+  /** Sheet theme, background watercolour brush strokes, and decorative stickers. */
+  decor: ScoreDecor
 }
 /** What is written to disk / localStorage: a Score plus the shared file kind. */
 export type StoredScore = Score & { kind: typeof FORMAT_KIND }
@@ -94,6 +164,23 @@ export const TICKS_PER_QUARTER = 4
 /** Every duration a note or hit may have (sixteenths): 16th, 8th, dotted 8th, quarter, dotted quarter, half, dotted half, whole. */
 export const SCORE_DURATIONS: readonly number[] = [1, 2, 3, 4, 6, 8, 12, 16]
 
+export const MAX_DECOR_STROKES = 200
+export const MAX_DECOR_POINTS_PER_STROKE = 500
+export const MAX_DECOR_STICKERS = 60
+export const MIN_DECOR_STROKE_WIDTH = 1
+export const MAX_DECOR_STROKE_WIDTH = 40
+export const MIN_DECOR_STICKER_SCALE = 0.25
+export const MAX_DECOR_STICKER_SCALE = 3
+export const MIN_DECOR_STICKER_ROT = -180
+export const MAX_DECOR_STICKER_ROT = 180
+export const MAX_DECOR_ID_LENGTH = 32
+export const MAX_DECOR_COLOR_LENGTH = 32
+export const MIN_DECOR_COORD = -2000
+export const MAX_DECOR_COORD = 20000
+
+const DECOR_ID_RX = /^[a-zA-Z0-9_-]{1,32}$/
+const DECOR_COLOR_RX = /^(#[0-9a-fA-F]{3,8}|(rgb|rgba|hsl|hsla)\([0-9.,%\s/]+\)|[a-zA-Z]{3,20})$/
+
 /** Capacity of a full bar in sixteenths: 2/4 -> 8, 3/4 -> 12, 4/4 -> 16. */
 export function barCapacity(sig: ScoreTimeSig): number {
   return sig === '2/4' ? 8 : sig === '3/4' ? 12 : 16
@@ -113,6 +200,21 @@ export function isMelodyInstrument(v: unknown): v is MelodyInstrument {
 }
 export function isScorePreset(v: unknown): v is ScorePreset {
   return v === 'lop1' || v === 'lop2' || v === 'lop3'
+}
+export function isDecorTheme(v: unknown): v is DecorTheme {
+  return v === 'meadow' || v === 'festival' || v === 'minimal'
+}
+export function isDecorStickerKind(v: unknown): v is DecorStickerKind {
+  return typeof v === 'string' && (DECOR_STICKER_KINDS as readonly string[]).includes(v)
+}
+export function isDecorId(v: unknown): v is string {
+  return typeof v === 'string' && DECOR_ID_RX.test(v)
+}
+export function isDecorColor(v: unknown): v is string {
+  return typeof v === 'string' && v.length <= MAX_DECOR_COLOR_LENGTH && DECOR_COLOR_RX.test(v)
+}
+export function isDecorCoord(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= MIN_DECOR_COORD && v <= MAX_DECOR_COORD
 }
 export function isScoreDuration(v: unknown): v is number {
   return typeof v === 'number' && SCORE_DURATIONS.includes(v)
@@ -136,10 +238,12 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
+const hasAnyLyric = (bars: readonly ScoreNote[][]): boolean =>
+  bars.some((bar) => bar.some((n) => n.lyric?.some((s) => typeof s === 'string' && s !== '')))
+
 /**
- * Structural validation of unknown data (storage or an imported file) into a v3 Score. Accepts v3
- * and migrates v1/v2 notebook pages. Never throws. Preset rules (which values a class may use) are
- * NOT checked here: any valid score opens, the preset only guides editing.
+ * Structural validation of unknown data (storage or an imported file) into a v4 Score. Accepts v4
+ * and migrates v1/v2 notebook pages and v3 scores. Never throws.
  */
 export function parseStoredScore(data: unknown): ScoreParseResult {
   try {
@@ -161,7 +265,7 @@ function parseUnsafe(data: unknown): ScoreParseResult {
     const old = parseStoredPage(data)
     return old.ok ? migrateStoredPage(old.page) : fail(old.error)
   }
-  return parseV3(data)
+  return parseV3OrV4(data, version)
 }
 
 /** Migration of a parsed v1/v2 notebook page: eighth ticks x2, level -> preset, one melody track. */
@@ -185,7 +289,7 @@ export function migrateStoredPage(page: ParsedStoredPage): ScoreParseResult {
   return {
     ok: true,
     score: {
-      version: 3,
+      version: SCORE_FORMAT_VERSION,
       title: page.title,
       preset: page.level === 1 ? 'lop1' : page.level === 2 ? 'lop2' : 'lop3',
       timeSig: page.timeSig,
@@ -200,11 +304,92 @@ export function migrateStoredPage(page: ParsedStoredPage): ScoreParseResult {
       rhythm: [],
       transpose: 0,
       volumes: { melody: DEFAULT_VOLUME, rows: {} },
+      showLyrics: false,
+      showNoteNames: true,
+      decor: defaultScoreDecor(),
     },
   }
 }
 
-function parseV3(data: Record<string, unknown>): ScoreParseResult {
+function parseDecor(raw: unknown): { ok: true; decor: ScoreDecor } | { ok: false; error: string } {
+  if (!isObject(raw)) return { ok: false, error: 'Trang trí không hợp lệ.' }
+  if (!isDecorTheme(raw.theme)) return { ok: false, error: 'Chủ đề trang trí không hợp lệ.' }
+
+  if (!Array.isArray(raw.strokes) || raw.strokes.length > MAX_DECOR_STROKES) {
+    return { ok: false, error: 'Nét vẽ trang trí không hợp lệ.' }
+  }
+  const strokes: DecorStroke[] = []
+  const strokeIds = new Set<string>()
+  for (const item of raw.strokes as unknown[]) {
+    if (!isObject(item)) return { ok: false, error: 'Nét vẽ trang trí không hợp lệ.' }
+    if (!isDecorId(item.id) || strokeIds.has(item.id)) {
+      return { ok: false, error: 'Nét vẽ trang trí không hợp lệ.' }
+    }
+    strokeIds.add(item.id)
+    if (!isDecorColor(item.color)) return { ok: false, error: 'Màu nét vẽ không hợp lệ.' }
+    if (
+      !isNum(item.width) ||
+      item.width < MIN_DECOR_STROKE_WIDTH ||
+      item.width > MAX_DECOR_STROKE_WIDTH
+    ) {
+      return { ok: false, error: 'Cỡ nét vẽ không hợp lệ.' }
+    }
+    if (
+      !Array.isArray(item.points) ||
+      item.points.length < 1 ||
+      item.points.length > MAX_DECOR_POINTS_PER_STROKE
+    ) {
+      return { ok: false, error: 'Toạ độ nét vẽ không hợp lệ.' }
+    }
+    const points: [number, number][] = []
+    for (const pt of item.points as unknown[]) {
+      if (!Array.isArray(pt) || pt.length !== 2 || !isDecorCoord(pt[0]) || !isDecorCoord(pt[1])) {
+        return { ok: false, error: 'Toạ độ nét vẽ không hợp lệ.' }
+      }
+      points.push([pt[0], pt[1]])
+    }
+    strokes.push({ id: item.id, color: item.color, width: item.width, points })
+  }
+
+  if (!Array.isArray(raw.stickers) || raw.stickers.length > MAX_DECOR_STICKERS) {
+    return { ok: false, error: 'Hình dán trang trí không hợp lệ.' }
+  }
+  const stickers: DecorSticker[] = []
+  const stickerIds = new Set<string>()
+  for (const item of raw.stickers as unknown[]) {
+    if (!isObject(item)) return { ok: false, error: 'Hình dán trang trí không hợp lệ.' }
+    if (!isDecorId(item.id) || stickerIds.has(item.id)) {
+      return { ok: false, error: 'Hình dán trang trí không hợp lệ.' }
+    }
+    stickerIds.add(item.id)
+    if (!isDecorStickerKind(item.kind)) return { ok: false, error: 'Loại hình dán không hợp lệ.' }
+    if (!isDecorCoord(item.x) || !isDecorCoord(item.y)) {
+      return { ok: false, error: 'Vị trí hình dán không hợp lệ.' }
+    }
+    if (
+      !isNum(item.scale) ||
+      item.scale < MIN_DECOR_STICKER_SCALE ||
+      item.scale > MAX_DECOR_STICKER_SCALE
+    ) {
+      return { ok: false, error: 'Kích thước hình dán không hợp lệ.' }
+    }
+    if (!isNum(item.rot) || item.rot < MIN_DECOR_STICKER_ROT || item.rot > MAX_DECOR_STICKER_ROT) {
+      return { ok: false, error: 'Góc xoay hình dán không hợp lệ.' }
+    }
+    stickers.push({
+      id: item.id,
+      kind: item.kind,
+      x: item.x,
+      y: item.y,
+      scale: item.scale,
+      rot: item.rot,
+    })
+  }
+
+  return { ok: true, decor: { theme: raw.theme, strokes, stickers } }
+}
+
+function parseV3OrV4(data: Record<string, unknown>, version: number): ScoreParseResult {
   const { timeSig, key, preset } = data
   if (!isScoreTimeSig(timeSig)) return fail('Nhịp không hợp lệ.')
   if (!isKeySig(key)) return fail('Giọng không hợp lệ.')
@@ -319,9 +504,33 @@ function parseV3(data: Record<string, unknown>): ScoreParseResult {
   const rows: Record<string, number> = {}
   for (const r of rhythm) rows[r.id] = unit(rowVols[r.id])
 
+  let showLyrics: boolean
+  let showNoteNames: boolean
+  let decor: ScoreDecor
+  if (version === 3) {
+    showLyrics = hasAnyLyric(bars)
+    showNoteNames = true
+    decor = defaultScoreDecor()
+  } else {
+    if (data.showLyrics === undefined) showLyrics = false
+    else if (typeof data.showLyrics === 'boolean') showLyrics = data.showLyrics
+    else return fail('Hiển thị lời không hợp lệ.')
+
+    if (data.showNoteNames === undefined) showNoteNames = true
+    else if (typeof data.showNoteNames === 'boolean') showNoteNames = data.showNoteNames
+    else return fail('Hiển thị tên nốt không hợp lệ.')
+
+    if (data.decor === undefined) decor = defaultScoreDecor()
+    else {
+      const d = parseDecor(data.decor)
+      if (!d.ok) return fail(d.error)
+      decor = d.decor
+    }
+  }
+
   const title = data.title
   const score: Score = {
-    version: 3,
+    version: SCORE_FORMAT_VERSION,
     title: typeof title === 'string' ? title.slice(0, MAX_TITLE_LENGTH) : DEFAULT_SCORE_TITLE,
     preset,
     timeSig,
@@ -333,6 +542,9 @@ function parseV3(data: Record<string, unknown>): ScoreParseResult {
     rhythm,
     transpose,
     volumes: { melody: unit(vol.melody), rows },
+    showLyrics,
+    showNoteNames,
+    decor,
   }
   if (typeof data.tempoWord === 'string' && data.tempoWord !== '') {
     score.tempoWord = data.tempoWord.slice(0, 40)

@@ -1,9 +1,22 @@
 import {
   barCapacity,
   DEFAULT_VOLUME,
+  type DecorSticker,
+  type DecorStroke,
+  type DecorTheme,
+  isDecorColor,
+  isDecorCoord,
+  isDecorId,
+  isDecorStickerKind,
   isScoreDuration,
   isWrittenPitch,
   type KeySig,
+  MAX_DECOR_POINTS_PER_STROKE,
+  MAX_DECOR_STICKER_ROT,
+  MAX_DECOR_STICKER_SCALE,
+  MAX_DECOR_STICKERS,
+  MAX_DECOR_STROKE_WIDTH,
+  MAX_DECOR_STROKES,
   MAX_PITCH,
   MAX_RHYTHM_ROWS,
   MAX_SCORE_BARS,
@@ -11,6 +24,9 @@ import {
   MAX_SYLLABLE_LENGTH,
   MAX_TRANSPOSE,
   type MelodyInstrument,
+  MIN_DECOR_STICKER_ROT,
+  MIN_DECOR_STICKER_SCALE,
+  MIN_DECOR_STROKE_WIDTH,
   MIN_PITCH,
   MIN_SCORE_BPM,
   MIN_TRANSPOSE,
@@ -232,13 +248,15 @@ export function setLyric(
   if (t !== null && t.length > MAX_SYLLABLE_LENGTH) return refuse('invalid')
   const ly = Array.from({ length: s.verses }, (_, v) => old.lyric?.[v] ?? null)
   ly[verse] = t === '' ? null : t
-  return ok(
-    setMelodyBar(
+  const showLyrics = t !== null && t !== '' ? true : s.showLyrics
+  return ok({
+    ...setMelodyBar(
       s,
       bar,
       (s.melody.bars[bar] as ScoreNote[]).map((n, i) => (i === index ? { ...n, lyric: ly } : n)),
     ),
-  )
+    showLyrics,
+  })
 }
 
 // ---- rhythm rows ----
@@ -402,6 +420,37 @@ export function clearBar(s: Score, bar: number): ScoreResult {
   })
 }
 
+/** Duplicate a normal bar right after itself (melody + every rhythm row). */
+export function duplicateBar(s: Score, bar: number): ScoreResult {
+  const srcMelody = s.melody.bars[bar]
+  if (!srcMelody) return refuse('not-found')
+  if (hasPickup(s) && bar === 0) return refuse('invalid')
+  if (normalBars(s) >= MAX_SCORE_BARS) return refuse('limit')
+  const cloneNote = (n: ScoreNote): ScoreNote => {
+    const out: ScoreNote = { p: n.p, d: n.d }
+    if (n.tie) out.tie = true
+    if (n.lyric) out.lyric = [...n.lyric]
+    return out
+  }
+  const cloneHit = (h: RhythmHit): RhythmHit => ({ ...h })
+  const dupMelody = srcMelody.map(cloneNote)
+  const at = bar + 1
+  return ok({
+    ...s,
+    melody: {
+      ...s.melody,
+      bars: [...s.melody.bars.slice(0, at), dupMelody, ...s.melody.bars.slice(at)],
+    },
+    rhythm: s.rhythm.map((r) => {
+      const dupHits = (r.bars[bar] ?? []).map(cloneHit)
+      return {
+        ...r,
+        bars: [...r.bars.slice(0, at), dupHits, ...r.bars.slice(at)],
+      }
+    }),
+  })
+}
+
 /** Set the pickup (anacrusis) length in sixteenths; 0 removes it (only while it is empty). */
 export function setPickup(s: Score, ticks: number): ScoreResult {
   const cap = barCapacity(s.timeSig)
@@ -482,6 +531,133 @@ export function setVolume(s: Score, target: 'melody' | string, v: number): Score
 /** Number of verses; lyrics of dropped verses are removed. */
 export function setVerses(s: Score, verses: 1 | 2 | 3): Score {
   return normalize({ ...s, verses })
+}
+
+// ---- display & creative decor ----
+
+export const setShowLyrics = (s: Score, showLyrics: boolean): Score => ({ ...s, showLyrics })
+
+export const setShowNoteNames = (s: Score, showNoteNames: boolean): Score => ({
+  ...s,
+  showNoteNames,
+})
+
+export const setDecorTheme = (s: Score, theme: DecorTheme): Score => ({
+  ...s,
+  decor: { ...s.decor, theme },
+})
+
+export function addDecorStroke(s: Score, stroke: DecorStroke): ScoreResult {
+  if (s.decor.strokes.length >= MAX_DECOR_STROKES) return refuse('limit')
+  if (
+    !isDecorId(stroke.id) ||
+    s.decor.strokes.some((x) => x.id === stroke.id) ||
+    !isDecorColor(stroke.color) ||
+    !Number.isFinite(stroke.width) ||
+    stroke.width < MIN_DECOR_STROKE_WIDTH ||
+    stroke.width > MAX_DECOR_STROKE_WIDTH ||
+    !Array.isArray(stroke.points) ||
+    stroke.points.length < 1 ||
+    stroke.points.length > MAX_DECOR_POINTS_PER_STROKE
+  ) {
+    return refuse('invalid')
+  }
+  const points: [number, number][] = []
+  for (const pt of stroke.points) {
+    if (!Array.isArray(pt) || pt.length !== 2 || !isDecorCoord(pt[0]) || !isDecorCoord(pt[1])) {
+      return refuse('invalid')
+    }
+    points.push([pt[0], pt[1]])
+  }
+  const cloned: DecorStroke = {
+    id: stroke.id,
+    color: stroke.color,
+    width: stroke.width,
+    points,
+  }
+  return ok({
+    ...s,
+    decor: { ...s.decor, strokes: [...s.decor.strokes, cloned] },
+  })
+}
+
+export function removeDecorStroke(s: Score, strokeId: string): ScoreResult {
+  if (!s.decor.strokes.some((x) => x.id === strokeId)) return refuse('not-found')
+  return ok({
+    ...s,
+    decor: { ...s.decor, strokes: s.decor.strokes.filter((x) => x.id !== strokeId) },
+  })
+}
+
+export const clearDecorStrokes = (s: Score): Score => ({
+  ...s,
+  decor: { ...s.decor, strokes: [] },
+})
+
+export function addDecorSticker(s: Score, sticker: DecorSticker): ScoreResult {
+  if (s.decor.stickers.length >= MAX_DECOR_STICKERS) return refuse('limit')
+  if (
+    !isDecorId(sticker.id) ||
+    s.decor.stickers.some((x) => x.id === sticker.id) ||
+    !isDecorStickerKind(sticker.kind) ||
+    !isDecorCoord(sticker.x) ||
+    !isDecorCoord(sticker.y) ||
+    !Number.isFinite(sticker.scale) ||
+    sticker.scale < MIN_DECOR_STICKER_SCALE ||
+    sticker.scale > MAX_DECOR_STICKER_SCALE ||
+    !Number.isFinite(sticker.rot) ||
+    sticker.rot < MIN_DECOR_STICKER_ROT ||
+    sticker.rot > MAX_DECOR_STICKER_ROT
+  ) {
+    return refuse('invalid')
+  }
+  return ok({
+    ...s,
+    decor: { ...s.decor, stickers: [...s.decor.stickers, { ...sticker }] },
+  })
+}
+
+export type DecorStickerPatch = Partial<Pick<DecorSticker, 'kind' | 'x' | 'y' | 'scale' | 'rot'>>
+
+export function updateDecorSticker(
+  s: Score,
+  stickerId: string,
+  patch: DecorStickerPatch,
+): ScoreResult {
+  const existing = s.decor.stickers.find((x) => x.id === stickerId)
+  if (!existing) return refuse('not-found')
+  if (patch.kind !== undefined && !isDecorStickerKind(patch.kind)) return refuse('invalid')
+  if (patch.x !== undefined && !isDecorCoord(patch.x)) return refuse('invalid')
+  if (patch.y !== undefined && !isDecorCoord(patch.y)) return refuse('invalid')
+  if (patch.scale !== undefined && !Number.isFinite(patch.scale)) return refuse('invalid')
+  if (patch.rot !== undefined && !Number.isFinite(patch.rot)) return refuse('invalid')
+  const next: DecorSticker = {
+    ...existing,
+    ...(patch.kind !== undefined ? { kind: patch.kind } : {}),
+    ...(patch.x !== undefined ? { x: patch.x } : {}),
+    ...(patch.y !== undefined ? { y: patch.y } : {}),
+    ...(patch.scale !== undefined
+      ? { scale: Math.max(MIN_DECOR_STICKER_SCALE, Math.min(MAX_DECOR_STICKER_SCALE, patch.scale)) }
+      : {}),
+    ...(patch.rot !== undefined
+      ? { rot: Math.max(MIN_DECOR_STICKER_ROT, Math.min(MAX_DECOR_STICKER_ROT, patch.rot)) }
+      : {}),
+  }
+  return ok({
+    ...s,
+    decor: {
+      ...s.decor,
+      stickers: s.decor.stickers.map((x) => (x.id === stickerId ? next : x)),
+    },
+  })
+}
+
+export function removeDecorSticker(s: Score, stickerId: string): ScoreResult {
+  if (!s.decor.stickers.some((x) => x.id === stickerId)) return refuse('not-found')
+  return ok({
+    ...s,
+    decor: { ...s.decor, stickers: s.decor.stickers.filter((x) => x.id !== stickerId) },
+  })
 }
 
 export type LyricLineResult =

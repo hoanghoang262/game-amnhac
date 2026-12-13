@@ -77,9 +77,14 @@ export function setVerseText(s: Score, verse: number, text: string): VerseTextRe
       return ly.length > 0 && n.p !== null ? { ...rest, lyric: ly } : rest
     }),
   )
+  const wroteLyric = slots.length > 0 && words.some((w) => w !== LYRIC_SKIP)
   return {
     ok: true,
-    score: { ...s, melody: { ...s.melody, bars } },
+    score: {
+      ...s,
+      melody: { ...s.melody, bars },
+      showLyrics: wroteLyric ? true : s.showLyrics,
+    },
     leftover: Math.max(0, words.length - slots.length),
   }
 }

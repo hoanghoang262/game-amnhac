@@ -369,3 +369,60 @@ describe('rhythm-only view', () => {
     expect(none.melodyHidden).toBe(false)
   })
 })
+
+describe('V5 scrollable sheet & showLyrics toggle', () => {
+  it('omits lyric lanes when showLyrics is false (no ghost Lời 1 space)', async () => {
+    const { setShowLyrics } = await import('../score/edit')
+    const blank = newScoreFromPreset('lop1', { bars: 8, rhythmRows: 1 })
+    expect(blank.showLyrics).toBe(false)
+    const off = layoutScore(blank, { width: 1000, gap: 16 })
+    const on = layoutScore(setShowLyrics(blank, true), { width: 1000, gap: 16 })
+    expect(off.systems[0]?.lyricLanes).toEqual([])
+    expect(on.systems[0]?.lyricLanes).toHaveLength(1)
+    expect(off.systemHeight).toBeLessThan(on.systemHeight)
+
+    // Even when a song has lyrics stored, toggling showLyrics=false hides lanes & lyrics cleanly
+    const songOff = layoutScore(setShowLyrics(songScore(8), false), { width: 1000, gap: 16 })
+    expect(songOff.systems[0]?.lyricLanes).toEqual([])
+    expect(songOff.systems[0]?.lyrics).toEqual([])
+  })
+
+  it('systemsPerPage: Infinity and scrollable: true put all systems on 1 continuous page', () => {
+    const s = songScore(16)
+    const L1 = layoutScore(s, {
+      width: 1000,
+      height: 540,
+      systemsPerPage: Number.POSITIVE_INFINITY,
+    })
+    const L2 = layoutScore(s, { width: 1000, height: 540, scrollable: true })
+    expect(L1).toEqual(L2)
+    expect(L1.pages).toHaveLength(1)
+    expect(L1.systems).toHaveLength(4)
+    expect(L1.pages[0]?.systems).toHaveLength(4)
+    expect(L1.systemsPerPage).toBe(4)
+    expect(L1.pages[0]?.height).toBeCloseTo(L1.systemHeight * 4)
+    L1.systems.forEach((sys, i) => {
+      expect(sys.page).toBe(0)
+      expect(sys.indexInPage).toBe(i)
+      expect(sys.y).toBeCloseTo(i * L1.systemHeight)
+    })
+    // Hit testing works on system 3 (bottom of scrollable sheet)
+    const sys3 = L1.systems[3] as (typeof L1.systems)[number]
+    const n = sys3.notes[0] as (typeof sys3.notes)[number]
+    expect(systemAtY(L1, 0, sys3.y + 10)?.index).toBe(3)
+    expect(hitTestScore(L1, 0, n.x, n.y)).toMatchObject({
+      kind: 'note',
+      bar: n.bar,
+      index: n.index,
+    })
+  })
+
+  it('fits 2-3 systems (8-12 bars) gracefully on a 1280x720 / 1366x768 creative stage', () => {
+    const s = newScoreFromPreset('lop1', { bars: 12, rhythmRows: 1 })
+    const L = layoutScore(s, { width: 960, height: 540, scrollable: true })
+    expect(L.systems).toHaveLength(3)
+    expect(L.metrics.gap).toBeGreaterThanOrEqual(15)
+    // At least 2.5 systems (10+ bars) visible in 540px vertical viewport
+    expect(540 / L.systemHeight).toBeGreaterThanOrEqual(2.5)
+  })
+})
