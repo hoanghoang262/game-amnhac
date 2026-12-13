@@ -680,7 +680,7 @@ const HERO_CHARACTERS: readonly HeroCharacter[] = [
   {
     id: 'tambourine',
     name: 'Bé Lắc chuông',
-    role: 'Tambourine',
+    role: 'Trống lắc tay',
     avatar: charTambourine,
     accent: '#ec4899',
     speech: 'Xèng xèng! Lắc trống chuông giữ nhịp cùng lớp mình nào!',
@@ -716,8 +716,8 @@ const HERO_CHARACTERS: readonly HeroCharacter[] = [
   },
   {
     id: 'maracas',
-    name: 'Bé Lục lạc',
-    role: 'Maracas',
+    name: 'Bé Xúc xắc',
+    role: 'Xúc xắc',
     avatar: charMaracas,
     accent: '#f59e0b',
     speech: 'Xào xạc vui tai! Ghép tiết tấu cầu vồng thật dễ luôn!',
@@ -731,7 +731,7 @@ const HERO_CHARACTERS: readonly HeroCharacter[] = [
   {
     id: 'triangle',
     name: 'Bé Kẻng tam giác',
-    role: 'Triangle',
+    role: 'Kẻng tam giác',
     avatar: charTriangle,
     accent: '#8b5cf6',
     speech: 'Keng keng trong trẻo! Chạm thêm nốt nhạc để nghe giai điệu nhé!',
