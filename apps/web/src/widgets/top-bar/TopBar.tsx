@@ -30,7 +30,28 @@ function SaveSvg() {
   )
 }
 
-export type StudioMode = 'compose' | 'piano' | 'library'
+/** Clean custom SVG Home glyph (zero OS emoji). */
+function HomeSvg() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={20}
+      height={20}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.1}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 10.5 L12 3 L21 10.5" />
+      <path d="M5.5 9.5 V19.5 A1 1 0 0 0 6.5 20.5 H17.5 A1 1 0 0 0 18.5 19.5 V9.5" />
+      <path d="M9.5 20.5 V14.5 H14.5 V20.5" />
+    </svg>
+  )
+}
+
+export type StudioMode = 'home' | 'compose' | 'piano' | 'library'
 
 export interface TopBarProps {
   mode: StudioMode
@@ -41,7 +62,8 @@ export interface TopBarProps {
   mobileToolboxOpen?: boolean
 }
 
-const MODES: { id: StudioMode; icon: IconName; label: string }[] = [
+const MODES: { id: StudioMode; icon?: IconName; label: string }[] = [
+  { id: 'home', label: 'Trang chủ' },
   { id: 'compose', icon: 'not-nhac', label: 'Sáng tác' },
   { id: 'piano', icon: 'dan', label: 'Nhạc cụ' },
   { id: 'library', icon: 'kho-bai-hat', label: 'Thư viện' },
@@ -123,15 +145,19 @@ export function TopBar({
   }
 
   const handleMascotClick = () => {
-    if (mode !== 'compose') {
-      onMode('compose')
-      return
-    }
     void audio.unlock()
     const t = audio.now() + 0.01
+    if (mode !== 'home') {
+      audio.noteWith('xylophone', 72, t, 0.14)
+      audio.noteWith('xylophone', 76, t + 0.08, 0.14)
+      audio.noteWith('xylophone', 79, t + 0.16, 0.2)
+      onMode('home')
+      return
+    }
     audio.noteWith('sao', 72, t, 0.14)
     audio.noteWith('sao', 76, t + 0.12, 0.14)
     audio.noteWith('sao', 79, t + 0.24, 0.22)
+    audio.noteWith('xylophone', 84, t + 0.34, 0.24)
   }
 
   return (
@@ -159,7 +185,9 @@ export function TopBar({
         </button>
 
         <div className="tb-brand-stack">
-          {editingTitle ? (
+          {mode === 'home' ? (
+            <span className="tb-brand-name">Vở Nhạc Sáng Tạo</span>
+          ) : editingTitle ? (
             <input
               ref={titleInputRef}
               type="text"
@@ -216,35 +244,37 @@ export function TopBar({
             aria-label={m.label}
             onClick={() => onMode(m.id)}
           >
-            <Icon name={m.icon} size={20} />
+            {m.icon ? <Icon name={m.icon} size={20} /> : <HomeSvg />}
             <span className="tb-mode-label">{m.label}</span>
           </button>
         ))}
       </div>
 
       <div className="tb-right">
-        <div className="tb-history">
-          <button
-            type="button"
-            className="tb-btn"
-            aria-label="Hoàn tác"
-            title="Hoàn tác (Ctrl+Z)"
-            disabled={!canUndo}
-            onClick={undo}
-          >
-            <Icon name="hoan-tac" size={24} />
-          </button>
-          <button
-            type="button"
-            className="tb-btn"
-            aria-label="Làm lại"
-            title="Làm lại (Ctrl+Y)"
-            disabled={!canRedo}
-            onClick={redo}
-          >
-            <Icon name="lam-lai" size={24} />
-          </button>
-        </div>
+        {mode !== 'home' && (
+          <div className="tb-history">
+            <button
+              type="button"
+              className="tb-btn"
+              aria-label="Hoàn tác"
+              title="Hoàn tác (Ctrl+Z)"
+              disabled={!canUndo}
+              onClick={undo}
+            >
+              <Icon name="hoan-tac" size={24} />
+            </button>
+            <button
+              type="button"
+              className="tb-btn"
+              aria-label="Làm lại"
+              title="Làm lại (Ctrl+Y)"
+              disabled={!canRedo}
+              onClick={redo}
+            >
+              <Icon name="lam-lai" size={24} />
+            </button>
+          </div>
+        )}
 
         {mode === 'compose' && (
           <button

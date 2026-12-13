@@ -2,7 +2,7 @@ import type { DecorSticker, DecorStickerKind, DecorStroke, KeySig, Score } from 
 import { ART } from '@/shared/assets/art'
 import { type ExportRect, type ExportSheetLayout, themeExportPalette } from './layout'
 
-export const EXPORT_CREDIT_LINE = 'Trường Tiểu học Thị trấn An Lão · Giáo viên: Nguyễn Thị Thúy'
+export const EXPORT_CREDIT_LINE = 'Trường Tiểu học Lê Chân · Giáo viên: Nguyễn Thị Thúy'
 
 const KEY_LABELS: Record<KeySig, string> = {
   C: 'Đô trưởng',

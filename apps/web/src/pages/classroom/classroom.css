@@ -1,16 +1,8 @@
 /* V8 Vibrant Elementary Shell Overrides & 66px TopBar Sync (loaded before studio.css, so use high specificity) */
 
 .classroom-app.studio-app {
-  /* Sunny vibrant blue sky + lush colourful meadow (no dull washed-out cream haze!) */
-  --bg-canvas:
-    linear-gradient(
-      180deg,
-      rgba(126, 214, 255, 0.28) 0%,
-      rgba(225, 246, 255, 0.08) 32%,
-      rgba(255, 255, 255, 0) 56%,
-      rgba(116, 200, 74, 0.1) 100%
-    ),
-    var(--art-backdrop) center bottom / cover no-repeat;
+  /* Soft harmonious sunny pastel sky-to-cream storybook canvas (no clashing grass seam!) */
+  --bg-canvas: linear-gradient(180deg, #d7f0ff 0%, #ecf8ff 34%, #fff9ec 74%, #f1f8e9 100%);
   --paper: var(--v8-sheet-white, #fffefb);
   --paper-edge: #e2cfa9;
   --paper-border: #dfcaa1;
@@ -66,6 +58,7 @@
 
 /* Sync 66px TopBar height across all modes so 54px logo never clips or overlaps */
 .classroom-app.studio-app .studio-shell.classroom,
+.classroom-app.studio-app .studio-shell[data-mode="home"],
 .classroom-app.studio-app .studio-shell[data-mode="piano"],
 .classroom-app.studio-app .studio-shell[data-mode="library"] {
   position: relative;
@@ -74,17 +67,20 @@
 }
 
 .classroom-app.studio-app .studio-shell::before {
-  filter: saturate(1.16) brightness(1.03);
-}
-
-.classroom-app.studio-app[data-theme="minimal"] .studio-shell::before,
-[data-contrast="high"] .classroom-app.studio-app .studio-shell::before {
   filter: none;
 }
 
 .classroom-app.studio-app .studio-workspace,
 .classroom-app.studio-app .studio-full-area {
   height: calc(100dvh - 66px);
+}
+
+.classroom-app.studio-app .studio-home-area {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scroll-snap-type: y proximity;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Honey-oak wooden tray column: 72px collapsed rail <-> 258px tray (+ 16px framing gutter) */

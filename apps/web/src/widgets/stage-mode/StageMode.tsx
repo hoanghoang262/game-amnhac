@@ -79,13 +79,15 @@ export function StageMode({
           <img
             className="stage-logo"
             src={logo128}
-            alt="Trường Tiểu học Thị trấn An Lão · Cô Nguyễn Thị Thúy"
+            alt="Trường Tiểu học Lê Chân · Giáo viên: Nguyễn Thị Thúy"
             width={32}
             height={32}
           />
           <div className="stage-title-group">
             <span className="stage-title">{title || 'Bài hát mới'}</span>
-            <span className="stage-subtitle">Trường TH Thị trấn An Lão · Cô Nguyễn Thị Thúy</span>
+            <span className="stage-subtitle">
+              Trường Tiểu học Lê Chân · Giáo viên: Nguyễn Thị Thúy
+            </span>
           </div>
         </div>
         <div className="stage-top-pill">

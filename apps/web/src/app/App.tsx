@@ -15,7 +15,7 @@ import { useShortcuts } from './shortcuts'
  * Call `initLibrary()` before the first render so the last score is open.
  */
 export function App() {
-  const [mode, setMode] = useState<StudioMode>('compose')
+  const [mode, setMode] = useState<StudioMode>('home')
   const [stageOpen, setStageOpen] = useState(false)
   const [openTab, setOpenTab] = useState<ToolboxTabId | null>(() =>
     typeof window !== 'undefined' && window.innerWidth > 900 ? 'build' : null,
@@ -68,7 +68,7 @@ export function App() {
 
   const host = useMemo(
     () => ({
-      enabled: !dialogOpen && mode !== 'piano',
+      enabled: !dialogOpen && mode !== 'piano' && mode !== 'home',
       pageBy: (d: 1 | -1) => setStagePage((p) => Math.max(0, p + d)),
       toggleStage: () => {
         setStageOpen((o) => !o)

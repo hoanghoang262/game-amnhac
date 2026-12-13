@@ -127,9 +127,9 @@ export function dayLabel(iso: string): string {
 export const TODAY_LABEL = `${dayLabel('2026-12-11')}/2026`
 
 export const TEACHER = {
-  name: 'Cô Nguyễn Thị Thúy',
+  name: 'Giáo viên: Nguyễn Thị Thúy',
   email: 'co.thuy@example.invalid',
-  school: 'Trường Tiểu học Kim Đồng',
+  school: 'Trường Tiểu học Lê Chân',
 }
 
 export interface Template {

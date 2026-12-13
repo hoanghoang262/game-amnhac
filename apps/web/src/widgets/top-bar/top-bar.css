@@ -66,6 +66,15 @@
   max-width: 100%;
 }
 
+.tb-brand-name {
+  padding-left: 8px;
+  font: 800 1.06rem / 1.2 var(--font-display);
+  color: #5c1f19;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .tb-title {
   display: inline-flex;
   align-items: center;
@@ -127,7 +136,7 @@
   letter-spacing: 0.005em;
 }
 
-/* Center 3-mode segmented pill */
+/* Center 4-mode segmented pill */
 .tb-modes {
   display: inline-flex;
   align-items: center;
@@ -145,14 +154,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 6px;
   height: 38px;
-  padding: 0 16px;
+  padding: 0 14px;
   border: 1.5px solid transparent;
   border-radius: 999px;
   background: transparent;
   color: var(--ink-soft);
-  font: 700 0.98rem var(--font-display);
+  font: 700 0.94rem var(--font-display);
   cursor: pointer;
   white-space: nowrap;
   transition: transform 100ms ease-out;
@@ -500,7 +509,11 @@
     display: none;
   }
   .tb-mode-btn {
-    padding: 0 12px;
+    padding: 0 10px;
+  }
+  .tb-brand-name {
+    font-size: 0.92rem;
+    padding-left: 4px;
   }
   .tb-title {
     max-width: 90px;

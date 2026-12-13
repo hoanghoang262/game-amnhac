@@ -1,8 +1,10 @@
 import { useCallback, useRef, useState } from 'react'
-import { getEditor, useEditor } from '@/entities/score'
+import { getEditor, newBlankScore, useEditor } from '@/entities/score'
 import { exportScoreToPng } from '@/features/export-png'
 import { FullPiano } from '@/widgets/full-piano'
+import { HomeHub } from '@/widgets/home-hub'
 import { LibraryView } from '@/widgets/library-view'
+import { MusicPet } from '@/widgets/music-pet'
 import { PianoStrip } from '@/widgets/piano-strip'
 import { type ScorePageInfo, ScoreView } from '@/widgets/score-view'
 import { StageMode } from '@/widgets/stage-mode'
@@ -90,6 +92,20 @@ export function Classroom({
         />
       </div>
 
+      {mode === 'home' && (
+        <main className="studio-full-area studio-home-area">
+          <HomeHub
+            onOpenCompose={() => onMode('compose')}
+            onOpenBlankCompose={() => {
+              newBlankScore()
+              onMode('compose')
+            }}
+            onOpenInstruments={() => onMode('piano')}
+            onOpenLibrary={() => onMode('library')}
+          />
+        </main>
+      )}
+
       {mode === 'compose' && (
         <div className="studio-workspace">
           {mobileToolboxOpen && (
@@ -128,6 +144,8 @@ export function Classroom({
           <LibraryView onOpened={() => onMode('compose')} />
         </main>
       )}
+
+      {(mode === 'compose' || mode === 'piano') && !stageOpen && <MusicPet mode={mode} />}
 
       <StageMode
         open={stageOpen}

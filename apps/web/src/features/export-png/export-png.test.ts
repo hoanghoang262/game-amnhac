@@ -85,6 +85,6 @@ describe('export-png canvas layout math & themes', () => {
 
     expect(fillText).toHaveBeenCalledTimes(1)
     expect(fillText.mock.calls[0]?.[0]).toBe(EXPORT_CREDIT_LINE)
-    expect(EXPORT_CREDIT_LINE).toBe('Trường Tiểu học Thị trấn An Lão · Giáo viên: Nguyễn Thị Thúy')
+    expect(EXPORT_CREDIT_LINE).toBe('Trường Tiểu học Lê Chân · Giáo viên: Nguyễn Thị Thúy')
   })
 })

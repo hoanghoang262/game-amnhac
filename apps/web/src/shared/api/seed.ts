@@ -50,8 +50,8 @@ export interface SeedSubmission {
 
 export const SEED_TEACHER = {
   email: 'thuy@truong.example',
-  displayName: 'Cô Nguyễn Thị Thúy',
-  school: 'Trường Tiểu học Hải Phòng',
+  displayName: 'Giáo viên: Nguyễn Thị Thúy',
+  school: 'Trường Tiểu học Lê Chân',
 }
 
 const NAMES = [

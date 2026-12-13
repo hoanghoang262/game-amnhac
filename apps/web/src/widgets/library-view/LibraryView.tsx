@@ -175,7 +175,7 @@ export function LibraryView({ onOpened }: LibraryViewProps) {
         <header className="lv-head">
           <div className="lv-head-brand">
             <h1 className="lv-title">Thư viện Vở Nhạc</h1>
-            <p className="lv-school-pill">Trường Tiểu học Thị trấn An Lão · Cô Nguyễn Thị Thúy</p>
+            <p className="lv-school-pill">Trường Tiểu học Lê Chân · Giáo viên: Nguyễn Thị Thúy</p>
           </div>
           <div className="lv-head-acts">
             <label className="lv-search">
