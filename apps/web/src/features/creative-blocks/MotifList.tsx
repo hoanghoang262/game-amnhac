@@ -16,8 +16,9 @@ export interface MotifListProps {
  */
 export function MotifList({ className, onInserted }: MotifListProps) {
   const handleInsert = (motif: Motif) => {
-    const current = getEditor().score
-    const res = insertMotif(current, motif.id)
+    const { score: current, activeMelodyId } = getEditor()
+    const trackId = activeMelodyId || 'melody'
+    const res = insertMotif(current, motif.id, undefined, trackId)
     if (!res.ok) {
       emitFx({ kind: 'refused', bar: null, reason: res.reason })
       const text = REFUSAL_TEXT[res.reason]
@@ -31,7 +32,12 @@ export function MotifList({ className, onInserted }: MotifListProps) {
     if (first !== null) {
       void audio.unlock()
       const midi = soundingMidi(first, res.score.key, res.score.transpose)
-      audio.noteWith(res.score.melody.instrument, midi, audio.now() + 0.005, 0.45)
+      const inst =
+        trackId === 'melody'
+          ? res.score.melody.instrument
+          : (res.score.extraMelodies.find((m) => m.id === trackId)?.instrument ??
+            res.score.melody.instrument)
+      audio.noteWith(inst, midi, audio.now() + 0.005, 0.45)
     }
 
     showToast(`Đã ghép mẫu ${motif.name}!`, 2000)

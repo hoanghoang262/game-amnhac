@@ -124,18 +124,17 @@ describe('canvas-decor stickers & component rendering', () => {
     loadScore(newCreativeScore({ bars: 4 }), 'decor-smoke')
   })
 
-  it('covers all 12 DECOR_STICKER_KINDS with inline SVGs and zero external URLs', () => {
+  it('covers all 12 DECOR_STICKER_KINDS with bundled watercolour assets and zero external URLs', () => {
     expect(STICKER_CATALOG.map((s) => s.kind)).toEqual([...DECOR_STICKER_KINDS])
     for (const item of STICKER_CATALOG) {
       const html = renderToStaticMarkup(createElement(StickerArt, { kind: item.kind, size: 40 }))
-      expect(html).toContain('<svg')
+      expect(html).toContain('<img')
       expect(html).not.toContain('http://')
       expect(html).not.toContain('https://')
-      expect(html).not.toContain('<filter')
     }
   })
 
-  it('renders DecorLayer with pointer-events:none in off mode and DecorPalette with 8 swatches, 3 widths, 12 stickers, 3 themes', () => {
+  it('renders DecorLayer with pointer-events:none in off mode and progressive DecorPalette', () => {
     const layerHtml = renderToStaticMarkup(createElement(DecorLayer))
     expect(layerHtml).toContain('data-decor-mode="off"')
     expect(layerHtml).toContain('pointer-events:none')
@@ -146,8 +145,12 @@ describe('canvas-decor stickers & component rendering', () => {
     expect(paletteHtml).toContain('Đồng cỏ')
     expect(paletteHtml).toContain('Lễ hội')
     expect(paletteHtml).toContain('Giấy sạch')
+    // Progressive disclosure: stickers appear when sticker mode is selected
+    expect(paletteHtml).not.toContain('data-sticker="rainbow"')
+    setDecorTool({ mode: 'sticker' })
+    const stickerPaletteHtml = renderToStaticMarkup(createElement(DecorPalette))
     for (const kind of DECOR_STICKER_KINDS) {
-      expect(paletteHtml).toContain(`data-sticker="${kind}"`)
+      expect(stickerPaletteHtml).toContain(`data-sticker="${kind}"`)
     }
   })
 })

@@ -4,9 +4,8 @@ import { layoutScore, type ScoreLayout, type ScoreMetrics } from '@vonhac/core'
 /**
  * How the score fills its area. The layout is always computed at a virtual staff gap of 20 and the
  * SVG is scaled by `s`, so on a bigger screen everything (heads, lyrics, pictures) grows together.
- * Legibility wins over density: two systems per page only while lyrics stay at least
- * MIN_LYRIC_PX and the staff gap MIN_GAP_PX (at 1280x720, scaled with the viewport height);
- * otherwise one system per page, and page turns follow playback.
+ * Supports both paginated presentation mode (`fitScore`) and continuous vertical scrollable studio
+ * mode (`fitScrollableScore`) showing 2–3 full systems immediately on 1280x720 and 1366x768.
  */
 
 export const G = 20
@@ -19,7 +18,7 @@ export const FLOOR_TOLERANCE = 0.03
 /** How far past the usual size cap a lone system may grow. */
 export const ONE_SYSTEM_GROWTH = 1.3
 
-/** Extra room the classroom drawing needs: taller rhythm rows (picture + syllable), roomier lyrics. */
+/** Metrics for paginated presentation mode (preserves classroom legibility contract). */
 export const METRICS: Partial<ScoreMetrics> = {
   rhythmRowH: G * 4.6,
   lyricLaneH: G * 1.6,
@@ -29,6 +28,20 @@ export const METRICS: Partial<ScoreMetrics> = {
   topPad: G * 2.1,
   bottomPad: G * 2.4,
 }
+
+/** Balanced metrics for V5 scrollable notebook mode (roomy solfège row below staff, 2–3 systems visible). */
+export const SCROLL_METRICS: Partial<ScoreMetrics> = {
+  sidePad: G * 1.1,
+  topPad: G * 1.55,
+  bottomPad: G * 2.35,
+  lyricLaneH: G * 1.4,
+  lyricFontPx: G * 1.05,
+  rhythmRowH: G * 3.4,
+  syllableFontPx: G * 0.8,
+  systemGap: G * 0.9,
+}
+
+export type ZoomPreset = 'fit' | 'medium' | 'large'
 
 /** Height (virtual px) of one system with this many verses and rhythm rows (mirrors layoutScore). */
 export function systemHeight(verses: number, rows: number, hidden = false): number {
@@ -52,7 +65,7 @@ export interface Fit {
   /** CSS px per virtual px. */
   s: number
   perPage: number
-  /** Virtual size of one page. */
+  /** Virtual size of one page (or full scrollable sheet). */
   pageW: number
   pageH: number
 }
@@ -91,10 +104,7 @@ export function minScale(score: Score, vh: number, hidden = false): number {
 }
 
 /**
- * Fit the score into `w` x `h` CSS px. `vh` is the viewport height (the legibility floor scales
- * with it). `big` forces one system per page (the "Nốt to" view). Bars are packed greedily, so a
- * slightly smaller scale is tried when it saves systems (4 bars per line instead of 3), but never
- * below the legibility floor.
+ * Fit the score into `w` x `h` CSS px in paginated mode (used by Stage/TV presentation and fit tests).
  */
 export function fitScore(
   score: Score,
@@ -103,15 +113,14 @@ export function fitScore(
   vh: number,
   big = false,
   hideMelody = false,
+  focusTrackId?: string,
 ): Fit {
   const sMax = (34 * vh) / 1080 / G
   const hidden = hideMelody && score.rhythm.length > 0
   const sMin = minScale(score, vh, hidden)
-  const sys = systemHeight(score.verses, score.rhythm.length, hidden)
+  const sys = systemHeight(score.showLyrics ? score.verses : 0, score.rhythm.length, hidden)
   let perPage = 2
   let s0 = Math.min(h / (2 * sys), sMax)
-  // 3 % below the floor is kept for two systems (a near miss would otherwise halve the music
-  // on screen); a single system may grow past the usual cap so the paper is not half empty
   if (big || s0 < sMin * (1 - FLOOR_TOLERANCE)) {
     perPage = 1
     s0 = Math.min(h / sys, sMax * ONE_SYSTEM_GROWTH)
@@ -126,8 +135,8 @@ export function fitScore(
       metrics: METRICS,
       textWidth: measureText,
       hideMelody,
+      ...(focusTrackId ? { focusTrackId } : {}),
     })
-  // every system but the last holds 4 normal bars?
   const full = (l: ScoreLayout) =>
     l.systems.slice(0, -1).every((sy) => sy.bars.filter((b) => !b.isPickup).length >= 4)
   let best: { layout: ScoreLayout; s: number } | null = null
@@ -140,9 +149,68 @@ export function fitScore(
   }
   let { layout, s } = best as { layout: ScoreLayout; s: number }
   if (layout.width > w / s + 0.5) {
-    // a single bar wider than the page: shrink to fit the width
     s = w / layout.width
     layout = run(s)
   }
   return { layout, s, perPage, pageW: layout.width, pageH: perPage * layout.systemHeight }
+}
+
+/**
+ * Fit the score into `w` CSS px as ONE continuous scrollable vertical notebook sheet.
+ * Shows 2–3 full systems (8–12 bars) cleanly at default `medium` scale on 1280x720 and 1366x768.
+ */
+export function fitScrollableScore(
+  score: Score,
+  w: number,
+  zoom: ZoomPreset = 'medium',
+  opts: { hideMelody?: boolean; focusTrackId?: string } = {},
+): Fit {
+  const isEnsemble = !opts.focusTrackId && score.extraMelodies.length > 0
+  const targetScale = zoom === 'fit' ? 0.72 : zoom === 'large' ? 1.08 : isEnsemble ? 0.78 : 0.85
+
+  const metrics: Partial<ScoreMetrics> = {
+    ...SCROLL_METRICS,
+    // Keep extra bottom room when solfège names sit cleanly below downward stems & C4 ledgers
+    bottomPad: score.showNoteNames ? G * 2.65 : G * 1.85,
+  }
+
+  const run = (s: number) =>
+    layoutScore(score, {
+      width: Math.max(520, w / s),
+      gap: G,
+      barsPerSystem: 4,
+      scrollable: true,
+      metrics,
+      textWidth: measureText,
+      hideMelody: opts.hideMelody,
+      ...(opts.focusTrackId ? { focusTrackId: opts.focusTrackId } : {}),
+    })
+
+  let s = targetScale
+  let layout = run(s)
+
+  // If 4 bars didn't fit cleanly at targetScale on a narrower screen, gently step down so 4 bars fit
+  const isFull4 = (l: ScoreLayout) =>
+    l.systems.length <= 1 ||
+    l.systems.slice(0, -1).every((sy) => sy.bars.filter((b) => !b.isPickup).length >= 4)
+
+  if (!isFull4(layout)) {
+    for (const k of [0.92, 0.84, 0.76]) {
+      const tryS = Math.max(0.56, targetScale * k)
+      const tryL = run(tryS)
+      if (tryL.systems.length < layout.systems.length) {
+        s = tryS
+        layout = tryL
+        if (isFull4(layout)) break
+      }
+    }
+  }
+
+  if (layout.width > w / s + 0.5) {
+    s = Math.max(0.45, w / layout.width)
+    layout = run(s)
+  }
+
+  const pageH = Math.max(layout.systemHeight, layout.pages[0]?.height ?? layout.systemHeight)
+  return { layout, s, perPage: layout.systems.length, pageW: layout.width, pageH }
 }

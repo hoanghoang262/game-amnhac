@@ -1,0 +1,149 @@
+/* Calm Centered Floating Bottom Transport Pill (4 controls total) */
+
+.tbar-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 14px 12px;
+  pointer-events: none;
+  position: relative;
+  z-index: var(--z-chrome);
+}
+
+.tbar-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 8px;
+  border-radius: 999px;
+  background: var(--nav-bg);
+  border: 1.5px solid var(--nav-border);
+  box-shadow:
+    0 2px 0 rgba(255, 255, 255, 0.8) inset,
+    0 12px 28px -12px rgba(60, 42, 16, 0.36);
+  max-width: calc(100vw - 24px);
+}
+
+.tbar-pill .play-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 18px 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f04b3c, var(--play));
+  color: #ffffff;
+  font: 800 0.94rem var(--font-display);
+  box-shadow: 0 3px 0 var(--play-lip);
+  cursor: pointer;
+  transition: transform 90ms ease-out;
+}
+.tbar-pill .play-btn:active {
+  transform: translateY(2px);
+}
+.tbar-pill .play-btn[data-playing="true"] {
+  background: linear-gradient(180deg, #2da660, var(--play-active));
+  box-shadow: 0 3px 0 var(--play-active-lip);
+}
+
+.tbar-tempo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+}
+.tbar-tempo-icon {
+  display: inline-flex;
+  color: var(--ink-soft);
+}
+.tbar-pill .tempo-slider {
+  width: clamp(92px, 12vw, 138px);
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.tbar-pill .bpm {
+  min-width: 30px;
+  font: 800 0.92rem var(--font-display);
+  color: var(--ink);
+  text-align: center;
+}
+
+.tbar-chip {
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--nav-border);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink-soft);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+.tbar-chip:hover {
+  background: var(--chrome-hover);
+  color: var(--ink);
+}
+.tbar-chip[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.tbar-piano-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 42px;
+  padding: 0 16px;
+  border: 1.5px solid var(--wood-border);
+  border-radius: 999px;
+  background: var(--wood-frame);
+  color: #fffdf8;
+  text-shadow: 0 1px 2px rgba(43, 34, 28, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 2px 0 var(--wood-lip);
+  font: 800 0.88rem var(--font-display);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 80ms ease-out;
+}
+.tbar-piano-btn:active {
+  transform: translateY(2px);
+}
+[data-theme="minimal"] .tbar-piano-btn,
+[data-contrast="high"] .tbar-piano-btn {
+  color: var(--ink);
+  text-shadow: none;
+}
+
+@media (max-width: 640px) {
+  .tbar-pill {
+    gap: 6px;
+    padding: 5px 6px;
+  }
+  .tbar-pill .play-btn span {
+    display: none;
+  }
+  .tbar-pill .play-btn {
+    padding: 0;
+    width: 44px;
+    justify-content: center;
+  }
+  .tbar-piano-btn span {
+    display: none;
+  }
+  .tbar-piano-btn {
+    padding: 0 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tbar-pill .play-btn,
+  .tbar-piano-btn {
+    transition: none;
+  }
+}

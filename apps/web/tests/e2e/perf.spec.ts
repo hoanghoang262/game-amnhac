@@ -29,10 +29,12 @@ interface Run {
 
 /** One full performance (from the Play click to the last note) under CPU throttling. */
 async function perform(p: Page, base: number): Promise<Run> {
-  // fast tempo, so the 16 bars (4 page turns, 2 rhythm rows, 2 verses) play in ~22 s
+  // fast tempo, so the 16 bars (4 systems, 2 rhythm rows, 2 verses) play in ~22 s
   await p.locator('.tempo-slider').fill('180')
   await p.locator('.tempo-slider').blur()
-  // let the score settle (re-layout after the tempo change, idle page warming)
+  // Open piano drawer so keys light up synchronously during the 4x CPU-throttled run
+  await p.getByRole('button', { name: 'Mở đàn' }).click()
+  // let the score settle (re-layout after the tempo change)
   await p.waitForTimeout(1500)
   const slowBefore = (await probe(p)) / base / RATE
   await p.evaluate(() => {
@@ -57,9 +59,9 @@ async function perform(p: Page, base: number): Promise<Run> {
     // while the music plays (Playwright's own polling would be measured as page work)
     w.__seen = {}
     new MutationObserver(() => {
-      if (document.querySelector('.pkey[data-lit]')) w.__seen.lit = true
+      if (document.querySelector('.pkey[data-lit], .ps-key[data-lit]')) w.__seen.lit = true
       if (document.querySelector('.note[data-on]')) w.__seen.glow = true
-      if (document.querySelector('.sv-canvas[data-page="1"]')) w.__seen.turned = true
+      if (document.querySelector('.bar-hi[data-hi="4"][data-on]')) w.__seen.progressed = true
     }).observe(document.body, { subtree: true, attributes: true })
   })
   await playBtn(p).click({ force: true })
@@ -113,8 +115,8 @@ test('no long tasks and no late notes from the Play click to the end @perf', asy
     }
     const r = await perform(p, base)
     runs.push(r)
-    // the performance really happened: keys lit, notes glowed, a page turned
-    expect(r.seen).toEqual({ lit: true, glow: true, turned: true })
+    // the performance really happened: keys lit, notes glowed, playback progressed past system 1
+    expect(r.seen).toEqual({ lit: true, glow: true, progressed: true })
     expect(r.band.scheduled).toBeGreaterThan(50)
     // the hard gate, on every run
     expect(r.band.late, JSON.stringify(r.band)).toBe(0)

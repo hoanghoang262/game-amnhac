@@ -28,6 +28,12 @@ describe('Bài mẫu', () => {
           expect(cfg.noteValues.concat(cfg.restValues)).toContain(n.d)
           expect(n.tie === true && !cfg.ties).toBe(false)
         }
+        for (const em of s.extraMelodies) {
+          for (const n of em.bars.flat()) {
+            expect(cfg.noteValues.concat(cfg.restValues)).toContain(n.d)
+            expect(n.tie === true && !cfg.ties).toBe(false)
+          }
+        }
         for (const row of s.rhythm) {
           for (const h of row.bars.flat()) {
             expect(h.rest ? cfg.restValues : cfg.noteValues).toContain(h.d)
@@ -42,6 +48,12 @@ describe('Bài mẫu', () => {
           if (hasMelody) expect(ticksUsed(bar), `melody bar ${i + 1}`).toBe(cap)
           else expect(bar).toEqual([])
         })
+        for (const em of s.extraMelodies) {
+          expect(em.bars).toHaveLength(s.melody.bars.length)
+          em.bars.forEach((bar, i) => {
+            expect(ticksUsed(bar), `${em.id} bar ${i + 1}`).toBe(cap)
+          })
+        }
         for (const row of s.rhythm) {
           expect(row.bars).toHaveLength(s.melody.bars.length)
           row.bars.forEach((bar, i) => {

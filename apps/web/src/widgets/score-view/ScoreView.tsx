@@ -1,33 +1,67 @@
-import type { PercId } from '@vonhac/contracts'
+import { MAX_SCORE_BARS, type MelodyInstrument, type PercId } from '@vonhac/contracts'
 import {
+  addBar,
+  barCount,
   barTickX,
   capacityOf,
+  clearBar,
+  clearRhythmHit,
+  duplicateBar,
+  type ExtraMelodySystemLayout,
+  hasPickup,
   hitTestScore,
   ledgerSteps,
   locateInSystem,
+  melodyTrackBars,
   midiToStep,
   noteColor,
   noteName,
+  removeNoteOnTrack,
   type ScoreBarLayout,
   type ScoreHit,
+  type ScoreNoteLayout,
   type ScorePageLayout,
   type ScoreSystemLayout,
   startTicks,
 } from '@vonhac/core'
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { getEditor, onEditorFx, select, showStaff, useEditor } from '@/entities/score'
+import {
+  memo,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import {
+  apply,
+  commit,
+  getEditor,
+  onEditorFx,
+  select,
+  setActiveMelody,
+  setFocusMode,
+  showStaff,
+  useEditor,
+} from '@/entities/score'
+import { DecorLayer, useDecorTool } from '@/features/canvas-decor'
 import { hearSelected, NoteHandle, setPitch } from '@/features/edit-note'
 import { LyricInput, type LyricSlot } from '@/features/lyrics-edit'
+import { useRecording } from '@/features/piano-record'
 import { type DragKind, landingTick, placeAt, registerDropTarget } from '@/features/place-note'
-import { getPlayback, subscribePlayhead, usePlayback } from '@/features/playback'
+import { getPlayback, play, setRange, subscribePlayhead, usePlayback } from '@/features/playback'
 import { addRow, setInstrument, snapTick, tapRhythm } from '@/features/rhythm-edit'
+import { ART } from '@/shared/assets/art'
+import { melodyMeta } from '@/shared/lib/bandMeta'
 import { usePrefs } from '@/shared/settings/prefs'
-import { Icon } from '@/shared/ui'
-import { clearTextCache, type Fit, fitScore, G } from './fit'
+import { Icon, InstrumentArt } from '@/shared/ui'
+import { clearTextCache, type Fit, fitScore, fitScrollableScore, G, type ZoomPreset } from './fit'
 import { Accidental, Beam, Clef, Flags, Rest, Tie, TimeSig } from './Glyphs'
+import { type LaneBadgeItem, LaneBadgesOverlay, PaperHeader } from './LaneControls'
 import './score-view.css'
 
-/** What the page needs to know about the paging (for the overview strip). */
+/** What the page / stage mode needs to know about paging. */
 export interface ScorePageInfo {
   pages: number
   perPage: number
@@ -35,17 +69,20 @@ export interface ScorePageInfo {
   pageOfBar: number[]
 }
 
-interface Props {
-  page: number
-  onPage: (page: number) => void
+export interface ScoreViewProps {
+  /** Paginated presentation mode (used by Stage/TV mode); false = continuous scrollable notebook. */
+  paginated?: boolean
+  page?: number
+  onPage?: (page: number) => void
   onInfo?: (info: ScorePageInfo) => void
-  /** Extra px under the stage the paper may grow into while performing (the faded dock). */
-  growRoom?: number
+  /** Ref forwarded to the active score SVG so PNG export can capture it cleanly. */
+  svgExportRef?: RefObject<SVGSVGElement | null>
+  /** Dark stage presentation backdrop (Stage/TV mode). */
+  stageDark?: boolean
 }
 
 const PAD = 14
-/** Side gutter of the stage (room for the page arrows). */
-const GUTTER = 64
+const LANE_COL_W = 86
 
 type Ghost =
   | { kind: 'note'; x: number; y: number; p: number; rest: boolean; ledgers: number[] }
@@ -53,50 +90,125 @@ type Ghost =
   | { kind: 'lane'; x: number; y: number }
   | null
 
+/** Harmonious, high-contrast solfège label ink per pitch class on cream paper. */
+const SOLFEGE_INK: Record<number, string> = {
+  0: '#c62828', // Đô
+  2: '#d46b00', // Rê
+  4: '#946d00', // Mi
+  5: '#2e7d32', // Pha
+  7: '#007c91', // Son
+  9: '#1565c0', // La
+  11: '#7b1fa2', // Si
+}
+
 const reduced = () =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
-/** The score on paper: one page (two systems, or one) of melody, lyrics and rhythm rows. */
-export function ScoreView({ page, onPage, onInfo, growRoom = 0 }: Props) {
+/** Spiral binding loops along the top edge of the notebook sheet. */
+function SpiralBinding() {
+  return (
+    <div className="sv-spiral" aria-hidden="true">
+      <svg
+        className="sv-spiral-svg"
+        viewBox="0 0 1000 24"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        {Array.from({ length: 24 }, (_, i) => {
+          const x = 24 + i * 41.4
+          return (
+            <g key={x}>
+              <circle cx={x} cy={17} r={4.2} className="sv-spiral-hole" />
+              <path
+                d={`M ${x - 4} 17 C ${x - 5} 3, ${x + 5} 3, ${x + 4} 17`}
+                className="sv-spiral-wire"
+              />
+            </g>
+          )
+        })}
+      </svg>
+    </div>
+  )
+}
+
+/**
+ * The V5 Storybook Spiral Notebook Stage:
+ * - Default mode: continuous vertical scrolling showing 2–3 full systems immediately,
+ *   multi-instrument simultaneous band staves, pure engraved noteheads with smooth solfège
+ *   below each melodic staff, DecorLayer behind the staff, quiet paper header & left lane badges.
+ * - Paginated mode (`paginated={true}`): large-legibility Stage/TV presentation view.
+ */
+export function ScoreView({
+  paginated = false,
+  page = 0,
+  onPage,
+  onInfo,
+  svgExportRef,
+  stageDark = false,
+}: ScoreViewProps) {
   const score = useEditor((s) => s.score)
   const selection = useEditor((s) => s.selection)
   const tool = useEditor((s) => s.tool)
+  const activeMelodyId = useEditor((s) => s.activeMelodyId)
+  const eraseMode = useEditor((s) => s.eraseMode)
+  const focusMode = useEditor((s) => s.focusMode)
+  const hideStaff = useEditor((s) => s.hideStaff)
   const playing = usePlayback((p) => p.playing)
+  const recording = useRecording()
+  const decorTool = useDecorTool()
   const big = usePrefs().staffZoom > 1
+
+  const scrollRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
-  /** The overlay SVG (pointer input, ghosts) over the page on screen. */
   const svgRef = useRef<SVGSVGElement>(null)
-  /** Holds every page; the one on screen is `.sv-page[data-active]`. */
   const canvasRef = useRef<HTMLDivElement>(null)
-  /** Layout-contained layer for the bouncing pictures, so adding one never re-lays out the score. */
   const fxRef = useRef<HTMLDivElement>(null)
+  const playheadRef = useRef<HTMLDivElement>(null)
+
   const [size, setSize] = useState({ w: 0, h: 0, vh: 720 })
   const [fontsTick, setFontsTick] = useState(0)
+  const [zoom, setZoom] = useState<ZoomPreset>('medium')
   const [ghost, setGhost] = useState<Ghost>(null)
-  // a rhythm-only piece hides its empty staff (decided when it was opened; "+" brings it back)
-  const hideStaff = useEditor((s) => s.hideStaff)
   const [lyric, setLyric] = useState<LyricSlot | null>(null)
-  const [pitchDrag, setPitchDrag] = useState<{ y: number; p: number } | null>(null)
+  const [barMenu, setBarMenu] = useState<{ bar: number; left: number; top: number } | null>(null)
+  const [pitchDrag, setPitchDrag] = useState<{ y: number; p: number; trackId?: string } | null>(
+    null,
+  )
   const lastBar = useRef<number | null>(null)
+  const lastSystem = useRef<number>(-1)
+
+  const effectiveFocusTrackId =
+    focusMode && score.extraMelodies.length > 0 ? activeMelodyId : undefined
+  const showLaneColumn = !paginated && !hideStaff
 
   useLayoutEffect(() => {
     const el = stageRef.current
     if (!el) return
     const measure = () => {
       const r = el.getBoundingClientRect()
-      setSize({
-        w: Math.max(200, r.width - GUTTER * 2 - PAD * 2),
-        h: Math.max(120, r.height - 20 - PAD * 2),
-        vh: window.innerHeight,
-      })
+      const laneReserve = showLaneColumn ? LANE_COL_W : 0
+      if (paginated) {
+        setSize({
+          w: Math.max(320, r.width - 80 - laneReserve),
+          h: Math.max(180, r.height - 36),
+          vh: window.innerHeight,
+        })
+      } else {
+        // .notebook-sheet is min(100%, 1160px) inside .sv-stage (28px pad); .notebook-scroll has 32px pad + scrollbar
+        const sheetW = Math.min(r.width - 28, 1160)
+        setSize({
+          w: Math.max(320, sheetW - 64 - laneReserve),
+          h: Math.max(180, r.height - 24),
+          vh: window.innerHeight,
+        })
+      }
     }
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [])
+  }, [paginated, showLaneColumn])
 
-  // Lyric widths are measured with the real font: re-layout once it is loaded.
   useEffect(() => {
     const f = document.fonts
     if (!f) return
@@ -115,47 +227,31 @@ export function ScoreView({ page, onPage, onInfo, growRoom = 0 }: Props) {
   }, [])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: fontsTick re-measures lyric widths
-  const fit: Fit | null = useMemo(
-    () => (size.w > 0 ? fitScore(score, size.w, size.h, size.vh, big, hideStaff) : null),
-    [score, size, fontsTick, big, hideStaff],
-  )
+  const fit: Fit | null = useMemo(() => {
+    if (size.w <= 0) return null
+    if (paginated) {
+      return fitScore(score, size.w, size.h, size.vh, big, hideStaff, effectiveFocusTrackId)
+    }
+    return fitScrollableScore(score, size.w, zoom, {
+      hideMelody: hideStaff,
+      focusTrackId: effectiveFocusTrackId,
+    })
+  }, [score, size, fontsTick, paginated, big, hideStaff, zoom, effectiveFocusTrackId])
+
   const layout = fit?.layout
   const pages = layout?.pages.length ?? 1
-  const shown = Math.max(0, Math.min(page, pages - 1))
+  const shown = paginated ? Math.max(0, Math.min(page, pages - 1)) : 0
 
-  // Off-screen pages skip style and layout (content-visibility). After a re-layout every page is
-  // live for two frames, so each gets its style once, off the playback path; then only the page
-  // on screen is live, plus the next one, warmed when the browser is idle (before Play, and after
-  // every page turn), so a page turn is an opacity change.
-  const [primed, setPrimed] = useState(false)
-  const [warm, setWarm] = useState(-1)
-  const warmKey = shown + 1
+  // Bind export SVG ref to the currently active score SVG element
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-bind ref whenever layout or page changes
   useEffect(() => {
-    if (!layout) return
-    setPrimed(false)
-    let id = requestAnimationFrame(() => {
-      id = requestAnimationFrame(() => setPrimed(true))
-    })
-    return () => cancelAnimationFrame(id)
-  }, [layout])
-  useEffect(() => {
-    if (!primed || warm === warmKey || warmKey >= pages) return
-    return whenIdle(() => setWarm(warmKey))
-  }, [primed, warm, warmKey, pages])
-
-  // The paper grows on Play one frame after the music has been scheduled (the first note sounds
-  // START_DELAY later), so the click and the grow never share a frame; it shrinks back at once.
-  const [grown, setGrown] = useState(false)
-  useEffect(() => {
-    if (!playing) {
-      setGrown(false)
-      return
-    }
-    let id = requestAnimationFrame(() => {
-      id = requestAnimationFrame(() => setGrown(true))
-    })
-    return () => cancelAnimationFrame(id)
-  }, [playing])
+    if (!svgExportRef) return
+    const svgEl =
+      canvasRef.current?.querySelector<SVGSVGElement>('.sv-page[data-active] .score-svg') ??
+      canvasRef.current?.querySelector<SVGSVGElement>('.score-svg') ??
+      null
+    svgExportRef.current = svgEl
+  }, [svgExportRef, layout, shown])
 
   useEffect(() => {
     if (!layout || !onInfo) return
@@ -167,92 +263,216 @@ export function ScoreView({ page, onPage, onInfo, growRoom = 0 }: Props) {
   }, [layout, onInfo])
 
   useEffect(() => {
-    if (page !== shown) onPage(shown)
-  }, [page, shown, onPage])
+    if (paginated && onPage && page !== shown) onPage(shown)
+  }, [paginated, page, shown, onPage])
 
-  // Follow the selection to its page when the selection itself changes (never while playing:
-  // playback turns the pages then, and paging by hand must not snap back to an old selection).
+  // Follow selection to its page in paginated mode
   const followed = useRef(selection)
   useEffect(() => {
     if (followed.current === selection) return
     followed.current = selection
-    if (!layout || !selection || getPlayback().playing) return
+    if (!paginated || !layout || !selection || !onPage || getPlayback().playing) return
     const p = layout.bars[selection.bar]?.page
     if (p !== undefined && p !== shown) onPage(p)
-  }, [selection, layout, shown, onPage])
+  }, [paginated, selection, layout, shown, onPage])
 
-  // ---- playback: current bar, glowing notes, bouncing pictures (DOM only) ----
-  // Nothing here changes SVG geometry: highlights and halos are pre-drawn and only switch
-  // opacity (paint), the bouncing pictures are short-lived HTML copies animated with transform.
-  const placeHi = useCallback(() => {
+  // ---- Zero-React-Render Playback Sync (DOM attributes + GPU translate3d only!) ----
+  const barHiMapRef = useRef<Map<number, Element>>(new Map())
+  const noteMapRef = useRef<Map<string, Element>>(new Map())
+  const hitMapRef = useRef<Map<string, { x: number; y: number; inst: PercId }>>(new Map())
+  const badgeMapRef = useRef<Map<string, HTMLElement>>(new Map())
+
+  const rebuildDomCaches = useCallback(() => {
     const canvas = canvasRef.current
-    for (const r of canvas?.querySelectorAll('.bar-hi[data-on]') ?? []) r.removeAttribute('data-on')
+    const barMap = new Map<number, Element>()
+    const noteMap = new Map<string, Element>()
+    const hitMap = new Map<string, { x: number; y: number; inst: PercId }>()
+    const badgeMap = new Map<string, HTMLElement>()
+
+    if (canvas) {
+      for (const el of canvas.querySelectorAll('.bar-hi[data-hi]')) {
+        barMap.set(Number(el.getAttribute('data-hi')), el)
+      }
+      for (const el of canvas.querySelectorAll('.note[data-n]')) {
+        const k = el.getAttribute('data-n')
+        if (k) noteMap.set(k, el)
+      }
+      for (const el of canvas.querySelectorAll('.hit[data-h]')) {
+        const k = el.getAttribute('data-h')
+        const x = Number(el.getAttribute('data-px'))
+        const y = Number(el.getAttribute('data-py'))
+        const inst = el.getAttribute('data-inst') as PercId | null
+        if (k && inst && Number.isFinite(x) && Number.isFinite(y)) {
+          hitMap.set(k, { x, y, inst })
+        }
+      }
+    }
+    if (stageRef.current) {
+      for (const el of stageRef.current.querySelectorAll<HTMLElement>('[data-track-badge]')) {
+        const id = el.dataset.trackBadge
+        if (id) badgeMap.set(id, el)
+      }
+    }
+    barHiMapRef.current = barMap
+    noteMapRef.current = noteMap
+    hitMapRef.current = hitMap
+    badgeMapRef.current = badgeMap
+  }, [])
+
+  const placeHi = useCallback(() => {
+    for (const el of barHiMapRef.current.values()) {
+      if (el.hasAttribute('data-on')) el.removeAttribute('data-on')
+    }
     const bar = lastBar.current
-    if (bar !== null)
-      canvas?.querySelector(`.bar-hi[data-hi="${bar}"]`)?.setAttribute('data-on', 'true')
+    if (bar !== null) {
+      barHiMapRef.current.get(bar)?.setAttribute('data-on', 'true')
+    }
   }, [])
 
   useLayoutEffect(() => {
-    if (layout) placeHi()
-  }, [layout, placeHi])
+    if (layout) {
+      rebuildDomCaches()
+      placeHi()
+    }
+  }, [layout, rebuildDomCaches, placeHi])
 
   useEffect(() => {
-    let live = 0
-    return subscribePlayhead((ev) => {
-      const canvas = canvasRef.current
+    let lastBeamH = -1
+    let lastBeamX = Number.NaN
+    let lastBeamY = Number.NaN
+    let beamVisible = false
+    let burstCursor = 0
+    const soundingCounts = new Map<string, number>()
+
+    // Pre-allocated pool of 6 lightweight burst rings (zero DOM create/remove or SVG cloneNode per beat!)
+    const pool: HTMLDivElement[] = []
+    if (fxRef.current) {
+      for (let i = 0; i < 6; i++) {
+        const d = document.createElement('div')
+        d.className = 'pic-burst'
+        fxRef.current.appendChild(d)
+        pool.push(d)
+      }
+    }
+
+    const setTrackSounding = (trackId: string, delta: 1 | -1) => {
+      const prev = soundingCounts.get(trackId) ?? 0
+      const next = Math.max(0, prev + delta)
+      soundingCounts.set(trackId, next)
+      if (prev > 0 === next > 0) return
+      const badge = badgeMapRef.current.get(trackId)
+      if (!badge) return
+      if (next > 0) badge.dataset.sounding = 'true'
+      else badge.removeAttribute('data-sounding')
+    }
+
+    const unsub = subscribePlayhead((ev) => {
+      const beam = playheadRef.current
       if (ev.kind === 'bar') {
         lastBar.current = ev.bar
         placeHi()
-        const p = layout?.bars[ev.bar]?.page
-        if (p !== undefined && p !== shown) onPage(p)
+        const barLayout = layout?.bars[ev.bar]
+        if (paginated && onPage && barLayout && barLayout.page !== shown) {
+          onPage(barLayout.page)
+        } else if (!paginated && barLayout && barLayout.system !== lastSystem.current) {
+          lastSystem.current = barLayout.system
+          const sc = scrollRef.current
+          const sysLayout = layout?.systems[barLayout.system]
+          if (sc && sysLayout && fit) {
+            const top = Math.max(0, sysLayout.y * fit.s - 18)
+            const bottom = (sysLayout.y + sysLayout.height) * fit.s
+            if (top < sc.scrollTop || bottom > sc.scrollTop + sc.clientHeight) {
+              sc.scrollTo({ top, behavior: reduced() ? 'auto' : 'smooth' })
+            }
+          }
+        }
         return
       }
       if (ev.kind === 'start' || ev.kind === 'stop') {
         lastBar.current = null
-        for (const el of canvas?.querySelectorAll('.note[data-on]') ?? [])
-          el.removeAttribute('data-on')
+        lastSystem.current = -1
+        lastBeamH = -1
+        lastBeamX = Number.NaN
+        lastBeamY = Number.NaN
+        soundingCounts.clear()
+        for (const el of noteMapRef.current.values()) {
+          if (el.hasAttribute('data-on')) el.removeAttribute('data-on')
+        }
+        for (const el of badgeMapRef.current.values()) {
+          el.removeAttribute('data-sounding')
+        }
+        if (beam && beamVisible) {
+          beam.style.opacity = '0'
+          beamVisible = false
+        }
         placeHi()
         return
       }
-      if (!canvas) return
       const e = ev.e
-      if (e.track === 'melody') {
+
+      // Update golden vertical playhead beam on sounding onset (GPU transform only, deduped per beat!)
+      if (ev.kind === 'on' && beam && layout && fit) {
+        const barLayout = layout.bars[e.bar]
+        const sysLayout = barLayout ? layout.systems[barLayout.system] : undefined
+        if (barLayout && sysLayout && (!paginated || barLayout.page === shown)) {
+          const tickInBar = Math.max(0, Math.min(barLayout.ticks, e.tick - barLayout.startTick))
+          const vx = barLayout.innerX + layout.metrics.headInset + barTickX(barLayout, tickInBar)
+          const pxX = Math.round(vx * fit.s)
+          const pxY = Math.round((sysLayout.y + G * 0.5) * fit.s)
+          const pxH = Math.round((sysLayout.height - layout.metrics.systemGap - G * 0.5) * fit.s)
+          if (pxH !== lastBeamH) {
+            beam.style.height = `${pxH}px`
+            lastBeamH = pxH
+          }
+          if (pxX !== lastBeamX || pxY !== lastBeamY) {
+            beam.style.transform = `translate3d(${pxX - 13}px, ${pxY}px, 0)`
+            lastBeamX = pxX
+            lastBeamY = pxY
+          }
+          if (!beamVisible) {
+            beam.style.opacity = '1'
+            beamVisible = true
+          }
+        }
+      }
+
+      // Dance left instrument badge (only on 0 <-> >0 transitions)
+      if (!e.rest) {
+        setTrackSounding(e.track, ev.kind === 'on' ? 1 : -1)
+      }
+
+      // Melodic track (primary 'melody' OR any extraMelodies track)
+      if (e.midi !== null || e.track === 'melody' || e.track.startsWith('m')) {
         if (e.rest) return
-        const el = canvas.querySelector(`[data-n="${e.bar}:${e.index}"]`)
+        const key = e.track === 'melody' ? `${e.bar}:${e.index}` : `${e.track}:${e.bar}:${e.index}`
+        const el = noteMapRef.current.get(key)
         if (ev.kind === 'on') el?.setAttribute('data-on', 'true')
         else el?.removeAttribute('data-on')
         return
       }
-      if (ev.kind !== 'on' || e.rest || reduced() || live >= 8 || !fit) return
-      const hit = canvas.querySelector(`[data-h="${e.track}:${e.bar}:${e.index}"]`)
-      const icon = hit?.querySelector('.pic svg')
-      const x = Number(hit?.getAttribute('data-px'))
-      const y = Number(hit?.getAttribute('data-py'))
-      if (!hit || !icon || !Number.isFinite(x) || !Number.isFinite(y)) return
-      const size = G * 1.2 * fit.s
-      const fx = document.createElement('div')
-      fx.className = 'pic-burst'
-      fx.innerHTML = icon.outerHTML
-      fx.style.width = `${size}px`
-      fx.style.height = `${size}px`
-      fx.style.left = `${x * fit.s - size / 2}px`
-      fx.style.top = `${y * fit.s - size / 2}px`
-      fxRef.current?.appendChild(fx)
-      live += 1
-      const a = fx.animate(
+
+      // Percussion hit pulse using pooled GPU ring (zero DOM alloc / zero SVG clone!)
+      if (ev.kind !== 'on' || e.rest || reduced() || !fit || pool.length === 0) return
+      const hit = hitMapRef.current.get(`${e.track}:${e.bar}:${e.index}`)
+      if (!hit) return
+      const fx = pool[burstCursor % pool.length] as HTMLDivElement
+      burstCursor += 1
+      const cx = Math.round(hit.x * fit.s - 14)
+      const cy = Math.round(hit.y * fit.s - 14)
+      fx.animate(
         [
-          { transform: 'translateY(0) scale(1)', opacity: 0.9 },
-          { transform: `translateY(${-size * 0.45}px) scale(1.35)`, opacity: 0.85, offset: 0.45 },
-          { transform: `translateY(${-size * 0.2}px) scale(1.1)`, opacity: 0 },
+          { transform: `translate3d(${cx}px, ${cy}px, 0) scale(0.75)`, opacity: 0.88 },
+          { transform: `translate3d(${cx}px, ${cy - 8}px, 0) scale(1.45)`, opacity: 0 },
         ],
-        { duration: 300, easing: 'cubic-bezier(.3,.7,.4,1)' },
+        { duration: 240, easing: 'ease-out' },
       )
-      a.onfinish = () => {
-        fx.remove()
-        live -= 1
-      }
     })
-  }, [layout, shown, onPage, placeHi, fit])
+
+    return () => {
+      unsub()
+      for (const d of pool) d.remove()
+    }
+  }, [layout, shown, onPage, placeHi, fit, paginated])
 
   // ---- fx: pop on place, wiggle on refusal ----
   useEffect(() => {
@@ -264,7 +484,9 @@ export function ScoreView({ page, onPage, onInfo, growRoom = 0 }: Props) {
         if (fx.kind === 'placed') {
           const sel = fx.row
             ? `[data-h="${fx.row}:${fx.bar}:${fx.index}"] .pop`
-            : `[data-n="${fx.bar}:${fx.index}"] .pop`
+            : fx.trackId && fx.trackId !== 'melody'
+              ? `[data-n="${fx.trackId}:${fx.bar}:${fx.index}"] .pop`
+              : `[data-n="${fx.bar}:${fx.index}"] .pop`
           svg
             .querySelector(sel)
             ?.animate(
@@ -273,7 +495,7 @@ export function ScoreView({ page, onPage, onInfo, growRoom = 0 }: Props) {
                 { transform: 'scale(1.15)', opacity: 1 },
                 { transform: 'scale(1)' },
               ],
-              { duration: 260, easing: 'ease-out' },
+              { duration: 240, easing: 'ease-out' },
             )
         } else if (fx.bar !== null) {
           for (const el of svg.querySelectorAll(`[data-bar="${fx.bar}"]`)) {
@@ -285,7 +507,7 @@ export function ScoreView({ page, onPage, onInfo, growRoom = 0 }: Props) {
                 { transform: 'translateX(-3px)' },
                 { transform: 'translateX(0)' },
               ],
-              { duration: 320 },
+              { duration: 300 },
             )
           }
         }
@@ -293,7 +515,7 @@ export function ScoreView({ page, onPage, onInfo, growRoom = 0 }: Props) {
     })
   }, [])
 
-  // ---- pointer: place, select, drag pitch, rhythm taps, lyrics ----
+  // ---- pointer: place, select, erase, drag pitch, rhythm taps, lyrics ----
   const toVirtual = useCallback(
     (clientX: number, clientY: number) => {
       const r = svgRef.current?.getBoundingClientRect()
@@ -318,25 +540,28 @@ export function ScoreView({ page, onPage, onInfo, growRoom = 0 }: Props) {
 
   const ghostFor = useCallback(
     (h: ScoreHit | null, kind: DragKind = { kind: 'value' }): Ghost => {
-      if (!h || !layout) return null
+      if (!h || !layout || eraseMode) return null
       const m = layout.metrics
       const s = getEditor().score
       if (h.kind === 'staff-position' && kind.kind === 'value') {
         const bar = layout.bars[h.bar] as ScoreBarLayout
         const sys = layout.systems[h.system] as ScoreSystemLayout
-        const land = landingTick(s, h.bar, h.tick)
+        const tid = h.trackId ?? 'melody'
+        const em = h.trackId ? sys.extraMelodies.find((x) => x.id === h.trackId) : undefined
+        const bottomY = em ? em.staff.bottomY : sys.staff.bottomY
+        const land = landingTick(s, h.bar, h.tick, tid)
         const x = bar.innerX + m.headInset + barTickX(bar, land.tick)
         const t = getEditor().tool
         const rest = t.rest
         const step = midiToStep(h.pitch) ?? 0
-        const y = rest ? sys.staff.bottomY - 2 * G : sys.staff.bottomY - (step * G) / 2
+        const y = rest ? bottomY - 2 * G : bottomY - (step * G) / 2
         return {
           kind: 'note',
           x,
           y,
           p: h.pitch,
           rest,
-          ledgers: rest ? [] : ledgerSteps(step).map((st) => sys.staff.bottomY - (st * G) / 2),
+          ledgers: rest ? [] : ledgerSteps(step).map((st) => bottomY - (st * G) / 2),
         }
       }
       if (h.kind === 'rhythm') {
@@ -344,19 +569,20 @@ export function ScoreView({ page, onPage, onInfo, growRoom = 0 }: Props) {
         const sys = layout.systems[h.system] as ScoreSystemLayout
         const rl = sys.rhythmRows.find((r) => r.rowId === h.row)
         if (!rl) return null
-        if (kind.kind === 'perc')
+        if (kind.kind === 'perc') {
           return {
             kind: 'slot',
             x: bar.x,
-            y: rl.top + G * 0.3,
+            y: rl.top + G * 0.25,
             w: sys.staff.right - sys.header.startX,
           }
+        }
         const d = getEditor().tool
         const dd = d.dot ? (d.base * 3) / 2 : d.base
         const t = snapTick(capacityOf(s, h.bar), h.tick, dd)
         const x0 = bar.innerX + m.headInset + barTickX(bar, t) - G * 0.7
         const x1 = bar.innerX + m.headInset + barTickX(bar, Math.min(bar.ticks, t + dd)) - G * 0.7
-        return { kind: 'slot', x: x0, y: rl.top + G * 0.3, w: Math.max(G * 1.2, x1 - x0) }
+        return { kind: 'slot', x: x0, y: rl.top + G * 0.25, w: Math.max(G * 1.2, x1 - x0) }
       }
       if (h.kind === 'lyric') {
         const sys = layout.systems[h.system] as ScoreSystemLayout
@@ -367,7 +593,7 @@ export function ScoreView({ page, onPage, onInfo, growRoom = 0 }: Props) {
       }
       return null
     },
-    [layout],
+    [layout, eraseMode],
   )
 
   const press = useRef<{
@@ -379,19 +605,45 @@ export function ScoreView({ page, onPage, onInfo, growRoom = 0 }: Props) {
   } | null>(null)
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0 || playing) return
+    if (e.button !== 0 || playing || paginated) return
+    if (barMenu) setBarMenu(null)
     const h = hitAt(e.clientX, e.clientY)
     if (!h) return
     if (lyric && h.kind !== 'lyric') setLyric(null)
+
+    if (eraseMode) {
+      if (h.kind === 'note') {
+        const tid = h.trackId ?? 'melody'
+        apply(removeNoteOnTrack(getEditor().score, tid, h.bar, h.index), {
+          bar: h.bar,
+          select: null,
+        })
+      } else if (h.kind === 'rhythm') {
+        const row = getEditor().score.rhythm.find((r) => r.id === h.row)
+        const hits = row?.bars[h.bar] ?? []
+        const starts = startTicks(hits)
+        const idx = h.index
+        const tick = idx !== undefined ? starts[idx] : h.tick
+        if (tick !== undefined) {
+          apply(clearRhythmHit(getEditor().score, h.row, h.bar, tick), { bar: h.bar, select: null })
+        }
+      }
+      return
+    }
+
     press.current = { id: e.pointerId, x: e.clientX, y: e.clientY, hit: h, dragging: false }
     ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
     if (h.kind === 'note') {
-      select({ kind: 'note', bar: h.bar, index: h.index })
+      const sel = h.trackId
+        ? { kind: 'note' as const, bar: h.bar, index: h.index, trackId: h.trackId }
+        : { kind: 'note' as const, bar: h.bar, index: h.index }
+      select(sel)
       hearSelected()
     }
   }
 
   const onPointerMove = (e: React.PointerEvent) => {
+    if (paginated) return
     const pr = press.current
     if (pr && pr.id === e.pointerId) {
       if (pr.hit.kind === 'note') {
@@ -399,16 +651,21 @@ export function ScoreView({ page, onPage, onInfo, growRoom = 0 }: Props) {
         if (pr.dragging && layout) {
           const v = toVirtual(e.clientX, e.clientY)
           if (!v) return
-          const t = locateInSystem(layout, pr.hit.system, v.x, v.y)
-          const n = layout.systems[pr.hit.system]?.notes.find(
+          const sys = layout.systems[pr.hit.system]
+          if (!sys) return
+          const tid = pr.hit.trackId
+          const em = tid ? sys.extraMelodies.find((x) => x.id === tid) : undefined
+          const t = locateInSystem(layout, pr.hit.system, v.x, v.y, tid)
+          const notes = em ? em.notes : sys.notes
+          const n = notes.find(
             (x) =>
               x.bar === (pr.hit as { bar: number }).bar &&
               x.index === (pr.hit as { index: number }).index,
           )
           if (t && n && n.p !== null) {
-            const y =
-              (layout.systems[pr.hit.system] as ScoreSystemLayout).staff.bottomY - (t.step * G) / 2
-            setPitchDrag((cur) => (cur && cur.p === t.midi ? cur : { y, p: t.midi }))
+            const bottomY = em ? em.staff.bottomY : sys.staff.bottomY
+            const y = bottomY - (t.step * G) / 2
+            setPitchDrag((cur) => (cur && cur.p === t.midi ? cur : { y, p: t.midi, trackId: tid }))
           }
         }
       }
@@ -420,6 +677,7 @@ export function ScoreView({ page, onPage, onInfo, growRoom = 0 }: Props) {
   }
 
   const onPointerUp = (e: React.PointerEvent) => {
+    if (paginated) return
     const pr = press.current
     press.current = null
     if (!pr || pr.id !== e.pointerId) return
@@ -433,7 +691,7 @@ export function ScoreView({ page, onPage, onInfo, growRoom = 0 }: Props) {
     }
     if (Math.hypot(e.clientX - pr.x, e.clientY - pr.y) > 12) return
     if (h.kind === 'staff-position') {
-      placeAt(h.bar, h.tick, h.pitch)
+      placeAt(h.bar, h.tick, h.pitch, h.trackId ?? 'melody')
     } else if (h.kind === 'rhythm') {
       tapRhythm(h.row, h.bar, h.tick)
     } else if (h.kind === 'lyric') {
@@ -445,8 +703,9 @@ export function ScoreView({ page, onPage, onInfo, growRoom = 0 }: Props) {
     if (e.pointerType !== 'touch') setGhost(ghostFor(hitAt(e.clientX, e.clientY)))
   }
 
-  // drop target for drags from the dock
+  // drop target for drags from the toolbox
   useEffect(() => {
+    if (paginated) return
     return registerDropTarget({
       hover: (x, y, kind) => {
         const h = hitAt(x, y)
@@ -462,43 +721,114 @@ export function ScoreView({ page, onPage, onInfo, growRoom = 0 }: Props) {
           if (h.kind === 'rhythm') return setInstrument(h.row, kind.id as PercId)
           return addRow(kind.id as PercId)
         }
-        if (h.kind === 'staff-position') return placeAt(h.bar, h.tick, h.pitch)
+        if (h.kind === 'staff-position')
+          return placeAt(h.bar, h.tick, h.pitch, h.trackId ?? 'melody')
         if (h.kind === 'rhythm') return tapRhythm(h.row, h.bar, h.tick)
         return false
       },
       leave: () => setGhost(null),
     })
-  }, [hitAt, ghostFor])
+  }, [hitAt, ghostFor, paginated])
 
-  if (!fit || !layout) return <div ref={stageRef} className="sv-stage" />
+  const totalNotes = useMemo(() => {
+    let n = 0
+    for (const b of score.melody.bars) n += b.length
+    for (const em of score.extraMelodies) for (const b of em.bars) n += b.length
+    return n
+  }, [score.melody.bars, score.extraMelodies])
+
+  const totalHits = useMemo(() => {
+    let n = 0
+    for (const r of score.rhythm) for (const b of r.bars) n += b.length
+    return n
+  }, [score.rhythm])
+
+  const isEmptyScore = totalNotes === 0 && totalHits === 0
+  const normalBars = barCount(score) - (hasPickup(score) ? 1 : 0)
+
+  const handleAppendSystem = () => {
+    let cur = getEditor().score
+    let changed = false
+    for (let i = 0; i < 4; i++) {
+      const r = addBar(cur)
+      if (!r.ok) {
+        if (!changed) apply(r)
+        break
+      }
+      cur = r.score
+      changed = true
+    }
+    if (changed) commit(cur)
+  }
+
+  if (!fit || !layout) {
+    return <div ref={stageRef} className="sv-stage" data-paginated={paginated ? 'true' : 'false'} />
+  }
+
   const s = fit.s
   const pg = layout.pages[shown]
   const m = layout.metrics
   const pxW = fit.pageW * s
   const pxH = fit.pageH * s
-  const paperW = pxW + PAD * 2
-  const paperH = pxH + PAD * 2
-  const stageH = size.h + PAD * 2 + 20
-  const below = (stageH - paperH) / 2 + growRoom
-  const grow = Math.max(
-    1,
-    Math.min(1.16, (size.w + PAD * 2 + GUTTER * 1.6) / paperW, 1 + Math.max(0, below) / paperH),
-  )
+  const decorActive = !paginated && decorTool.mode !== 'off'
 
-  // selected note position for the handle
+  // Compute System 1 lane header badge positions for the quiet left margin column
+  const laneBadges: LaneBadgeItem[] = []
+  const sys0 = pg?.systems[0]
+  if (showLaneColumn && sys0) {
+    const primaryTrackId =
+      layout.focusedTrackId && layout.focusedTrackId !== 'melody' ? layout.focusedTrackId : 'melody'
+    const primaryInst =
+      primaryTrackId === 'melody'
+        ? score.melody.instrument
+        : (score.extraMelodies.find((em) => em.id === primaryTrackId)?.instrument ??
+          score.melody.instrument)
+    laneBadges.push({
+      id: primaryTrackId,
+      kind: 'melody',
+      instrument: primaryInst,
+      topPx: (sys0.staff.topY + 2 * G) * s,
+      isPrimary: primaryTrackId === 'melody',
+    })
+    for (const em of sys0.extraMelodies) {
+      laneBadges.push({
+        id: em.id,
+        kind: 'melody',
+        instrument: em.instrument,
+        topPx: (em.staff.topY + 2 * G) * s,
+        isPrimary: false,
+      })
+    }
+    for (const rl of sys0.rhythmRows) {
+      laneBadges.push({
+        id: rl.rowId,
+        kind: 'rhythm',
+        instrument: rl.instrument,
+        topPx: (rl.top + rl.height * 0.5) * s,
+        isPrimary: false,
+      })
+    }
+  }
+
+  // Selected note handle position (supports both primary and extra melody lanes!)
   let handle: { left: number; top: number; below: boolean } | null = null
-  if (selection?.kind === 'note' && !playing && !lyric) {
+  if (!paginated && selection?.kind === 'note' && !playing && !lyric && !decorActive) {
+    const selTid = selection.trackId ?? 'melody'
     for (const sys of pg?.systems ?? []) {
-      const n = sys.notes.find((x) => x.bar === selection.bar && x.index === selection.index)
+      const notes =
+        layout.focusedTrackId && layout.focusedTrackId === selTid
+          ? sys.notes
+          : selTid === 'melody'
+            ? sys.notes
+            : (sys.extraMelodies.find((x) => x.id === selTid)?.notes ?? [])
+      const n = notes.find((x) => x.bar === selection.bar && x.index === selection.index)
       if (!n) continue
-      // above the note (it may float over the overview strip); below only with no room at all
-      const topY = Math.min(n.y - m.headRy, n.stemEndY ?? n.y) - G * 0.5
-      const offsetTop = (stageH - paperH) / 2 + PAD
-      const belowIt = offsetTop + topY * s < 16
+      const topY = Math.min(n.y - m.headRy, n.stemEndY ?? n.y) - G * 0.55
+      const belowIt = topY * s < 54
       handle = belowIt
         ? {
             left: n.x * s,
-            top: (Math.max(n.y + m.headRy, n.stemEndY ?? n.y) + G * 0.6) * s,
+            top: (Math.max(n.y + m.headRy, n.stemEndY ?? n.y) + G * 0.65) * s,
             below: true,
           }
         : { left: n.x * s, top: topY * s, below: false }
@@ -506,7 +836,7 @@ export function ScoreView({ page, onPage, onInfo, growRoom = 0 }: Props) {
   }
 
   let lyricPos: { left: number; top: number } | null = null
-  if (lyric) {
+  if (!paginated && lyric) {
     for (const sys of pg?.systems ?? []) {
       const n = sys.notes.find((x) => x.bar === lyric.bar && x.index === lyric.index)
       const lane = sys.lyricLanes[lyric.verse]
@@ -514,132 +844,332 @@ export function ScoreView({ page, onPage, onInfo, growRoom = 0 }: Props) {
     }
   }
 
-  return (
-    <div ref={stageRef} className="sv-stage">
+  const allMelodies = [
+    { id: 'melody', instrument: score.melody.instrument },
+    ...score.extraMelodies.map((em) => ({ id: em.id, instrument: em.instrument })),
+  ]
+
+  // Paginated presentation mode (Stage / TV)
+  if (paginated) {
+    return (
       <div
-        className="sv-paper"
-        data-grow={grown ? 'true' : 'false'}
-        style={{ ['--grow' as string]: String(grow), width: paperW, height: paperH }}
+        ref={stageRef}
+        className="sv-stage sv-stage-paginated"
+        data-stage-dark={stageDark ? 'true' : 'false'}
       >
-        {layout.melodyHidden && !playing && (
-          <button
-            type="button"
-            className="staff-add"
-            aria-label="Hiện khuông nhạc"
-            title="Hiện khuông nhạc"
-            onClick={showStaff}
-          >
-            <svg width="34" height="28" viewBox="0 0 34 28" aria-hidden="true">
-              {[4, 9, 14, 19, 24].map((y) => (
-                <line key={y} x1="1" x2="22" y1={y} y2={y} />
-              ))}
-              <path d="M28 7v10M23 12h10" className="plus" />
-            </svg>
-          </button>
-        )}
         <div
-          ref={canvasRef}
-          className="sv-canvas"
-          style={{ width: pxW, height: pxH }}
-          data-page={shown}
-          role="img"
-          aria-label={`Bản nhạc, trang ${shown + 1} / ${pages}`}
+          className="sv-paper sv-paper-paginated"
+          style={{ width: pxW + PAD * 2, height: pxH + PAD * 2 }}
         >
-          {layout.pages.map((p) => (
-            <PageView
-              key={p.index}
-              page={p}
-              pos={p.index === shown ? 'on' : p.index < shown ? 'before' : 'after'}
-              live={!primed || p.index === shown || (p.index === shown + 1 && warm === warmKey)}
-              pxW={pxW}
-              pxH={pxH}
-              vw={fit.pageW}
-              vh={fit.pageH}
-              metrics={m}
-              selection={selection}
-              dragging={pitchDrag !== null}
-              hidden={layout.melodyHidden}
-            />
-          ))}
-          <svg
-            ref={svgRef}
-            className="sv-overlay"
-            width={pxW}
-            height={pxH}
-            viewBox={`0 0 ${fit.pageW} ${fit.pageH}`}
-            aria-hidden="true"
+          <div
+            ref={canvasRef}
+            className="sv-canvas"
+            style={{ width: pxW, height: pxH }}
+            data-page={shown}
+            role="img"
+            aria-label={`Bản nhạc trình chiếu, trang ${shown + 1} / ${pages}`}
           >
-            {pitchDrag && (
-              <PitchGhost x={handleX(pg?.systems, selection)} y={pitchDrag.y} p={pitchDrag.p} />
+            {layout.pages.map((p) => (
+              <PageView
+                key={p.index}
+                page={p}
+                pos={p.index === shown ? 'on' : p.index < shown ? 'before' : 'after'}
+                live={p.index === shown || p.index === shown + 1}
+                pxW={pxW}
+                pxH={pxH}
+                vw={fit.pageW}
+                vh={fit.pageH}
+                metrics={m}
+                selection={null}
+                dragging={false}
+                hidden={layout.melodyHidden}
+                activeMelodyId={activeMelodyId}
+                focusedTrackId={layout.focusedTrackId}
+                recording={false}
+                showNoteNames={score.showNoteNames}
+                isEmptyScore={false}
+              />
+            ))}
+            <div ref={fxRef} className="sv-fx" aria-hidden="true">
+              <div ref={playheadRef} className="band-playhead" />
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // Default V5 Scrollable Spiral Notebook Stage
+  return (
+    <div ref={stageRef} className="sv-stage sv-stage-scroll">
+      <div className="notebook-sheet sv-paper">
+        <SpiralBinding />
+
+        {/* Subtle corner florals (meadow & festival only; pointer-events: none) */}
+        <img className="sv-flora sv-flora-tl" src={ART.corners.tl} alt="" aria-hidden="true" />
+        <img className="sv-flora sv-flora-tr" src={ART.corners.tr} alt="" aria-hidden="true" />
+        <img className="sv-flora sv-flora-bl" src={ART.corners.bl} alt="" aria-hidden="true" />
+        <img className="sv-flora sv-flora-br" src={ART.corners.br} alt="" aria-hidden="true" />
+
+        <PaperHeader zoom={zoom} onZoom={setZoom} />
+
+        {/* Focus-mode instrument switcher strip (ONLY when Tập trung is active) */}
+        {focusMode && score.extraMelodies.length > 0 && (
+          <div className="sv-focus-strip" role="tablist" aria-label="Chọn nhạc cụ để viết">
+            {allMelodies.map((tr) => {
+              const meta = melodyMeta(tr.instrument)
+              const active = activeMelodyId === tr.id
+              return (
+                <button
+                  key={tr.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className="sv-focus-pill"
+                  onClick={() => setActiveMelody(tr.id)}
+                >
+                  <InstrumentArt id={tr.instrument} size={20} />
+                  <span>{meta.shortName}</span>
+                </button>
+              )
+            })}
+            <button type="button" className="sv-focus-all" onClick={() => setFocusMode(false)}>
+              Xem cả ban nhạc
+            </button>
+          </div>
+        )}
+
+        <div ref={scrollRef} className="notebook-scroll">
+          {isEmptyScore && !playing && (
+            <div className="sv-empty-banner" role="status">
+              Chạm vào khuông để đặt nốt · mở Đàn để ghi · hoặc chọn Mẫu ghép bên trái
+            </div>
+          )}
+
+          {layout.melodyHidden && !playing && (
+            <button
+              type="button"
+              className="staff-add"
+              aria-label="Hiện khuông nhạc"
+              title="Hiện khuông nhạc"
+              onClick={showStaff}
+            >
+              <svg width="34" height="28" viewBox="0 0 34 28" aria-hidden="true">
+                {[4, 9, 14, 19, 24].map((y) => (
+                  <line key={y} x1="1" x2="22" y1={y} y2={y} />
+                ))}
+                <path d="M28 7v10M23 12h10" className="plus" />
+              </svg>
+            </button>
+          )}
+
+          <div
+            className="sv-sheet-row"
+            style={{
+              width: pxW + (showLaneColumn ? LANE_COL_W : 0),
+              minHeight: pxH,
+            }}
+          >
+            {showLaneColumn && (
+              <div className="sv-lane-col" style={{ width: LANE_COL_W }}>
+                <LaneBadgesOverlay items={laneBadges} />
+              </div>
             )}
-            {ghost && <GhostView g={ghost} tool={tool} />}
-            <rect
-              className="sv-hit"
-              x={0}
-              y={0}
-              width={fit.pageW}
-              height={fit.pageH}
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={() => {
-                press.current = null
-                setPitchDrag(null)
-              }}
-              onPointerLeave={() => setGhost(null)}
-            />
-          </svg>
-          <div ref={fxRef} className="sv-fx" aria-hidden="true" />
-          {handle && <NoteHandle left={handle.left} top={handle.top} below={handle.below} />}
-          {lyric && lyricPos && (
-            <LyricInput
-              slot={lyric}
-              left={lyricPos.left}
-              top={lyricPos.top}
-              fontPx={(m.lyricFontPx * s) | 0}
-              onMove={setLyric}
-            />
+
+            <div
+              ref={canvasRef}
+              className="sv-canvas sheet-canvas"
+              style={{ width: pxW, height: pxH }}
+              data-page={0}
+              data-decor-active={decorActive ? 'true' : 'false'}
+              data-erase={eraseMode ? 'true' : 'false'}
+              role="img"
+              aria-label={`Bản nhạc ${score.title || 'Bài hát mới'}`}
+            >
+              {/* Layer 2 & 3: Watercolor strokes & real .webp stickers strictly BEHIND the staff */}
+              <div className="sv-decor-host">
+                <DecorLayer />
+              </div>
+
+              {/* Layer 4: Staff & Notes SVG */}
+              <div className="sv-score-wrap">
+                {layout.pages.map((p) => (
+                  <PageView
+                    key={p.index}
+                    page={p}
+                    pos="on"
+                    live={true}
+                    pxW={pxW}
+                    pxH={pxH}
+                    vw={fit.pageW}
+                    vh={fit.pageH}
+                    metrics={m}
+                    selection={selection}
+                    dragging={pitchDrag !== null}
+                    hidden={layout.melodyHidden}
+                    activeMelodyId={activeMelodyId}
+                    focusedTrackId={layout.focusedTrackId}
+                    recording={recording}
+                    showNoteNames={score.showNoteNames}
+                    isEmptyScore={isEmptyScore}
+                  />
+                ))}
+
+                <svg
+                  ref={svgRef}
+                  className="sv-overlay"
+                  width={pxW}
+                  height={pxH}
+                  viewBox={`0 0 ${fit.pageW} ${fit.pageH}`}
+                  aria-hidden="true"
+                >
+                  {pitchDrag && (
+                    <PitchGhost
+                      x={handleX(pg?.systems, selection, layout.focusedTrackId)}
+                      y={pitchDrag.y}
+                      p={pitchDrag.p}
+                    />
+                  )}
+                  {ghost && <GhostView g={ghost} tool={tool} />}
+                  <rect
+                    className="sv-hit"
+                    x={0}
+                    y={0}
+                    width={fit.pageW}
+                    height={fit.pageH}
+                    onPointerDown={onPointerDown}
+                    onPointerMove={onPointerMove}
+                    onPointerUp={onPointerUp}
+                    onPointerCancel={() => {
+                      press.current = null
+                      setPitchDrag(null)
+                    }}
+                    onPointerLeave={() => setGhost(null)}
+                  />
+                </svg>
+              </div>
+
+              {/* Playback FX & vertical golden playhead beam (contain: strict) */}
+              <div ref={fxRef} className="sv-fx" aria-hidden="true">
+                <div ref={playheadRef} className="band-playhead" />
+              </div>
+
+              {/* Quiet per-bar clickable bar-number badges (zero clutter at rest!) */}
+              {!playing && !decorActive && !layout.melodyHidden && (
+                <div className="sv-bar-triggers">
+                  {pg?.systems.flatMap((sys) =>
+                    sys.bars
+                      .filter((b) => !b.isPickup)
+                      .map((b) => {
+                        const displayNum = b.index + (score.pickupTicks > 0 ? 0 : 1)
+                        return (
+                          <button
+                            key={b.index}
+                            type="button"
+                            className="sv-bar-num-btn"
+                            style={{
+                              left: (b.x + 2) * s,
+                              top: (sys.staff.topY - G * 1.15) * s,
+                            }}
+                            aria-label={`Tùy chọn ô nhịp ${displayNum}`}
+                            title={`Ô nhịp ${displayNum} — bấm để nghe, nhân đôi hoặc xoá ô`}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setBarMenu((cur) =>
+                                cur?.bar === b.index
+                                  ? null
+                                  : {
+                                      bar: b.index,
+                                      left: (b.x + b.width / 2) * s,
+                                      top: Math.max(4, (sys.staff.topY - G * 1.65) * s),
+                                    },
+                              )
+                            }}
+                          >
+                            {displayNum}
+                          </button>
+                        )
+                      }),
+                  )}
+                </div>
+              )}
+
+              {/* Contextual per-bar actions popover (Nghe ô / Nhân đôi / Xoá ô) */}
+              {barMenu && !playing && (
+                <div
+                  className="sv-bar-actions"
+                  style={{ left: barMenu.left, top: barMenu.top }}
+                  role="toolbar"
+                  aria-label={`Ô nhịp ${barMenu.bar + 1}`}
+                  onPointerDown={(e) => e.stopPropagation()}
+                >
+                  <button
+                    type="button"
+                    className="sv-bar-act"
+                    onClick={() => {
+                      const b = barMenu.bar
+                      setBarMenu(null)
+                      setRange({ from: b, to: b })
+                      play()
+                    }}
+                  >
+                    <Icon name="phat" size={14} />
+                    <span>Nghe ô</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="sv-bar-act"
+                    onClick={() => {
+                      apply(duplicateBar(getEditor().score, barMenu.bar), { bar: barMenu.bar })
+                      setBarMenu(null)
+                    }}
+                  >
+                    <Icon name="sao-chep" size={14} />
+                    <span>Nhân đôi</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="sv-bar-act sv-bar-act-danger"
+                    onClick={() => {
+                      apply(clearBar(getEditor().score, barMenu.bar), {
+                        bar: barMenu.bar,
+                        select: null,
+                      })
+                      setBarMenu(null)
+                    }}
+                  >
+                    <Icon name="xoa" size={14} />
+                    <span>Xoá ô</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Layer 5: Contextual Note Handle & Inline Lyric Input */}
+              {handle && <NoteHandle left={handle.left} top={handle.top} below={handle.below} />}
+              {lyric && lyricPos && (
+                <LyricInput
+                  slot={lyric}
+                  left={lyricPos.left}
+                  top={lyricPos.top}
+                  fontPx={Math.max(14, (m.lyricFontPx * s) | 0)}
+                  onMove={setLyric}
+                />
+              )}
+            </div>
+          </div>
+
+          {!playing && normalBars < MAX_SCORE_BARS && (
+            <div className="sv-footer-add">
+              <button type="button" className="sv-add-bars-btn" onClick={handleAppendSystem}>
+                <Icon name="them" size={16} />
+                <span>Thêm 4 ô nhịp</span>
+              </button>
+            </div>
           )}
         </div>
       </div>
-      {pages > 1 && !playing && (
-        <>
-          <button
-            type="button"
-            className="page-btn page-prev"
-            aria-label="Trang trước"
-            disabled={shown === 0}
-            onClick={() => onPage(shown - 1)}
-          >
-            <Icon name="buoc-truoc" size={32} />
-          </button>
-          <button
-            type="button"
-            className="page-btn page-next"
-            aria-label="Trang sau"
-            disabled={shown >= pages - 1}
-            onClick={() => onPage(shown + 1)}
-          >
-            <Icon name="buoc-tiep" size={32} />
-          </button>
-        </>
-      )}
     </div>
   )
-}
-
-/**
- * One page of the score, drawn once and kept: turning a page only changes `data-pos`
- * (opacity/transform in CSS), so playback never rebuilds the drawing.
- */
-/** Run `fn` when the browser is idle (at the latest after 600 ms). Returns a cancel. */
-function whenIdle(fn: () => void): () => void {
-  if (typeof window.requestIdleCallback === 'function') {
-    const id = window.requestIdleCallback(fn, { timeout: 600 })
-    return () => window.cancelIdleCallback(id)
-  }
-  const t = setTimeout(fn, 200)
-  return () => clearTimeout(t)
 }
 
 const PageView = memo(function PageView({
@@ -654,6 +1184,11 @@ const PageView = memo(function PageView({
   selection,
   dragging,
   hidden,
+  activeMelodyId,
+  focusedTrackId,
+  recording,
+  showNoteNames,
+  isEmptyScore,
 }: {
   page: ScorePageLayout
   pos: 'on' | 'before' | 'after'
@@ -666,7 +1201,20 @@ const PageView = memo(function PageView({
   selection: ReturnType<typeof getEditor>['selection']
   dragging: boolean
   hidden: boolean
+  activeMelodyId: string
+  focusedTrackId: string | null
+  recording: boolean
+  showNoteNames: boolean
+  isEmptyScore: boolean
 }) {
+  const uniquePercs = useMemo(() => {
+    const set = new Set<PercId>()
+    for (const sys of page.systems) {
+      for (const rl of sys.rhythmRows) set.add(rl.instrument)
+    }
+    return [...set]
+  }, [page.systems])
+
   return (
     <div
       className="sv-page"
@@ -675,6 +1223,15 @@ const PageView = memo(function PageView({
       data-active={pos === 'on' ? 'true' : undefined}
       data-live={live ? 'true' : undefined}
     >
+      {uniquePercs.length > 0 && (
+        <div className="sv-inst-templates" aria-hidden="true">
+          {uniquePercs.map((inst) => (
+            <span key={inst} data-inst-wrap={inst}>
+              <InstrumentArt id={inst} size={32} />
+            </span>
+          ))}
+        </div>
+      )}
       <svg
         className="score-svg"
         width={pxW}
@@ -682,14 +1239,29 @@ const PageView = memo(function PageView({
         viewBox={`0 0 ${vw} ${vh}`}
         aria-hidden="true"
       >
+        {uniquePercs.length > 0 && (
+          <defs>
+            {uniquePercs.map((inst) => (
+              <g key={inst} id={`sv-perc-${page.index}-${inst}`}>
+                <InstrumentArt id={inst} size={64} />
+              </g>
+            ))}
+          </defs>
+        )}
         {page.systems.map((sys) => (
           <System
             key={sys.index}
             sys={sys}
+            pageIndex={page.index}
             metrics={metrics}
             selection={selection}
             dragging={dragging}
             hidden={hidden}
+            activeMelodyId={activeMelodyId}
+            focusedTrackId={focusedTrackId}
+            recording={recording}
+            showNoteNames={showNoteNames}
+            isEmptyScore={isEmptyScore}
           />
         ))}
       </svg>
@@ -700,10 +1272,18 @@ const PageView = memo(function PageView({
 function handleX(
   systems: ScoreSystemLayout[] | undefined,
   sel: ReturnType<typeof getEditor>['selection'],
+  focusedTrackId: string | null,
 ): number {
   if (sel?.kind !== 'note') return 0
+  const tid = sel.trackId ?? 'melody'
   for (const sys of systems ?? []) {
-    const n = sys.notes.find((x) => x.bar === sel.bar && x.index === sel.index)
+    const notes =
+      focusedTrackId === tid
+        ? sys.notes
+        : tid === 'melody'
+          ? sys.notes
+          : (sys.extraMelodies.find((x) => x.id === tid)?.notes ?? [])
+    const n = notes.find((x) => x.bar === sel.bar && x.index === sel.index)
     if (n) return n.x
   }
   return 0
@@ -794,7 +1374,7 @@ function GhostView({ g, tool }: { g: NonNullable<Ghost>; tool: { base: number; r
         x={g.x}
         y={g.y}
         width={g.w}
-        height={G * 4}
+        height={G * 3.1}
         rx={G * 0.4}
         pointerEvents="none"
       />
@@ -813,7 +1393,252 @@ function GhostView({ g, tool }: { g: NonNullable<Ghost>; tool: { base: number; r
   )
 }
 
-// ---- one system ----
+/** Pure engraved notes + smooth aligned solfège row BELOW the staff (NEVER inside noteheads!). */
+function MelodyNotesLayer({
+  notes,
+  trackId,
+  bottomY,
+  metrics: m,
+  selection,
+  dragging,
+  showNoteNames,
+}: {
+  notes: readonly ScoreNoteLayout[]
+  trackId: string
+  bottomY: number
+  metrics: Fit['layout']['metrics']
+  selection: ReturnType<typeof getEditor>['selection']
+  dragging: boolean
+  showNoteNames: boolean
+}) {
+  const midY = bottomY - 2 * G
+  const solfegeY = bottomY + G * 2.05
+
+  return (
+    <>
+      {notes.map((n) => {
+        const dataN =
+          trackId === 'melody' ? `${n.bar}:${n.index}` : `${trackId}:${n.bar}:${n.index}`
+        const sel =
+          selection?.kind === 'note' &&
+          selection.bar === n.bar &&
+          selection.index === n.index &&
+          (selection.trackId ?? 'melody') === trackId
+        const color = n.p === null ? undefined : (noteColor(n.p) ?? undefined)
+        const open = n.head === 'open' || n.head === 'whole'
+        const solfegeInk = n.p !== null ? (SOLFEGE_INK[n.p % 12] ?? '#2b221c') : undefined
+
+        return (
+          <g
+            key={dataN}
+            className="note"
+            data-n={dataN}
+            data-bar={n.bar}
+            data-track={trackId}
+            data-selected={sel ? 'true' : undefined}
+            data-dragging={sel && dragging ? 'true' : undefined}
+          >
+            {sel && <circle className="sel-ring" cx={n.x} cy={n.y} r={G * 1.1} />}
+            {n.ledgers.map((ly) => (
+              <line
+                key={ly}
+                className="ledger"
+                x1={n.x - m.headRx * 1.75}
+                x2={n.x + m.headRx * 1.75}
+                y1={ly}
+                y2={ly}
+              />
+            ))}
+            {n.rest ? (
+              <g className="pop">
+                <Rest base={n.restBase ?? 4} x={n.x} midY={midY} />
+              </g>
+            ) : (
+              <>
+                {n.stemEndY !== null && (
+                  <line
+                    className="stem"
+                    x1={n.stemX}
+                    x2={n.stemX}
+                    y1={n.y + (n.stemUp ? -2 : 2)}
+                    y2={n.stemEndY}
+                  />
+                )}
+                {!n.beamed && <Flags it={n} count={n.flags} />}
+                <circle className="halo" cx={n.x} cy={n.y} r={G * 1.05} style={{ fill: color }} />
+                {/* 100% pure engraved musical notehead — ZERO text inside! */}
+                <g className="pop head-wrap">
+                  <ellipse
+                    className="head"
+                    data-open={open ? 'true' : 'false'}
+                    cx={n.x}
+                    cy={n.y}
+                    rx={m.headRx * (open ? 1.05 : 1)}
+                    ry={m.headRy * (open ? 1.05 : 1)}
+                    transform={`rotate(-20 ${n.x} ${n.y})`}
+                    style={open ? { stroke: color } : { fill: color }}
+                  />
+                  {open && (
+                    <ellipse
+                      className="head-rim"
+                      cx={n.x}
+                      cy={n.y}
+                      rx={m.headRx * 1.05 + 1.8}
+                      ry={m.headRy * 1.05 + 1.8}
+                      transform={`rotate(-20 ${n.x} ${n.y})`}
+                    />
+                  )}
+                </g>
+                {/* Smooth, evenly aligned solfège label cleanly BELOW the staff */}
+                {showNoteNames && n.p !== null && (
+                  <text className="solfege-below" x={n.x} y={solfegeY} style={{ fill: solfegeInk }}>
+                    {noteName(n.p)}
+                  </text>
+                )}
+              </>
+            )}
+            {Array.from({ length: n.dots }, (_, k) => (
+              <circle
+                // biome-ignore lint/suspicious/noArrayIndexKey: dots have no identity
+                key={k}
+                className="ink-fill"
+                cx={n.x + m.headRx + G * 0.45 + k * G * 0.4}
+                cy={
+                  n.rest ? midY - G * 0.5 : n.step !== null && n.step % 2 === 0 ? n.y - G / 2 : n.y
+                }
+                r={G * 0.16}
+              />
+            ))}
+          </g>
+        )
+      })}
+    </>
+  )
+}
+
+/** Extra melodic staff inside a multi-instrument ensemble system. */
+function ExtraMelodyLane({
+  em,
+  sys,
+  metrics: m,
+  selection,
+  dragging,
+  isActive,
+  recording,
+  showNoteNames,
+}: {
+  em: ExtraMelodySystemLayout
+  sys: ScoreSystemLayout
+  metrics: Fit['layout']['metrics']
+  selection: ReturnType<typeof getEditor>['selection']
+  dragging: boolean
+  isActive: boolean
+  recording: boolean
+  showNoteNames: boolean
+}) {
+  const bottomY = em.staff.bottomY
+  const topY = em.staff.topY
+  const lines = [0, 1, 2, 3, 4].map((k) => bottomY - k * G)
+  const accent = melodyMeta(em.instrument).accent
+
+  return (
+    <g
+      className="extra-melody-lane"
+      data-track-lane={em.id}
+      data-active={isActive ? 'true' : undefined}
+      data-recording={isActive && recording ? 'true' : undefined}
+    >
+      {isActive && (
+        <rect
+          className="lane-active-bg"
+          x={em.staff.left - 8}
+          y={topY - m.topPad * 0.6}
+          width={em.staff.right - em.staff.left + 14}
+          height={4 * G + m.topPad * 0.6 + m.bottomPad * 0.85}
+          rx={10}
+        />
+      )}
+      <rect
+        x={em.staff.left - 8}
+        y={topY - 2}
+        width={4}
+        height={4 * G + 4}
+        rx={2}
+        fill={accent}
+        opacity={isActive ? 1 : 0.72}
+      />
+
+      {lines.map((y) => (
+        <line key={y} className="staff-line" x1={em.staff.left} x2={em.staff.right} y1={y} y2={y} />
+      ))}
+      <line className="barline" x1={em.staff.left} x2={em.staff.left} y1={topY} y2={bottomY} />
+      <Clef x={sys.header.clefX} bottomY={bottomY} />
+      {em.keyGlyphs.map((k) => (
+        <Accidental key={`${k.kind}${k.step}`} kind={k.kind} x={k.x} y={k.y} />
+      ))}
+      {sys.timeSig && (
+        <TimeSig x={sys.timeSig.x} bottomY={bottomY} num={sys.timeSig.num} den={sys.timeSig.den} />
+      )}
+      {em.bars.map((b) =>
+        b.end === 'final' ? (
+          <g key={b.index}>
+            <line
+              className="barline"
+              x1={b.x + b.width - 8}
+              x2={b.x + b.width - 8}
+              y1={topY}
+              y2={bottomY}
+            />
+            <line
+              className="barline-thick"
+              x1={b.x + b.width - 2.5}
+              x2={b.x + b.width - 2.5}
+              y1={topY}
+              y2={bottomY}
+            />
+          </g>
+        ) : (
+          <line
+            key={b.index}
+            className="barline"
+            x1={b.x + b.width}
+            x2={b.x + b.width}
+            y1={topY}
+            y2={bottomY}
+          />
+        ),
+      )}
+
+      {em.bars.map((b) => (
+        <rect
+          key={`ez${b.index}`}
+          className="zone"
+          data-bar-zone={`${em.id}:${b.index}`}
+          x={b.x}
+          y={topY}
+          width={b.width}
+          height={4 * G}
+        />
+      ))}
+
+      {em.ties.map((t) => (
+        <Tie key={`${t.from.bar}:${t.from.index}:${t.open ?? ''}`} t={t} />
+      ))}
+      {em.beams.map((b) => (
+        <Beam key={`${b.items[0]?.bar}:${b.items[0]?.index}`} b={b} thick={m.beamThickness} />
+      ))}
+      <MelodyNotesLayer
+        notes={em.notes}
+        trackId={em.id}
+        bottomY={bottomY}
+        metrics={m}
+        selection={selection}
+        dragging={dragging}
+        showNoteNames={showNoteNames}
+      />
+    </g>
+  )
+}
 
 /** Rhythm-only view: short barlines through the rows, and the time signature beside them. */
 function RhythmFrame({ sys }: { sys: ScoreSystemLayout }) {
@@ -821,7 +1646,7 @@ function RhythmFrame({ sys }: { sys: ScoreSystemLayout }) {
   const first = rows[0]
   const lastRow = rows[rows.length - 1]
   if (!first || !lastRow) return null
-  const y1 = first.top + G * 0.25
+  const y1 = first.top + G * 0.2
   const y2 = lastRow.top + lastRow.height - G * 0.1
   const xs = [sys.header.startX - G * 0.4, ...sys.bars.map((b) => b.x + b.width)]
   return (
@@ -845,26 +1670,63 @@ const System = memo(SystemImpl)
 
 function SystemImpl({
   sys,
+  pageIndex,
   metrics: m,
   selection,
   dragging,
   hidden,
+  activeMelodyId,
+  focusedTrackId,
+  recording,
+  showNoteNames,
+  isEmptyScore,
 }: {
   sys: ScoreSystemLayout
+  pageIndex: number
   metrics: Fit['layout']['metrics']
   selection: ReturnType<typeof getEditor>['selection']
   dragging: boolean
   hidden: boolean
+  activeMelodyId: string
+  focusedTrackId: string | null
+  recording: boolean
+  showNoteNames: boolean
+  isEmptyScore: boolean
 }) {
   const score = useEditor((s) => s.score)
   const bottomY = sys.staff.bottomY
+  const topY = sys.staff.topY
   const midY = bottomY - 2 * G
   const lines = [0, 1, 2, 3, 4].map((k) => bottomY - k * G)
   const last = sys.bars[sys.bars.length - 1]
-  const firstEmptyIndex = score.melody.bars.findIndex((b) => b.length === 0)
+
+  const primaryTrackId = focusedTrackId && focusedTrackId !== 'melody' ? focusedTrackId : 'melody'
+  const primaryInst: MelodyInstrument =
+    primaryTrackId === 'melody'
+      ? score.melody.instrument
+      : (score.extraMelodies.find((em) => em.id === primaryTrackId)?.instrument ??
+        score.melody.instrument)
+  const primaryBars = melodyTrackBars(score, primaryTrackId) ?? score.melody.bars
+  const firstEmptyIndex = primaryBars.findIndex((b) => b.length === 0)
   const firstEmpty = sys.bars.find((b) => b.index === firstEmptyIndex && !b.isPickup)
+
+  const multiMelodies = sys.extraMelodies.length > 0
+  const isPrimaryActive = multiMelodies && activeMelodyId === primaryTrackId
+  const totalLanes = (hidden ? 0 : 1) + sys.extraMelodies.length + sys.rhythmRows.length
+
+  // Bottom coordinate for ensemble bracket and continuous connecting barlines
+  const lastRhythm = sys.rhythmRows[sys.rhythmRows.length - 1]
+  const lastExtra = sys.extraMelodies[sys.extraMelodies.length - 1]
+  const ensembleTopY = hidden && sys.rhythmRows[0] ? sys.rhythmRows[0].top + G * 0.2 : topY
+  const ensembleBottomY = lastRhythm
+    ? lastRhythm.top + lastRhythm.height - G * 0.2
+    : lastExtra
+      ? lastExtra.staff.bottomY
+      : bottomY
+
   return (
     <g className="system" data-system={sys.index}>
+      {/* Whole-bar ensemble playback highlight across ALL lanes */}
       {sys.bars.map((b) => (
         <rect
           key={`hi${b.index}`}
@@ -872,14 +1734,64 @@ function SystemImpl({
           data-hi={b.index}
           rx={G * 0.4}
           x={b.x + 2}
-          y={sys.y + G * 0.6}
+          y={sys.y + G * 0.5}
           width={b.width - 4}
-          height={sys.height - m.systemGap - G * 0.6}
+          height={sys.height - m.systemGap - G * 0.5}
         />
       ))}
+
+      {/* Warm walnut-gold Ensemble Bracket uniting >= 2 lanes */}
+      {totalLanes >= 2 && (
+        <path
+          className="ensemble-bracket"
+          d={`M ${sys.staff.left - 8} ${ensembleTopY - 4} Q ${sys.staff.left - 16} ${ensembleTopY - 4} ${sys.staff.left - 16} ${ensembleTopY + 6} L ${sys.staff.left - 16} ${ensembleBottomY - 6} Q ${sys.staff.left - 16} ${ensembleBottomY + 4} ${sys.staff.left - 8} ${ensembleBottomY + 4}`}
+        />
+      )}
+
+      {/* Subtle continuous vertical barlines connecting multi-lane ensemble columns */}
+      {totalLanes >= 2 &&
+        !hidden &&
+        sys.bars.map((b) => (
+          <line
+            key={`cb${b.index}`}
+            className="ensemble-barline"
+            x1={b.end === 'final' ? b.x + b.width - 2.5 : b.x + b.width}
+            x2={b.end === 'final' ? b.x + b.width - 2.5 : b.x + b.width}
+            y1={topY}
+            y2={ensembleBottomY}
+          />
+        ))}
+
+      {/* Primary melodic staff */}
       {!hidden && (
-        <>
-          {/* staff */}
+        <g
+          className="primary-melody-lane"
+          data-track-lane={primaryTrackId}
+          data-active={isPrimaryActive ? 'true' : undefined}
+          data-recording={isPrimaryActive && recording ? 'true' : undefined}
+        >
+          {isPrimaryActive && (
+            <rect
+              className="lane-active-bg"
+              x={sys.staff.left - 8}
+              y={topY - m.topPad * 0.6}
+              width={sys.staff.right - sys.staff.left + 14}
+              height={4 * G + m.topPad * 0.6 + m.bottomPad * 0.85}
+              rx={10}
+            />
+          )}
+          {multiMelodies && (
+            <rect
+              x={sys.staff.left - 8}
+              y={topY - 2}
+              width={4}
+              height={4 * G + 4}
+              rx={2}
+              fill={melodyMeta(primaryInst).accent}
+              opacity={isPrimaryActive ? 1 : 0.72}
+            />
+          )}
+
           {lines.map((y) => (
             <line
               key={y}
@@ -894,7 +1806,7 @@ function SystemImpl({
             className="barline"
             x1={sys.staff.left}
             x2={sys.staff.left}
-            y1={bottomY - 4 * G}
+            y1={topY}
             y2={bottomY}
           />
           <Clef x={sys.header.clefX} bottomY={bottomY} />
@@ -916,14 +1828,14 @@ function SystemImpl({
                   className="barline"
                   x1={b.x + b.width - 8}
                   x2={b.x + b.width - 8}
-                  y1={bottomY - 4 * G}
+                  y1={topY}
                   y2={bottomY}
                 />
                 <line
                   className="barline-thick"
                   x1={b.x + b.width - 2.5}
                   x2={b.x + b.width - 2.5}
-                  y1={bottomY - 4 * G}
+                  y1={topY}
                   y2={bottomY}
                 />
               </g>
@@ -933,15 +1845,16 @@ function SystemImpl({
                 className="barline"
                 x1={b.x + b.width}
                 x2={b.x + b.width}
-                y1={bottomY - 4 * G}
+                y1={topY}
                 y2={bottomY}
               />
             ),
           )}
-        </>
+        </g>
       )}
       {hidden && <RhythmFrame sys={sys} />}
-      {/* invisible zones (tests and tools locate bars, lanes and rows by them) */}
+
+      {/* Invisible hit/test zones */}
       {!hidden &&
         sys.bars.map((b) => (
           <rect
@@ -949,7 +1862,7 @@ function SystemImpl({
             className="zone"
             data-bar-zone={b.index}
             x={b.x}
-            y={bottomY - 4 * G}
+            y={topY}
             width={b.width}
             height={4 * G}
           />
@@ -978,14 +1891,10 @@ function SystemImpl({
           />
         )),
       )}
-      {/* bar numbers: small, above the first bar of the system */}
-      {!hidden && sys.bars[0] && !sys.bars[0].isPickup && (
-        <text className="bar-num" x={sys.bars[0].x + 4} y={bottomY - 4 * G - G * 0.7}>
-          {sys.bars[0].index + (score.pickupTicks > 0 ? 0 : 1)}
-        </text>
-      )}
-      {/* lyric lane verse numbers */}
-      {score.verses > 1 &&
+
+      {/* Lyric lane verse numbers */}
+      {score.showLyrics &&
+        score.verses > 1 &&
         sys.lyricLanes.map((l) => (
           <text
             key={l.verse}
@@ -997,120 +1906,52 @@ function SystemImpl({
           </text>
         ))}
 
-      {/* melody */}
+      {/* Primary melody notes, ties, beams */}
       {sys.ties.map((t) => (
         <Tie key={`${t.from.bar}:${t.from.index}:${t.open ?? ''}`} t={t} />
       ))}
       {sys.beams.map((b) => (
         <Beam key={`${b.items[0]?.bar}:${b.items[0]?.index}`} b={b} thick={m.beamThickness} />
       ))}
-      {sys.notes.map((n) => {
-        const key = `${n.bar}:${n.index}`
-        const sel =
-          selection?.kind === 'note' && selection.bar === n.bar && selection.index === n.index
-        const color = n.p === null ? undefined : (noteColor(n.p) ?? undefined)
-        const open = n.head === 'open' || n.head === 'whole'
-        return (
-          <g
-            key={key}
-            className="note"
-            data-n={key}
-            data-bar={n.bar}
-            data-selected={sel ? 'true' : undefined}
-            data-dragging={sel && dragging ? 'true' : undefined}
-          >
-            {sel && <circle className="sel-ring" cx={n.x} cy={n.y} r={G * 1.15} />}
-            {n.ledgers.map((ly) => (
-              <line
-                key={ly}
-                className="ledger"
-                x1={n.x - m.headRx * 1.75}
-                x2={n.x + m.headRx * 1.75}
-                y1={ly}
-                y2={ly}
-              />
-            ))}
-            {n.rest ? (
-              <g className="pop">
-                <Rest base={n.restBase ?? 4} x={n.x} midY={midY} />
-              </g>
-            ) : (
-              <>
-                {n.stemEndY !== null && (
-                  <line
-                    className="stem"
-                    x1={n.stemX}
-                    x2={n.stemX}
-                    y1={n.y + (n.stemUp ? -2 : 2)}
-                    y2={n.stemEndY}
-                  />
-                )}
-                {!n.beamed && <Flags it={n} count={n.flags} />}
-                <circle className="halo" cx={n.x} cy={n.y} r={G * 1.05} style={{ fill: color }} />
-                <g className="pop head-wrap">
-                  <ellipse
-                    className="head"
-                    data-open={open ? 'true' : 'false'}
-                    cx={n.x}
-                    cy={n.y}
-                    rx={m.headRx * (open ? 1.05 : 1)}
-                    ry={m.headRy * (open ? 1.05 : 1)}
-                    transform={`rotate(-20 ${n.x} ${n.y})`}
-                    style={open ? { stroke: color } : { fill: color }}
-                  />
-                  {open && (
-                    <ellipse
-                      className="head-rim"
-                      cx={n.x}
-                      cy={n.y}
-                      rx={m.headRx * 1.05 + 2}
-                      ry={m.headRy * 1.05 + 2}
-                      transform={`rotate(-20 ${n.x} ${n.y})`}
-                    />
-                  )}
-                </g>
-              </>
-            )}
-            {Array.from({ length: n.dots }, (_, k) => (
-              <circle
-                // biome-ignore lint/suspicious/noArrayIndexKey: dots have no identity
-                key={k}
-                className="ink-fill"
-                cx={n.x + m.headRx + G * 0.45 + k * G * 0.4}
-                cy={
-                  n.rest ? midY - G * 0.5 : n.step !== null && n.step % 2 === 0 ? n.y - G / 2 : n.y
-                }
-                r={G * 0.16}
-              />
-            ))}
-          </g>
-        )
-      })}
-      {/* quiet hints on an empty score: where the next notes go, and the lyric lane */}
-      {!hidden && firstEmpty && (
+      <MelodyNotesLayer
+        notes={sys.notes}
+        trackId={primaryTrackId}
+        bottomY={bottomY}
+        metrics={m}
+        selection={selection}
+        dragging={dragging}
+        showNoteNames={showNoteNames}
+      />
+
+      {/* Quiet hollow note silhouette ONLY on empty score (Bar 1 Beat 1) */}
+      {!hidden && isEmptyScore && firstEmpty && sys.index === 0 && (
         <ellipse
           className="hint-head"
-          cx={firstEmpty.x + firstEmpty.width / 2}
+          cx={firstEmpty.innerX + m.headInset + G * 0.4}
           cy={midY}
           rx={m.headRx}
           ry={m.headRy}
-          transform={`rotate(-20 ${firstEmpty.x + firstEmpty.width / 2} ${midY})`}
+          transform={`rotate(-20 ${firstEmpty.innerX + m.headInset + G * 0.4} ${midY})`}
         />
       )}
-      {sys.lyricLanes
-        .filter((l) => !sys.lyrics.some((x) => x.verse === l.verse))
-        .map((l) => (
-          <text
-            key={`hint${l.verse}`}
-            className="hint-text"
-            x={(sys.bars[0]?.innerX ?? sys.header.startX) + G * 0.4}
-            y={l.y + m.lyricFontPx * 0.3}
-            fontSize={m.lyricFontPx * 0.8}
-          >
-            {`Lời ${l.verse + 1}`}
-          </text>
-        ))}
-      {/* lyrics */}
+
+      {/* Lyric lane hints ONLY when score.showLyrics === true (ZERO ghost "Lời 1" on blank score!) */}
+      {score.showLyrics &&
+        sys.lyricLanes
+          .filter((l) => !sys.lyrics.some((x) => x.verse === l.verse))
+          .map((l) => (
+            <text
+              key={`hint${l.verse}`}
+              className="hint-text"
+              x={(sys.bars[0]?.innerX ?? sys.header.startX) + G * 0.4}
+              y={l.y + m.lyricFontPx * 0.3}
+              fontSize={m.lyricFontPx * 0.8}
+            >
+              {`Lời ${l.verse + 1}`}
+            </text>
+          ))}
+
+      {/* Sung lyrics */}
       {sys.lyrics.map((l) => (
         <text
           key={`${l.verse}:${l.bar}:${l.index}`}
@@ -1123,32 +1964,47 @@ function SystemImpl({
         </text>
       ))}
 
-      {/* rhythm rows */}
+      {/* Extra simultaneous melodic lanes */}
+      {!hidden &&
+        sys.extraMelodies.map((em) => (
+          <ExtraMelodyLane
+            key={em.id}
+            em={em}
+            sys={sys}
+            metrics={m}
+            selection={selection}
+            dragging={dragging}
+            isActive={activeMelodyId === em.id}
+            recording={recording}
+            showNoteNames={showNoteNames}
+          />
+        ))}
+
+      {/* Percussion rhythm rows with realistic shaded InstrumentArt */}
       {sys.rhythmRows.map((rl) => {
         const row = score.rhythm.find((r) => r.id === rl.rowId)
         if (!row) return null
-        const head = rl.top + G * 2.05
+        const head = rl.top + rl.height * 0.44
         const dy = head - rl.headY
-        const picY = rl.top + G * 3.15
-        const sylY = rl.top + G * 4.35
+        const picY = rl.top + rl.height * 0.72
+        const sylY = rl.top + rl.height * 0.94
         const hits = sys.hits.filter((h) => h.rowId === rl.rowId)
         return (
           <g key={rl.rowId} className="rrow" data-row={rl.rowId}>
             <rect
               className="rrow-band"
               x={sys.header.startX - G * 0.4}
-              y={rl.top + G * 0.25}
+              y={rl.top + G * 0.18}
               width={(last ? last.x + last.width : sys.staff.right) - sys.header.startX + G * 0.4}
-              height={rl.height - G * 0.35}
+              height={rl.height - G * 0.3}
               rx={G * 0.5}
             />
             <g
-              transform={`translate(${rl.iconX - G * 1.15} ${rl.top + G * 1.1})`}
+              transform={`translate(${rl.iconX - G * 0.95} ${rl.top + rl.height * 0.5 - G * 0.95}) scale(${(G * 1.9) / 64})`}
               className="rrow-icon"
             >
-              <Icon name={row.instrument} size={G * 2.3} />
+              <use href={`#sv-perc-${pageIndex}-${row.instrument}`} />
             </g>
-            {/* empty beat slots */}
             {sys.bars.map((b) => (
               <BeatSlots key={b.index} bar={b} hits={row.bars[b.index] ?? []} y={head} m={m} />
             ))}
@@ -1168,13 +2024,14 @@ function SystemImpl({
                 key={`${h.bar}:${h.index}`}
                 data-h={`${rl.rowId}:${h.bar}:${h.index}`}
                 data-bar={h.bar}
+                data-inst={row.instrument}
                 className="hit"
                 data-px={h.x}
                 data-py={picY}
               >
                 {h.rest ? (
                   <g className="pop">
-                    <Rest base={h.restBase ?? 4} x={h.x} midY={head - G * 0.5} />
+                    <Rest base={h.restBase ?? 4} x={h.x} midY={head - G * 0.3} />
                   </g>
                 ) : (
                   <>
@@ -1196,14 +2053,16 @@ function SystemImpl({
                         data-open={h.head !== 'filled' ? 'true' : 'false'}
                         cx={h.x}
                         cy={head}
-                        rx={m.headRx * 0.92}
-                        ry={m.headRy * 0.92}
+                        rx={m.headRx * 0.86}
+                        ry={m.headRy * 0.86}
                         transform={`rotate(-20 ${h.x} ${head})`}
                       />
                     </g>
                     <g className="pic">
-                      <g transform={`translate(${h.x - G * 0.6} ${picY - G * 0.6})`}>
-                        <Icon name={row.instrument} size={G * 1.2} />
+                      <g
+                        transform={`translate(${h.x - G * 0.62} ${picY - G * 0.62}) scale(${(G * 1.24) / 64})`}
+                      >
+                        <use href={`#sv-perc-${pageIndex}-${row.instrument}`} />
                       </g>
                     </g>
                   </>
@@ -1254,7 +2113,7 @@ function BeatSlots({
         className="beat-slot"
         cx={bar.innerX + m.headInset + barTickX(bar, t)}
         cy={y}
-        r={G * 0.22}
+        r={G * 0.2}
       />,
     )
   }

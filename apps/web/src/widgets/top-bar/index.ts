@@ -1,1 +1,1 @@
-export { type PanelId, TopBar } from './TopBar'
+export { type StudioMode, TopBar, type TopBarProps } from './TopBar'

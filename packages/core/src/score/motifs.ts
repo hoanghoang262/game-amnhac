@@ -6,7 +6,7 @@ import {
   type ScoreNote,
 } from '@vonhac/contracts'
 import { addBar, normalize, type ScoreResult } from './edit'
-import { barCount, hasPickup, ticksUsed } from './model'
+import { barCount, hasPickup, melodyTrackBars, ticksUsed } from './model'
 
 /**
  * Musical 2-bar melody "Lego blocks" for elementary creative composition (Ring 0 pure).
@@ -164,18 +164,19 @@ export function adaptMotifBar(notes: readonly ScoreNote[], cap: number): ScoreNo
 
 const normalBarCount = (s: Score) => barCount(s) - (hasPickup(s) ? 1 : 0)
 
-/** Find the best target bar index for a 2-bar motif when `startBar` is not given. */
-function findMotifSlot(s: Score): number {
+/** Find the best target bar index for a 2-bar motif on `trackId` when `startBar` is not given. */
+function findMotifSlot(s: Score, trackId: 'melody' | string = 'melody'): number {
   const first = hasPickup(s) ? 1 : 0
   const total = barCount(s)
+  const trackBars = melodyTrackBars(s, trackId) ?? s.melody.bars
   // Prefer the first pair of consecutive empty bars.
   for (let b = first; b + 1 < total; b++) {
-    if ((s.melody.bars[b]?.length ?? 0) === 0 && (s.melody.bars[b + 1]?.length ?? 0) === 0) {
+    if ((trackBars[b]?.length ?? 0) === 0 && (trackBars[b + 1]?.length ?? 0) === 0) {
       return b
     }
   }
   // Only reuse a single empty bar if it is the trailing bar (pairs with 1 appended bar without overwriting).
-  if (total - 1 >= first && (s.melody.bars[total - 1]?.length ?? 0) === 0) {
+  if (total - 1 >= first && (trackBars[total - 1]?.length ?? 0) === 0) {
     return total - 1
   }
   // Otherwise append 2 fresh bars at the end so existing notes are never overwritten.
@@ -183,16 +184,22 @@ function findMotifSlot(s: Score): number {
 }
 
 /**
- * Insert a 2-bar melody motif into the score at `startBar` (or the first empty bar if omitted).
- * Automatically appends bars (up to `MAX_SCORE_BARS`) when placing at the end of the score.
- * Pure; returns `ScoreResult`.
+ * Insert a 2-bar melody motif into the score on `trackId` (default `'melody'`) at `startBar`
+ * (or the first empty bar pair if omitted). Automatically appends bars (up to `MAX_SCORE_BARS`)
+ * when placing at the end of the score. Pure; returns `ScoreResult`.
  */
-export function insertMotif(score: Score, motifId: MotifId, startBar?: number): ScoreResult {
+export function insertMotif(
+  score: Score,
+  motifId: MotifId,
+  startBar?: number,
+  trackId: 'melody' | string = 'melody',
+): ScoreResult {
   const motif = MOTIFS.find((m) => m.id === motifId)
   if (!motif) return { ok: false, reason: 'invalid' }
+  if (!melodyTrackBars(score, trackId)) return { ok: false, reason: 'not-found' }
 
   const minBar = hasPickup(score) ? 1 : 0
-  const target = startBar ?? findMotifSlot(score)
+  const target = startBar ?? findMotifSlot(score, trackId)
 
   if (startBar !== undefined) {
     if (!Number.isInteger(startBar) || startBar < minBar) return { ok: false, reason: 'invalid' }
@@ -213,12 +220,28 @@ export function insertMotif(score: Score, motifId: MotifId, startBar?: number): 
   const cap = barCapacity(cur.timeSig)
   const barA = adaptMotifBar(motif.bars[0], cap)
   const barB = adaptMotifBar(motif.bars[1], cap)
-  const bars = cur.melody.bars.map((b, i) => (i === target ? barA : i === target + 1 ? barB : b))
+  if (trackId === 'melody') {
+    const bars = cur.melody.bars.map((b, i) => (i === target ? barA : i === target + 1 ? barB : b))
+    return {
+      ok: true,
+      score: normalize({
+        ...cur,
+        melody: { ...cur.melody, bars },
+      }),
+    }
+  }
   return {
     ok: true,
     score: normalize({
       ...cur,
-      melody: { ...cur.melody, bars },
+      extraMelodies: cur.extraMelodies.map((m) =>
+        m.id === trackId
+          ? {
+              ...m,
+              bars: m.bars.map((b, i) => (i === target ? barA : i === target + 1 ? barB : b)),
+            }
+          : m,
+      ),
     }),
   }
 }

@@ -138,7 +138,7 @@ export const melodyBars = (s: Record<string, unknown>) =>
 export async function expectNoClipping(p: Page) {
   const vp = p.viewportSize()
   if (!vp) throw new Error('no viewport')
-  for (const s of ['.topbar', '.overview', '.sv-paper', '.dock', '.play-btn', '.piano-strip']) {
+  for (const s of ['.topbar', '.tbx-rail-wood', '.notebook-sheet', '.play-btn']) {
     const b = await p.locator(s).first().boundingBox()
     expect(b, s).not.toBeNull()
     if (!b) continue

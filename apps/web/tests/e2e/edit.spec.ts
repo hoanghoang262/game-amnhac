@@ -10,22 +10,31 @@ import {
 } from './helpers'
 
 test.describe('placing and editing notes', () => {
-  test('a fresh start opens a blank Lớp 1 score', async ({ app: p }) => {
+  test('a fresh start opens a clean 12-bar V5 score with 3 visible systems and zero ghost lyrics', async ({
+    app: p,
+  }) => {
     await expect(p.locator('.tb-title-text')).toHaveText('Bài hát mới')
     await expect(notes(p)).toHaveCount(0)
-    await expect(p.locator('[data-bar-zone]')).not.toHaveCount(0)
-    // Lớp 1: eighth, quarter, half and a quarter rest; the quarter is picked
-    await expect(p.locator('.value-chip')).toHaveCount(3)
+    await expect(p.locator('.system')).toHaveCount(3)
+    await expect(p.locator('[data-bar-zone]')).toHaveCount(12)
+    await expect(p.locator('.hint-text')).toHaveCount(0)
+    await expect(p.locator('.sv-empty-banner')).toBeVisible()
+    // Open the Nốt flyout from the 64px wooden rail
+    await p.locator('.tbx-rail-btn[data-tbx-tab="notes"]').click()
     await expect(p.getByRole('radio', { name: 'Nốt đen' })).toHaveAttribute('aria-checked', 'true')
   })
 
-  test('click the staff: the note lands at that pitch, coloured, and is saved', async ({
+  test('click the staff: pure engraved notehead lands, solfège sits below staff, saved', async ({
     app: p,
   }) => {
     await clickStaff(p, 0, 67) // Son
     await expect(notes(p)).toHaveCount(1)
+    await expect(p.locator('.sv-empty-banner')).toHaveCount(0)
     await expect(p.locator('[data-n="0:0"] .head')).toHaveCSS('fill', 'rgb(0, 172, 193)')
+    await expect(p.locator('[data-n="0:0"] .solfege-below')).toHaveText('Son')
+    await p.locator('.tbx-rail-btn[data-tbx-tab="notes"]').click()
     await p.getByRole('radio', { name: 'Móc đơn' }).click()
+    await p.keyboard.press('Escape')
     await clickStaff(p, 0, 60, 0.9) // Đô, appended after the quarter
     await clickStaff(p, 0, 64, 0.9) // Mi
     await expect(notes(p)).toHaveCount(3)
@@ -43,21 +52,22 @@ test.describe('placing and editing notes', () => {
     await expect(toast(p)).toHaveText('Ô nhịp đầy rồi')
   })
 
-  test('drag a value from the dock onto the staff (touch-like pointer drag)', async ({
+  test('drag a value from the Nốt flyout onto the staff (touch-like pointer drag)', async ({
     app: p,
   }) => {
+    await p.locator('.tbx-rail-btn[data-tbx-tab="notes"]').click()
     const chip = await p.getByRole('radio', { name: 'Nốt trắng' }).boundingBox()
     if (!chip) throw new Error('no chip')
-    const to = await staffPoint(p, 1, 72, 0.3)
+    const to = await staffPoint(p, 2, 72, 0.3)
     await p.mouse.move(chip.x + chip.width / 2, chip.y + chip.height / 2)
     await p.mouse.down()
-    await p.mouse.move(chip.x + 40, chip.y - 40, { steps: 4 })
+    await p.mouse.move(chip.x + 60, chip.y - 20, { steps: 4 })
     await expect(p.locator('.drag-ghost')).toBeVisible()
     await p.mouse.move(to.x, to.y, { steps: 8 })
     await p.mouse.up()
     await expect(p.locator('.drag-ghost')).toHaveCount(0)
-    await expect(p.locator('[data-n="1:0"]')).toBeVisible()
-    await expectStored(p, (s) => melodyBars(s)[1]?.[0]?.p === 72 && melodyBars(s)[1]?.[0]?.d === 8)
+    await expect(p.locator('[data-n="2:0"]')).toBeVisible()
+    await expectStored(p, (s) => melodyBars(s)[2]?.[0]?.p === 72 && melodyBars(s)[2]?.[0]?.d === 8)
   })
 
   test('the note handle: hear, change value, up/down, delete; keys do the same', async ({
@@ -72,19 +82,23 @@ test.describe('placing and editing notes', () => {
     await p.keyboard.press('ArrowDown')
     await expectStored(p, (s) => melodyBars(s)[0]?.[0]?.p === 65)
     await p.locator('.note-handle').getByRole('button', { name: 'Trường độ' }).click()
-    await p.locator('.note-handle-values').getByRole('radio', { name: 'Móc đơn' }).click()
+    await p
+      .locator('.note-handle-values')
+      .getByRole('radio', { name: 'Móc đơn', exact: true })
+      .click()
     await expectStored(p, (s) => melodyBars(s)[0]?.[0]?.d === 2)
     await p.locator('.note-handle').getByRole('button', { name: 'Xoá' }).click()
     await expect(notes(p)).toHaveCount(0)
     await expect(p.locator('.note-handle-bar')).toHaveCount(0)
   })
 
-  test('teacher keys: digits write Đô..Si after the selection, Shift+digit picks a value, 0 a rest, Delete', async ({
+  test('teacher keys: digits write Đô..Si after selection, Shift+digit picks value, 0 rest, Delete', async ({
     app: p,
   }) => {
-    await p.keyboard.press('Shift+Digit1') // eighth (first value of Lớp 1)
+    // All 5 bases unlocked in V5: Shift+Digit2 = eighth (2), Shift+Digit3 = quarter (4)
+    await p.keyboard.press('Shift+Digit2')
     for (const k of ['1', '2', '3', '4']) await p.keyboard.press(k)
-    await p.keyboard.press('Shift+Digit2') // quarter
+    await p.keyboard.press('Shift+Digit3')
     await p.keyboard.press('0') // rest
     await p.keyboard.press('5')
     await expectStored(p, (s) => {
@@ -95,7 +109,6 @@ test.describe('placing and editing notes', () => {
         b[1]?.[0]?.d === 4
       )
     })
-    // ← → move the selection; Delete removes the selected note
     await p.keyboard.press('ArrowLeft')
     await p.keyboard.press('Delete')
     await expectStored(p, (s) => (melodyBars(s)[0] ?? []).length === 3)

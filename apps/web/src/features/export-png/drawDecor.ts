@@ -1,4 +1,5 @@
 import type { DecorSticker, DecorStickerKind, DecorStroke, KeySig, Score } from '@vonhac/contracts'
+import { ART } from '@/shared/assets/art'
 import { type ExportRect, type ExportSheetLayout, themeExportPalette } from './layout'
 
 const KEY_LABELS: Record<KeySig, string> = {
@@ -376,11 +377,37 @@ function drawStickerVector(ctx: CanvasRenderingContext2D, kind: DecorStickerKind
   }
 }
 
+/** Preload bundled watercolour `.webp` sticker images for Canvas2D export. */
+export async function loadStickerImages(
+  stickers: readonly DecorSticker[],
+): Promise<Map<DecorStickerKind, HTMLImageElement>> {
+  const map = new Map<DecorStickerKind, HTMLImageElement>()
+  if (typeof Image === 'undefined' || stickers.length === 0) return map
+  const unique = [...new Set(stickers.map((s) => s.kind))]
+  await Promise.all(
+    unique.map(
+      (kind) =>
+        new Promise<void>((resolve) => {
+          const img = new Image()
+          img.decoding = 'async'
+          img.onload = () => {
+            map.set(kind, img)
+            resolve()
+          }
+          img.onerror = () => resolve()
+          img.src = ART.stickers[kind]
+        }),
+    ),
+  )
+  return map
+}
+
 /** Render all `score.decor.stickers` onto the Canvas2D sheet behind the music notation. */
 export function drawDecorStickers(
   ctx: CanvasRenderingContext2D,
   stickers: readonly DecorSticker[],
   rect: ExportRect,
+  images?: ReadonlyMap<DecorStickerKind, HTMLImageElement>,
 ): void {
   if (stickers.length === 0) return
   for (const sticker of stickers) {
@@ -390,7 +417,12 @@ export function drawDecorStickers(
     ctx.translate(cx, cy)
     ctx.rotate((sticker.rot * Math.PI) / 180)
     ctx.scale(sticker.scale, sticker.scale)
-    drawStickerVector(ctx, sticker.kind)
+    const img = images?.get(sticker.kind)
+    if (img) {
+      ctx.drawImage(img, -28, -28, 56, 56)
+    } else {
+      drawStickerVector(ctx, sticker.kind)
+    }
     ctx.restore()
   }
 }

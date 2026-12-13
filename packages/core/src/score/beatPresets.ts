@@ -228,8 +228,16 @@ export function applyBeatPreset(score: Score, presetId: BeatPresetId): Score {
   const total = barCount(score)
   const pickup = hasPickup(score)
   const rows: Record<string, number> = {}
-  const rhythm: RhythmRow[] = preset.rows.map((spec, idx) => {
-    const id = `r${idx + 1}`
+  const usedIds = new Set<string>()
+  for (const m of score.extraMelodies) {
+    usedIds.add(m.id)
+    rows[m.id] = score.volumes.rows[m.id] ?? DEFAULT_VOLUME
+  }
+  let nextNum = 1
+  const rhythm: RhythmRow[] = preset.rows.map((spec) => {
+    while (usedIds.has(`r${nextNum}`)) nextNum++
+    const id = `r${nextNum++}`
+    usedIds.add(id)
     const pattern = spec.patterns[score.timeSig]
     rows[id] = score.volumes.rows[id] ?? DEFAULT_VOLUME
     const bars: RhythmHit[][] = Array.from({ length: total }, (_, b) =>

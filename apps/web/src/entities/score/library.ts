@@ -78,7 +78,13 @@ export function initLibrary(e: Partial<LibraryEnv> = {}): void {
       return
     }
   }
-  const score = newScoreFromPreset('lop1')
+  const score = newScoreFromPreset('lop1', {
+    bars: 12,
+    rhythmRows: 0,
+    showLyrics: false,
+    showNoteNames: true,
+    decorTheme: 'meadow',
+  })
   const id = newScoreId(idx, env.now(), env.seed())
   writeScore(env.kv, id, score)
   idx = { ...touchItem(idx, id, score, env.now()), currentId: id }
@@ -117,7 +123,15 @@ export function addAndOpen(score: Score): string {
 }
 
 export function newFromPreset(preset: ScorePreset): string {
-  return addAndOpen(newScoreFromPreset(preset))
+  return addAndOpen(
+    newScoreFromPreset(preset, {
+      bars: 12,
+      rhythmRows: 0,
+      showLyrics: false,
+      showNoteNames: true,
+      decorTheme: 'meadow',
+    }),
+  )
 }
 
 /** Open a stored score. Returns the parse error, or null on success. */

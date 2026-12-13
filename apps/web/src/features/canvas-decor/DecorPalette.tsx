@@ -21,20 +21,20 @@ export interface DecorPaletteProps {
 }
 
 const MODES: readonly {
-  id: DecorMode
+  id: Exclude<DecorMode, 'off'>
   label: string
-  icon: 'not-nhac' | 've' | 'tay' | 'hinh-dan'
+  icon: 've' | 'tay' | 'hinh-dan'
 }[] = [
-  { id: 'off', label: 'Chọn nốt', icon: 'not-nhac' },
-  { id: 'draw', label: 'Bút màu', icon: 've' },
-  { id: 'erase', label: 'Tẩy nét', icon: 'tay' },
-  { id: 'sticker', label: 'Hình dán', icon: 'hinh-dan' },
+  { id: 'draw', label: 'Bút vẽ', icon: 've' },
+  { id: 'erase', label: 'Tẩy', icon: 'tay' },
+  { id: 'sticker', label: 'Sticker', icon: 'hinh-dan' },
 ]
 
 /**
- * Tab 3 Toolbox panel for personalizing & decorating the sheet:
- * pen/eraser/sticker toggle, 8 watercolor swatches, 3 brush widths, 12-sticker visual grid,
- * clear-drawings confirm action, and 3 theme cards (`Đồng cỏ`, `Lễ hội`, `Giấy sạch`).
+ * Calm Progressive-Disclosure Decor Palette:
+ * Shows 3 mode pills (`Bút vẽ` | `Tẩy` | `Sticker`); clicking an active pill returns to note mode.
+ * Swatches & brush widths appear ONLY when `Bút vẽ` is active; watercolour stickers appear ONLY
+ * when `Sticker` is active. 3 Paper Theme cards sit cleanly at the bottom.
  */
 export function DecorPalette({ className }: DecorPaletteProps) {
   const tool = useDecorTool()
@@ -65,110 +65,110 @@ export function DecorPalette({ className }: DecorPaletteProps) {
   return (
     <div className={className ? `cd-palette ${className}` : 'cd-palette'}>
       <section className="cd-section" aria-label="Công cụ vẽ và hình dán">
-        <div className="cd-section-title">
-          <span>Bút vẽ &amp; Hình dán</span>
-        </div>
         <div className="cd-mode-row" role="group" aria-label="Chế độ trang trí">
-          {MODES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              className="cd-mode-btn"
-              data-mode={m.id}
-              aria-pressed={tool.mode === m.id}
-              onClick={() => setDecorTool({ mode: m.id })}
-            >
-              <Icon name={m.icon} size={20} />
-              <span>{m.label}</span>
-            </button>
-          ))}
+          {MODES.map((m) => {
+            const active = tool.mode === m.id
+            return (
+              <button
+                key={m.id}
+                type="button"
+                className="cd-mode-btn"
+                data-mode={m.id}
+                aria-pressed={active}
+                onClick={() => setDecorTool({ mode: active ? 'off' : m.id })}
+              >
+                <Icon name={m.icon} size={18} />
+                <span>{m.label}</span>
+              </button>
+            )
+          })}
         </div>
       </section>
 
-      <section className="cd-section" aria-label="Bảng màu nước">
-        <div className="cd-section-title">
-          <span>Màu nước</span>
-        </div>
-        <div className="cd-swatch-grid" role="group" aria-label="Chọn màu vẽ">
-          {WATERCOLOR_SWATCHES.map((sw) => (
-            <button
-              key={sw.color}
-              type="button"
-              className="cd-swatch"
-              style={{ backgroundColor: sw.color }}
-              aria-label={sw.label}
-              title={sw.label}
-              aria-pressed={tool.color === sw.color}
-              onClick={() =>
-                setDecorTool({
-                  color: sw.color,
-                  mode: tool.mode === 'draw' ? 'draw' : 'draw',
-                })
-              }
-            />
-          ))}
-        </div>
-      </section>
+      {tool.mode === 'draw' && (
+        <>
+          <section className="cd-section" aria-label="Bảng màu nước">
+            <div className="cd-swatch-grid" role="group" aria-label="Chọn màu vẽ">
+              {WATERCOLOR_SWATCHES.map((sw) => (
+                <button
+                  key={sw.color}
+                  type="button"
+                  className="cd-swatch"
+                  style={{ backgroundColor: sw.color }}
+                  aria-label={sw.label}
+                  title={sw.label}
+                  aria-pressed={tool.color === sw.color}
+                  onClick={() => setDecorTool({ color: sw.color, mode: 'draw' })}
+                />
+              ))}
+            </div>
+          </section>
 
-      <section className="cd-section" aria-label="Cỡ nét vẽ">
-        <div className="cd-section-title">
-          <span>Cỡ nét</span>
-        </div>
-        <div className="cd-width-row" role="group" aria-label="Chọn cỡ nét">
-          {BRUSH_WIDTHS.map((b) => (
-            <button
-              key={b.width}
-              type="button"
-              className="cd-width-btn"
-              data-width={b.width}
-              aria-pressed={tool.width === b.width}
-              onClick={() => setDecorTool({ width: b.width, mode: 'draw' })}
-            >
-              <span
-                className="cd-width-dot"
-                style={{
-                  width: `${Math.min(16, Math.max(6, Math.round(b.width * 0.65)))}px`,
-                  height: `${Math.min(16, Math.max(6, Math.round(b.width * 0.65)))}px`,
-                  backgroundColor: tool.color,
-                }}
-                aria-hidden="true"
-              />
-              <span>{b.label}</span>
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          className="cd-clear-btn"
-          disabled={decor.strokes.length === 0}
-          onClick={() => void handleClearDrawings()}
-        >
+          <section className="cd-section" aria-label="Cỡ nét vẽ">
+            <div className="cd-width-row" role="group" aria-label="Chọn cỡ nét">
+              {BRUSH_WIDTHS.map((b) => (
+                <button
+                  key={b.width}
+                  type="button"
+                  className="cd-width-btn"
+                  data-width={b.width}
+                  aria-pressed={tool.width === b.width}
+                  onClick={() => setDecorTool({ width: b.width, mode: 'draw' })}
+                >
+                  <span
+                    className="cd-width-dot"
+                    style={{
+                      width: `${Math.min(16, Math.max(6, Math.round(b.width * 0.65)))}px`,
+                      height: `${Math.min(16, Math.max(6, Math.round(b.width * 0.65)))}px`,
+                      backgroundColor: tool.color,
+                    }}
+                    aria-hidden="true"
+                  />
+                  <span>{b.label}</span>
+                </button>
+              ))}
+            </div>
+            {decor.strokes.length > 0 && (
+              <button
+                type="button"
+                className="cd-clear-btn"
+                onClick={() => void handleClearDrawings()}
+              >
+                <Icon name="xoa" size={16} />
+                <span>Xoá tranh ({decor.strokes.length})</span>
+              </button>
+            )}
+          </section>
+        </>
+      )}
+
+      {tool.mode === 'erase' && decor.strokes.length > 0 && (
+        <button type="button" className="cd-clear-btn" onClick={() => void handleClearDrawings()}>
           <Icon name="xoa" size={16} />
-          <span>Xoá tranh ({decor.strokes.length})</span>
+          <span>Xoá hết nét vẽ ({decor.strokes.length})</span>
         </button>
-      </section>
+      )}
 
-      <section className="cd-section" aria-label="Kho hình dán">
-        <div className="cd-section-title">
-          <span>Hình dán trang trí</span>
-        </div>
-        <div className="cd-sticker-grid" role="group" aria-label="Chọn hình dán">
-          {STICKER_CATALOG.map((item) => (
-            <button
-              key={item.kind}
-              type="button"
-              className="cd-sticker-tile"
-              data-sticker={item.kind}
-              title={item.label}
-              aria-label={item.label}
-              aria-pressed={tool.mode === 'sticker' && tool.stickerKind === item.kind}
-              onClick={() => setDecorTool({ mode: 'sticker', stickerKind: item.kind })}
-            >
-              <StickerArt kind={item.kind} size={32} />
-            </button>
-          ))}
-        </div>
-      </section>
+      {tool.mode === 'sticker' && (
+        <section className="cd-section" aria-label="Kho hình dán">
+          <div className="cd-sticker-grid" role="group" aria-label="Chọn hình dán">
+            {STICKER_CATALOG.map((item) => (
+              <button
+                key={item.kind}
+                type="button"
+                className="cd-sticker-tile"
+                data-sticker={item.kind}
+                title={item.label}
+                aria-label={item.label}
+                aria-pressed={tool.stickerKind === item.kind}
+                onClick={() => setDecorTool({ mode: 'sticker', stickerKind: item.kind })}
+              >
+                <StickerArt kind={item.kind} size={34} />
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="cd-section" aria-label="Phông nền vở nhạc">
         <div className="cd-section-title">

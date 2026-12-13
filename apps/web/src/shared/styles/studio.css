@@ -1,0 +1,335 @@
+/*
+ * Vở Nhạc Sáng Tạo V5 — Storybook Watercolour Studio Tokens & Global 5-Layer Shell
+ * Strictly scoped under .studio-app so parked shells remain untouched.
+ */
+
+.studio-app {
+  /* Five Global Z-Layers */
+  --z-backdrop: 0;
+  --z-flora: 1;
+  --z-page: 10;
+  --z-overlay: 20;
+  --z-chrome: 30;
+  --z-popover: 40;
+  --z-tooltip: 50;
+  --z-drawer: 60;
+  --z-dialog: 70;
+  --z-toast: 80;
+  --z-fx: 90;
+  --z-ghost: 95;
+
+  /* Default theme: meadow */
+  --bg-canvas: linear-gradient(180deg, #d8eef7cc, #f7eed8cc), var(--art-backdrop) center / cover;
+  --paper: #fffdf6;
+  --paper-edge: #dfc99e;
+  --paper-border: #dfc99e;
+  --paper-shadow: 0 2px 0 #fff inset, 0 4px 0 #e6d3ad, 0 18px 36px -16px #3c2a1066;
+  --paper-grain-opacity: 0.11;
+  --wood-frame:
+    linear-gradient(180deg, #ffffff1a, #00000024), var(--art-wood) 0 / 220px repeat, #b9803f;
+  --wood-border: #7a4d22;
+  --wood-tray: linear-gradient(180deg, #fff9ea, #f6e8c8);
+  --wood-lip: #6e4219;
+  --wood-tab-rest: #e9d7b0;
+  --wood-tab-hover: #f4e5c3;
+  --wood-tile-bg: #fffdf8;
+  --wood-tile-border: #dec99e;
+  --wood-tile-lip: #d4bc8c;
+  --wood-tile-hover-border: #c9a86a;
+  --nav-bg: linear-gradient(180deg, #fffcf2f2, #faeed4f2);
+  --nav-border: #e2cca0;
+  --pill-track: #efe3c8;
+  --pill-active-bg: linear-gradient(180deg, #fff7d6, #ffe08a);
+  --pill-active-border: #d99b18;
+  --pill-active-ink: #5a3808;
+  --ink: #2b221c;
+  --ink-soft: #5e5045;
+  --ink-faint: #8f7e6e;
+  --accent: #e6a817;
+  --accent-lip: #c98c12;
+  --accent-soft: #fff2c2;
+  --play: #d93829;
+  --play-lip: #961e14;
+  --play-active: #1f8a4c;
+  --play-active-lip: #145c32;
+  --rec: #e53935;
+  --rec-soft: #fde8e8;
+  --chrome: #fffaf1;
+  --chrome-glass: #fffaf1eb;
+  --chrome-line: #e2cca0;
+  --chrome-hover: #f4e7cb;
+  --hl: #e6a817;
+  --hl-soft: #fff2c2;
+  --row-band: #f6efe3;
+  --band-bracket: #c49a52;
+  --band-barline: #cfc0a8;
+  --lane-active-wash: rgba(255, 240, 196, 0.42);
+  --empty-banner-bg: #fff6db;
+  --empty-banner-border: #dfbe74;
+  --flora-opacity: 0.78;
+  --flora-filter: none;
+  --flora-display: block;
+
+  /* Responsive left wooden icon rail width (64px sleek rail -> ~90% width for notebook!) */
+  --toolbox-w: 64px;
+
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--font-body);
+}
+
+.studio-app[data-theme="festival"] {
+  --bg-canvas:
+    linear-gradient(180deg, rgba(255, 240, 214, 0.48), rgba(253, 224, 210, 0.54)),
+    var(--art-backdrop-dusk) center / cover;
+  --paper: #fffcf5;
+  --paper-edge: #e7b98a;
+  --paper-border: #e7b98a;
+  --paper-shadow: 0 2px 0 #fff inset, 0 4px 0 #e9c29a, 0 18px 36px -16px #6b2c1244;
+  --paper-grain-opacity: 0.1;
+  --wood-frame: linear-gradient(180deg, #d97b38, #b25720);
+  --wood-border: #7d3512;
+  --wood-tray: linear-gradient(180deg, #fff7eb, #fce3cb);
+  --wood-lip: #692b0d;
+  --wood-tab-rest: #f4d7b7;
+  --wood-tab-hover: #fae6cf;
+  --nav-bg: linear-gradient(180deg, #fff8edf5, #fde5ccf5);
+  --nav-border: #e9be92;
+  --pill-track: #f5dbc0;
+  --ink: #331e16;
+  --ink-soft: #6b4538;
+  --ink-faint: #9c7464;
+  --accent: #e85d26;
+  --accent-lip: #b54012;
+  --accent-soft: #ffe4d4;
+  --hl: #e85d26;
+  --hl-soft: #ffe4d4;
+  --chrome-line: #e9be92;
+  --chrome-hover: #fae3cc;
+  --flora-opacity: 0.72;
+  --flora-filter: sepia(0.22) saturate(1.15);
+  --flora-display: block;
+}
+
+.studio-app[data-theme="minimal"] {
+  --bg-canvas: #f4f1ea;
+  --paper: #ffffff;
+  --paper-edge: #d5cec2;
+  --paper-border: #d5cec2;
+  --paper-shadow: 0 8px 24px -14px #1f242126;
+  --paper-grain-opacity: 0;
+  --wood-frame: #efe9de;
+  --wood-border: #c8beac;
+  --wood-tray: #faf7f0;
+  --wood-lip: #b8ae9c;
+  --wood-tab-rest: #ece6d9;
+  --wood-tab-hover: #f5f0e6;
+  --wood-tile-bg: #ffffff;
+  --wood-tile-border: #d5cec2;
+  --wood-tile-lip: #c8beac;
+  --nav-bg: #fffffffa;
+  --nav-border: #ddd6c9;
+  --pill-track: #efeae0;
+  --pill-active-bg: #e0ecff;
+  --pill-active-border: #2563eb;
+  --pill-active-ink: #1e3a8a;
+  --ink: #1c1e1d;
+  --ink-soft: #4b504e;
+  --ink-faint: #7b807e;
+  --accent: #2563eb;
+  --accent-lip: #1d4ed8;
+  --accent-soft: #e0ecff;
+  --hl: #2563eb;
+  --hl-soft: #e0ecff;
+  --play: #c93b2b;
+  --play-lip: #8f2418;
+  --rec: #dc2626;
+  --chrome: #ffffff;
+  --chrome-line: #ddd6c9;
+  --chrome-hover: #f2efe8;
+  --flora-opacity: 0;
+  --flora-display: none;
+}
+
+[data-contrast="high"] .studio-app {
+  --bg-canvas: #ebebeb;
+  --paper: #ffffff;
+  --paper-edge: #000000;
+  --paper-border: #000000;
+  --paper-shadow: none;
+  --paper-grain-opacity: 0;
+  --wood-frame: #ffffff;
+  --wood-border: #000000;
+  --wood-tray: #ffffff;
+  --wood-lip: #000000;
+  --wood-tab-rest: #e8e8e8;
+  --wood-tab-hover: #f2f2f2;
+  --wood-tile-bg: #ffffff;
+  --wood-tile-border: #000000;
+  --wood-tile-lip: #000000;
+  --nav-bg: #ffffff;
+  --nav-border: #000000;
+  --pill-track: #e8e8e8;
+  --pill-active-bg: #ffe08a;
+  --pill-active-border: #000000;
+  --pill-active-ink: #000000;
+  --ink: #000000;
+  --ink-soft: #1a1a1a;
+  --ink-faint: #333333;
+  --accent: #c98200;
+  --accent-lip: #000000;
+  --accent-soft: #ffe08a;
+  --hl: #c98200;
+  --hl-soft: #ffe08a;
+  --play: #b81d13;
+  --play-lip: #6e0c06;
+  --rec: #cc0000;
+  --chrome: #ffffff;
+  --chrome-line: #000000;
+  --chrome-hover: #ececec;
+  --flora-opacity: 0;
+  --flora-display: none;
+}
+
+/* Shell grid: TopNav (52px) | Main Workspace (1fr) | Unified Bottom Region (auto) */
+.studio-shell {
+  position: relative;
+  height: 100dvh;
+  width: 100%;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: 52px 1fr auto;
+  background: var(--bg-canvas);
+}
+
+.studio-shell[data-mode="piano"],
+.studio-shell[data-mode="library"] {
+  grid-template-rows: 52px 1fr;
+}
+
+.studio-top {
+  position: relative;
+  z-index: var(--z-chrome);
+}
+
+.studio-workspace {
+  position: relative;
+  z-index: var(--z-page);
+  display: grid;
+  grid-template-columns: var(--toolbox-w) 1fr;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.studio-shell[data-toolbox="collapsed"] .studio-workspace {
+  --toolbox-w: 56px;
+}
+
+.studio-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.studio-bottom {
+  position: relative;
+  z-index: var(--z-chrome);
+  flex: none;
+}
+
+.studio-full-area {
+  position: relative;
+  z-index: var(--z-page);
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.studio-drawer-backdrop {
+  display: none;
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 1320px) {
+  .studio-app {
+    --toolbox-w: 64px;
+  }
+}
+
+@media (max-width: 1120px) {
+  .studio-app {
+    --toolbox-w: 60px;
+  }
+}
+
+@media (max-width: 720px) {
+  .studio-workspace {
+    grid-template-columns: 1fr;
+  }
+  .studio-drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 52px 0 0 0;
+    z-index: calc(var(--z-drawer) - 1);
+    background: rgba(43, 34, 28, 0.36);
+  }
+}
+
+/* Toaster sits cleanly above the bottom floating pill or piano drawer */
+.studio-app .toaster {
+  bottom: 84px;
+  z-index: var(--z-toast);
+}
+.studio-app[data-piano="open"] .toaster {
+  bottom: 204px;
+}
+
+/* Drag ghost floats above everything */
+.drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 95;
+  pointer-events: none;
+  padding: 6px 10px;
+  border-radius: 14px;
+  background: var(--paper, #fffdf6);
+  border: 2px solid var(--accent, #e6a817);
+  box-shadow: 0 12px 24px -8px rgba(43, 34, 28, 0.4);
+  transform-origin: center;
+  margin-left: -24px;
+  margin-top: -24px;
+}
+
+@media print {
+  .studio-top,
+  .studio-transport,
+  .studio-piano-drawer,
+  .tbx-wrap,
+  .sv-util-bar,
+  .sv-empty-banner,
+  .sv-footer-add,
+  .sv-bar-actions,
+  .note-handle {
+    display: none !important;
+  }
+  .studio-shell,
+  .studio-workspace,
+  .studio-stage,
+  .notebook-sheet,
+  .notebook-scroll {
+    height: auto !important;
+    overflow: visible !important;
+    display: block !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: #ffffff !important;
+  }
+}

@@ -1,74 +1,78 @@
 import { demoSeed, expect, expectNoClipping, test } from './helpers'
 
-test.describe('layout', () => {
+test.describe('V5 responsive layout & chrome discipline', () => {
   for (const [w, h] of [
+    [1366, 768],
     [1280, 720],
     [1920, 1080],
     [1024, 768],
-    [1366, 768],
   ] as const) {
     test.describe(`${w}x${h}`, () => {
       test.use({ viewport: { width: w, height: h }, seed: demoSeed() })
-      test('nothing clipped, score at least 60% of the height, big targets', async ({ app: p }) => {
+      test('nothing clipped, zero overflow, 64px rail leaves generous room for spiral notebook', async ({
+        app: p,
+      }) => {
         await expectNoClipping(p)
         const stage = await p.locator('.cr-stage').boundingBox()
-        expect((stage?.height ?? 0) / h).toBeGreaterThanOrEqual(w >= 1280 && h >= 1000 ? 0.6 : 0.5)
-        // chrome targets: at least 64 px tall (56 px wide on the narrowest screen)
-        const minW = w < 1100 ? 56 : 64
-        for (const sel of ['.tb-panel', '.tb-btn', '.dock .chip', '.play-btn']) {
-          for (const b of await p.locator(sel).all()) {
-            const box = await b.boundingBox()
-            if (!box) continue
-            expect(box.height, `${sel} height`).toBeGreaterThanOrEqual(63.5)
-            expect(box.width, `${sel} width`).toBeGreaterThanOrEqual(minW - 0.5)
-          }
-        }
-        // each panel fits and can be closed
-        for (const panel of ['sound', 'song', 'library']) {
-          await p.locator(`.tb-panel[data-panel="${panel}"]`).click()
-          await expect(p.locator('.side-panel')).toBeVisible()
+        expect((stage?.width ?? 0) / w).toBeGreaterThanOrEqual(0.84)
+        expect((stage?.height ?? 0) / h).toBeGreaterThanOrEqual(0.75)
+
+        // Each of the 4 rail flyouts opens cleanly without clipping and closes on Escape
+        for (const tab of ['notes', 'band', 'decor', 'settings']) {
+          await p.locator(`.tbx-rail-btn[data-tbx-tab="${tab}"]`).click()
+          await expect(p.locator(`.tbx-flyout[data-flyout="${tab}"]`)).toBeVisible()
           await expectNoClipping(p)
         }
         await p.keyboard.press('Escape')
-        await expect(p.locator('.side-panel')).toHaveCount(0)
+        await expect(p.locator('.tbx-flyout')).toHaveCount(0)
       })
     })
   }
 })
 
-test('one panel at a time; the same button closes it', async ({ app: p }) => {
-  await p.locator('.tb-panel[data-panel="sound"]').click()
-  await expect(p.locator('.side-panel')).toHaveAttribute('data-panel', 'sound')
-  await p.locator('.tb-panel[data-panel="library"]').click()
-  await expect(p.locator('.side-panel')).toHaveAttribute('data-panel', 'library')
-  await expect(p.locator('.side-panel')).toHaveCount(1)
-  await p.locator('.tb-panel[data-panel="library"]').click()
-  await expect(p.locator('.side-panel')).toHaveCount(0)
+test('modes: Đàn lớn playground, Thư viện gallery, Trình chiếu Stage/TV mode', async ({
+  app: p,
+}) => {
+  await p.locator('[data-mode-tab="piano"]').click()
+  await expect(p.locator('.full-piano')).toBeVisible()
+  await expect(p.locator('.fp-inst-card')).toHaveCount(4)
+
+  await p.locator('[data-mode-tab="library"]').click()
+  await expect(p.locator('.lv-stage')).toBeVisible()
+
+  await p.locator('[data-mode-tab="compose"]').click()
+  await p.getByRole('button', { name: 'Trình chiếu' }).click()
+  await expect(p.locator('.stage-overlay')).toBeVisible()
+  await p.getByRole('button', { name: 'Phòng tối' }).click()
+  await expect(p.locator('.stage-overlay')).toHaveAttribute('data-dark', 'true')
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.stage-overlay')).toHaveCount(0)
 })
 
-test('menu: high contrast, big notes, help with the keys; Escape closes', async ({ app: p }) => {
+test('menu: high contrast, help with shortcuts; Escape closes', async ({ app: p }) => {
   await p.getByRole('button', { name: 'Menu' }).click()
   await p.getByRole('menuitemcheckbox', { name: 'Tương phản cao' }).click()
   await expect(p.locator('html')).toHaveAttribute('data-contrast', 'high')
-  await p.getByRole('menuitemcheckbox', { name: 'Nốt to' }).click()
-  await expect(p.getByRole('menuitemcheckbox', { name: 'Nốt to' })).toHaveAttribute(
-    'aria-checked',
-    'true',
-  )
-  await expect(p.locator('.sv-page[data-active] .system')).toHaveCount(1)
-  await p.getByRole('menuitem', { name: 'Hướng dẫn' }).click()
-  const dialog = p.getByRole('dialog', { name: 'Hướng dẫn' })
+  await p.getByRole('menuitem', { name: 'Hướng dẫn nhanh' }).click()
+  const dialog = p.getByRole('dialog', { name: 'Hướng dẫn nhanh' })
   await expect(dialog).toBeVisible()
   await expect(dialog).toContainText('Đô Rê Mi Pha Son La Si')
   await p.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
-  // the setting is kept
   await p.reload()
   await p.waitForSelector('.score-svg')
   await expect(p.locator('html')).toHaveAttribute('data-contrast', 'high')
 })
 
-test('the rainbow piano: press to hear (key lights), fold away and back', async ({ app: p }) => {
+test('unified wooden 3D rainbow piano drawer: opens flush, plays & records, closes back to pill', async ({
+  app: p,
+}) => {
+  await p.getByRole('button', { name: 'Mở đàn' }).click()
+  // Default 2 octaves (C4..C6 = 15 white + 10 black = 25 keys)
+  await expect(p.locator('.pkey')).toHaveCount(25)
+  // No double bottom bar!
+  await expect(p.locator('.tbar-pill')).toHaveCount(0)
+
   const key = p.locator('.pkey[data-midi="60"]')
   const b = await key.boundingBox()
   if (!b) throw new Error('no key')
@@ -77,22 +81,27 @@ test('the rainbow piano: press to hear (key lights), fold away and back', async 
   await expect(key).toHaveAttribute('data-down', 'true')
   await p.mouse.up()
   await expect(key).not.toHaveAttribute('data-down', 'true')
+
+  // Arm REC and tap Đô 4 to record directly onto the staff
+  await p.getByRole('button', { name: 'Ghi nốt' }).click()
+  await p.mouse.click(b.x + b.width / 2, b.y + b.height * 0.8)
+  await expect(p.locator('[data-n="0:0"]')).toBeAttached()
+
   await p.getByRole('button', { name: 'Thu nhỏ đàn' }).click()
   await expect(p.locator('.pkey')).toHaveCount(0)
-  await p.getByRole('button', { name: 'Mở đàn' }).click()
-  await expect(p.locator('.pkey')).toHaveCount(37)
+  await expect(p.locator('.tbar-pill')).toBeVisible()
 })
 
 test.describe('reduced motion', () => {
   test.use({ reducedMotion: 'reduce' })
-  test('no page-in or panel animation', async ({ app: p }) => {
-    await expect(p.locator('.sv-canvas')).toHaveCSS('animation-name', 'none')
-    await p.locator('.tb-panel[data-panel="sound"]').click()
-    await expect(p.locator('.side-panel')).toHaveCSS('animation-name', 'none')
+  test('no flyout or hint animations', async ({ app: p }) => {
+    await expect(p.locator('.hint-head')).toHaveCSS('animation-name', 'none')
+    await p.locator('.tbx-rail-btn[data-tbx-tab="notes"]').click()
+    await expect(p.locator('.tbx-flyout')).toHaveCSS('animation-name', 'none')
   })
 })
 
-test('tooltips are names: every icon-only button has an accessible name', async ({ app: p }) => {
+test('every icon-only button has an accessible name', async ({ app: p }) => {
   const unnamed = await p.evaluate(() =>
     [...document.querySelectorAll('button')]
       .filter((b) => !(b.getAttribute('aria-label') || b.textContent?.trim()))

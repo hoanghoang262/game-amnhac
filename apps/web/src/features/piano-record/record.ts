@@ -1,18 +1,27 @@
 import { isWrittenPitch, MAX_PITCH, MIN_PITCH } from '@vonhac/contracts'
-import { addBar, barCount, capacityOf, insertScoreNote, isNatural, ticksUsed } from '@vonhac/core'
+import {
+  addBar,
+  barCount,
+  capacityOf,
+  insertNoteOnTrack,
+  isNatural,
+  melodyTrackBars,
+  ticksUsed,
+} from '@vonhac/core'
 import { useSyncExternalStore } from 'react'
 import { commit, emitFx, getEditor, REFUSAL_TEXT, showStaff, toolTicks } from '@/entities/score'
 import { showToast } from '@/shared/lib/toast'
 
 /**
  * Piano-to-Score REC mode: when armed, pressing piano keys writes notes directly into the
- * current score using the active rhythmic tool (`base`, `dot`), automatically advancing bars
+ * active melodic track using the active rhythmic tool (`base`, `dot`), automatically advancing bars
  * and appending new bars (up to `MAX_SCORE_BARS`) when the end is reached.
  */
 
 export interface RecordedSlot {
   bar: number
   index: number
+  trackId?: string
 }
 
 let recording = false
@@ -61,7 +70,7 @@ export function normalizeRecordedPitch(midi: number): number | null {
 }
 
 /**
- * Record a piano MIDI note into the open score when REC mode is active.
+ * Record a piano MIDI note into the active melody track when REC mode is active.
  * Starts looking at the selected bar (or the first bar with room), appends a new bar via `addBar`
  * if the last bar is full (up to `MAX_SCORE_BARS`), commits as a single undo step, and updates
  * selection to the newly inserted note.
@@ -71,21 +80,25 @@ export function recordMidiNote(midi: number): RecordedSlot | null {
   const pitch = normalizeRecordedPitch(midi)
   if (pitch === null) return null
 
-  const { score, tool, selection } = getEditor()
+  const { score, tool, selection, activeMelodyId } = getEditor()
+  const trackId = activeMelodyId || 'melody'
   const d = toolTicks(tool)
   const total = barCount(score)
 
-  const startBar = selection ? Math.max(0, Math.min(selection.bar, total - 1)) : 0
+  const sameTrackSelection =
+    selection?.kind === 'note' && (selection.trackId ?? 'melody') === trackId
+  const startBar = sameTrackSelection ? Math.max(0, Math.min(selection.bar, total - 1)) : 0
 
   let working = score
   let targetBar = -1
   let targetIndex = 0
+  const trackBars = melodyTrackBars(working, trackId) ?? working.melody.bars
 
   for (let b = startBar; b < total; b++) {
-    const notes = working.melody.bars[b] ?? []
+    const notes = trackBars[b] ?? []
     if (ticksUsed(notes) + d <= capacityOf(working, b)) {
       targetBar = b
-      if (selection?.kind === 'note' && selection.bar === b) {
+      if (sameTrackSelection && selection.bar === b) {
         targetIndex = Math.min(selection.index + 1, notes.length)
       } else {
         targetIndex = notes.length
@@ -107,7 +120,7 @@ export function recordMidiNote(midi: number): RecordedSlot | null {
     targetIndex = 0
   }
 
-  const inserted = insertScoreNote(working, targetBar, targetIndex, { p: pitch, d })
+  const inserted = insertNoteOnTrack(working, trackId, targetBar, targetIndex, { p: pitch, d })
   if (!inserted.ok) {
     emitFx({ kind: 'refused', bar: targetBar, reason: inserted.reason })
     const text = REFUSAL_TEXT[inserted.reason]
@@ -116,7 +129,18 @@ export function recordMidiNote(midi: number): RecordedSlot | null {
   }
 
   showStaff()
-  commit(inserted.score, { select: { kind: 'note', bar: targetBar, index: targetIndex } })
-  emitFx({ kind: 'placed', bar: targetBar, index: targetIndex })
-  return { bar: targetBar, index: targetIndex }
+  const sel =
+    trackId === 'melody'
+      ? { kind: 'note' as const, bar: targetBar, index: targetIndex }
+      : { kind: 'note' as const, bar: targetBar, index: targetIndex, trackId }
+  commit(inserted.score, { select: sel, activeMelodyId: trackId })
+  emitFx({
+    kind: 'placed',
+    bar: targetBar,
+    index: targetIndex,
+    ...(trackId !== 'melody' ? { trackId } : {}),
+  })
+  return trackId === 'melody'
+    ? { bar: targetBar, index: targetIndex }
+    : { bar: targetBar, index: targetIndex, trackId }
 }

@@ -8,7 +8,7 @@ import {
 } from '@vonhac/contracts'
 import { describe, expect, it } from 'vitest'
 import { applyBeatPreset, BEAT_PRESETS, type BeatPresetId, getBeatPreset } from './beatPresets'
-import { setPickup, setVolume } from './edit'
+import { addMelodyTrack, setPickup, setVolume } from './edit'
 import { barCount, ticksUsed } from './model'
 import { newScoreFromPreset } from './presets'
 import { must } from './testing'
@@ -69,6 +69,25 @@ describe('beatPresets', () => {
     expect(ticksUsed(out.rhythm[0]?.bars[1] ?? [])).toBe(12)
     expect(out.volumes.rows.r1).toBe(0.45)
     expect(out.volumes.rows.r2).toBe(0.8)
+    expect(parseStoredScore(toStoredScore(out)).ok).toBe(true)
+  })
+
+  it('preserves extraMelodies volumes and avoids ID collisions when applying a beat preset', () => {
+    let s = newScoreFromPreset('lop1', { bars: 4, timeSig: '2/4', rhythmRows: 0 })
+    s = must(addMelodyTrack(s, 'sao'))
+    const mId = s.extraMelodies[0]?.id as string
+    s = setVolume(s, mId, 0.62)
+    // Also test an extraMelody whose id happens to be r1 (would collide if not skipped)
+    s = {
+      ...s,
+      extraMelodies: s.extraMelodies.map((m) => ({ ...m, id: 'r1' })),
+      volumes: { ...s.volumes, rows: { r1: 0.55 } },
+    }
+    const out = applyBeatPreset(s, 'vui-tuoi')
+    expect(out.volumes.rows.r1).toBe(0.55)
+    expect(out.rhythm.map((r) => r.id)).toEqual(['r2', 'r3'])
+    expect(out.volumes.rows.r2).toBe(0.8)
+    expect(out.volumes.rows.r3).toBe(0.8)
     expect(parseStoredScore(toStoredScore(out)).ok).toBe(true)
   })
 })

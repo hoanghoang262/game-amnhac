@@ -1,0 +1,235 @@
+/* Mode 3 — Storybook Library Gallery */
+
+.lv-stage {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 20px 24px 36px;
+  box-sizing: border-box;
+}
+
+.lv-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.lv-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lv-title {
+  margin: 0;
+  font: 800 1.45rem var(--font-display);
+  color: var(--ink);
+}
+
+.lv-head-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lv-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--paper);
+  border: 1.5px solid var(--nav-border);
+  color: var(--ink-soft);
+}
+.lv-search input {
+  border: 0;
+  background: transparent;
+  outline: none;
+  font: 600 0.92rem var(--font-body);
+  color: var(--ink);
+  width: 170px;
+}
+
+.lv-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 42px;
+  padding: 0 16px;
+  border: 1.5px solid var(--nav-border);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 800 0.88rem var(--font-display);
+  cursor: pointer;
+}
+.lv-btn:hover {
+  background: var(--chrome-hover);
+}
+.lv-btn-primary {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.lv-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lv-sec-title {
+  margin: 0;
+  font: 800 1.05rem var(--font-display);
+  color: var(--ink-soft);
+}
+
+.lv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(242px, 1fr));
+  gap: 14px;
+}
+
+.lv-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  background: var(--paper);
+  border: 1.5px solid var(--paper-border);
+  box-shadow: var(--paper-shadow);
+  overflow: hidden;
+  text-align: left;
+  padding: 0;
+}
+.lv-card[data-open="true"] {
+  border: 2px solid var(--accent);
+}
+.lv-ex-card {
+  cursor: pointer;
+  transition: transform 110ms ease-out;
+}
+.lv-ex-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+}
+
+.lv-card-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.lv-card-main:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.lv-preview {
+  position: relative;
+  width: 100%;
+  height: 58px;
+  background: var(--wood-tray);
+  border-bottom: 1px solid var(--nav-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  box-sizing: border-box;
+}
+.lv-contour {
+  width: 100%;
+  height: 44px;
+  display: block;
+}
+
+.lv-open-badge,
+.lv-band-badge {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  font: 800 0.7rem var(--font-display);
+}
+.lv-band-badge {
+  background: var(--play-active);
+}
+
+.lv-card-body {
+  padding: 10px 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lv-card-title {
+  font: 700 1rem / 1.3 var(--font-display);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.lv-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.lv-meta-pill {
+  font: 600 0.78rem var(--font-body);
+  color: var(--ink-faint);
+}
+.lv-inst-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.lv-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--nav-border);
+  background: rgba(255, 253, 246, 0.7);
+}
+.lv-foot-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: 700 0.8rem var(--font-display);
+  cursor: pointer;
+}
+.lv-foot-btn:hover {
+  background: var(--chrome-hover);
+  color: var(--ink);
+}
+.lv-foot-danger {
+  margin-left: auto;
+}
+.lv-foot-danger:hover {
+  background: var(--rec-soft);
+  color: var(--play);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lv-ex-card {
+    transition: none;
+  }
+}

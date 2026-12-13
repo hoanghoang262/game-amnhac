@@ -1,19 +1,26 @@
 import type { Score } from '@vonhac/contracts'
-import { isRhythmOnly, newScoreFromPreset, type ScoreRefusal, type ScoreResult } from '@vonhac/core'
+import {
+  isRhythmOnly,
+  melodyTrackBars,
+  newScoreFromPreset,
+  type ScoreRefusal,
+  type ScoreResult,
+} from '@vonhac/core'
 import { useSyncExternalStore } from 'react'
 import { showToast } from '@/shared/lib/toast'
 
 /**
  * The open score and everything about editing it: undo/redo history, the selection, the value
- * picked in the dock (the "tool") and the live mix (mutes). One small external store; React
- * reads it with `useEditor(selector)`, everything else with `getEditor()` / `subscribeEditor`.
+ * picked in the toolbox (the "tool"), the active melody track and the live mix (mutes). One small
+ * external store; React reads it with `useEditor(selector)`, everything else with `getEditor()` /
+ * `subscribeEditor`.
  */
 
 export type Selection =
-  | { kind: 'note'; bar: number; index: number }
+  | { kind: 'note'; bar: number; index: number; trackId?: string }
   | { kind: 'hit'; row: string; bar: number; index: number }
 
-/** The value picked in the dock: a base duration (sixteenths), dotted or not, note or rest. */
+/** The value picked in the toolbox: a base duration (sixteenths), dotted or not, note or rest. */
 export interface Tool {
   base: number
   dot: boolean
@@ -26,6 +33,12 @@ export interface EditorState {
   id: string
   selection: Selection | null
   tool: Tool
+  /** Active melodic track id receiving staff taps, Piano REC, and Motif inserts ('melody' or extra id). */
+  activeMelodyId: string
+  /** Quick-erase mode for tapping notes/hits to delete them. */
+  eraseMode: boolean
+  /** Focus view ("Tập trung") showing only `activeMelodyId` + rhythm rows while playback plays full band. */
+  focusMode: boolean
   /** Track id -> muted (session only, never saved). */
   muted: Readonly<Record<string, boolean>>
   canUndo: boolean
@@ -42,10 +55,19 @@ export interface EditorState {
 const HISTORY = 100
 
 let state: EditorState = {
-  score: newScoreFromPreset('lop1'),
+  score: newScoreFromPreset('lop1', {
+    bars: 12,
+    rhythmRows: 0,
+    showLyrics: false,
+    showNoteNames: true,
+    decorTheme: 'meadow',
+  }),
   id: '',
   selection: null,
   tool: { base: 4, dot: false, rest: false },
+  activeMelodyId: 'melody',
+  eraseMode: false,
+  focusMode: false,
   muted: {},
   canUndo: false,
   canRedo: false,
@@ -76,10 +98,18 @@ export function useEditor<T>(select: (s: EditorState) => T): T {
 /** Duration in sixteenths of a tool. */
 export const toolTicks = (t: Tool): number => (t.dot ? (t.base * 3) / 2 : t.base)
 
+function validActiveMelody(s: Score, id: string): string {
+  if (id === 'melody') return 'melody'
+  return s.extraMelodies.some((m) => m.id === id) ? id : 'melody'
+}
+
 /** Keep a selection only if it still points at something. */
 function validSelection(s: Score, sel: Selection | null): Selection | null {
   if (!sel) return null
-  if (sel.kind === 'note') return s.melody.bars[sel.bar]?.[sel.index] ? sel : null
+  if (sel.kind === 'note') {
+    const bars = melodyTrackBars(s, sel.trackId ?? 'melody')
+    return bars?.[sel.bar]?.[sel.index] ? sel : null
+  }
   const row = s.rhythm.find((r) => r.id === sel.row)
   return row?.bars[sel.bar]?.[sel.index] ? sel : null
 }
@@ -87,7 +117,7 @@ function validSelection(s: Score, sel: Selection | null): Selection | null {
 // ---- fx events (pop on place, wiggle on refusal); the score view animates them ----
 
 export type EditorFx =
-  | { kind: 'placed'; bar: number; index: number; row?: string }
+  | { kind: 'placed'; bar: number; index: number; row?: string; trackId?: string }
   | { kind: 'refused'; bar: number | null; reason: ScoreRefusal }
 const fxListeners = new Set<(fx: EditorFx) => void>()
 export function onEditorFx(l: (fx: EditorFx) => void): () => void {
@@ -101,7 +131,7 @@ export function emitFx(fx: EditorFx): void {
 /** A few words for a refusal (shown in a toast next to the wiggle). Empty = motion only. */
 export const REFUSAL_TEXT: Record<ScoreRefusal, string> = {
   full: 'Ô nhịp đầy rồi',
-  'not-allowed': 'Lớp này chưa dùng',
+  'not-allowed': 'Không hỗ trợ kiểu này',
   range: 'Ngoài tầm cao',
   limit: 'Đủ rồi',
   overflow: 'Không vừa ô nhịp',
@@ -117,6 +147,8 @@ export interface CommitOptions {
   history?: boolean
   /** Selection after the change (default: kept if still valid). */
   select?: Selection | null
+  /** Optional new active melody track id. */
+  activeMelodyId?: string
 }
 
 /** Replace the score with a new version. */
@@ -128,7 +160,15 @@ export function commit(next: Score, opts: CommitOptions = {}): void {
     future = []
   }
   const sel = opts.select !== undefined ? opts.select : state.selection
-  set({ score: next, selection: validSelection(next, sel), rev: state.rev + 1 })
+  const activeMelodyId = validActiveMelody(next, opts.activeMelodyId ?? state.activeMelodyId)
+  const focusMode = next.extraMelodies.length > 0 ? state.focusMode : false
+  set({
+    score: next,
+    selection: validSelection(next, sel),
+    activeMelodyId,
+    focusMode,
+    rev: state.rev + 1,
+  })
 }
 
 /**
@@ -150,14 +190,26 @@ export function undo(): void {
   const prev = past.pop()
   if (!prev) return
   future.push(state.score)
-  set({ score: prev, selection: validSelection(prev, state.selection), rev: state.rev + 1 })
+  set({
+    score: prev,
+    selection: validSelection(prev, state.selection),
+    activeMelodyId: validActiveMelody(prev, state.activeMelodyId),
+    focusMode: prev.extraMelodies.length > 0 ? state.focusMode : false,
+    rev: state.rev + 1,
+  })
 }
 
 export function redo(): void {
   const next = future.pop()
   if (!next) return
   past.push(state.score)
-  set({ score: next, selection: validSelection(next, state.selection), rev: state.rev + 1 })
+  set({
+    score: next,
+    selection: validSelection(next, state.selection),
+    activeMelodyId: validActiveMelody(next, state.activeMelodyId),
+    focusMode: next.extraMelodies.length > 0 ? state.focusMode : false,
+    rev: state.rev + 1,
+  })
 }
 
 /** Open another score: history and selection start fresh. */
@@ -168,6 +220,9 @@ export function loadScore(score: Score, id: string): void {
     score,
     id,
     selection: null,
+    activeMelodyId: 'melody',
+    eraseMode: false,
+    focusMode: false,
     muted: {},
     rev: state.rev + 1,
     hideStaff: isRhythmOnly(score),
@@ -177,6 +232,23 @@ export function loadScore(score: Score, id: string): void {
 /** Bring the staff back for the open score (until it is loaded again). */
 export function showStaff(): void {
   set({ hideStaff: false })
+}
+
+export function setActiveMelody(id: string): void {
+  const next = validActiveMelody(state.score, id)
+  if (next === state.activeMelodyId) return
+  set({ activeMelodyId: next })
+}
+
+export function setEraseMode(eraseMode: boolean): void {
+  if (eraseMode === state.eraseMode) return
+  set({ eraseMode })
+}
+
+export function setFocusMode(focusMode: boolean): void {
+  const next = state.score.extraMelodies.length > 0 ? focusMode : false
+  if (next === state.focusMode) return
+  set({ focusMode: next })
 }
 
 export function select(sel: Selection | null): void {
@@ -189,17 +261,28 @@ export function select(sel: Selection | null): void {
     v.kind === cur.kind &&
     v.bar === cur.bar &&
     v.index === cur.index &&
-    (v.kind === 'note' || (cur.kind === 'hit' && v.row === cur.row))
+    ((v.kind === 'note' &&
+      cur.kind === 'note' &&
+      (v.trackId ?? 'melody') === (cur.trackId ?? 'melody')) ||
+      (v.kind === 'hit' && cur.kind === 'hit' && v.row === cur.row))
   ) {
     return
   }
-  set({ selection: v })
+  const activeMelodyId =
+    v?.kind === 'note'
+      ? validActiveMelody(state.score, v.trackId ?? 'melody')
+      : state.activeMelodyId
+  set({ selection: v, activeMelodyId })
 }
 
 export function setTool(patch: Partial<Tool>): void {
-  set({ tool: { ...state.tool, ...patch } })
+  set({ tool: { ...state.tool, ...patch }, eraseMode: false })
 }
 
 export function setMuted(track: string, muted: boolean): void {
   set({ muted: { ...state.muted, [track]: muted } })
+}
+
+export function setMutedMap(muted: Readonly<Record<string, boolean>>): void {
+  set({ muted })
 }

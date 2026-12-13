@@ -1,6 +1,6 @@
 import type { Score } from '@vonhac/contracts'
 import { showToast } from '@/shared/lib/toast'
-import { drawDecorStickers, drawDecorStrokes, drawSheetFrame } from './drawDecor'
+import { drawDecorStickers, drawDecorStrokes, drawSheetFrame, loadStickerImages } from './drawDecor'
 import { computeExportLayout, exportFilename } from './layout'
 import { cloneSvgWithInlinedStyles } from './serializeSvg'
 
@@ -83,8 +83,9 @@ export async function exportScoreToPng(
     drawSheetFrame(ctx, layout, score)
     // 2. Watercolor brush strokes behind the musical staff
     drawDecorStrokes(ctx, score.decor.strokes, layout.scoreRect)
-    // 3. Decorative stickers behind the musical staff
-    drawDecorStickers(ctx, score.decor.stickers, layout.scoreRect)
+    // 3. Decorative stickers behind the musical staff (real watercolour .webp assets)
+    const stickerImages = await loadStickerImages(score.decor.stickers)
+    drawDecorStickers(ctx, score.decor.stickers, layout.scoreRect, stickerImages)
     // 4. Crisp music notation SVG on top
     const svgImage = await loadSvgAsImage(markup)
     ctx.drawImage(

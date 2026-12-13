@@ -1,7 +1,7 @@
 import { MIDI_C4, noteColor, noteNameWithOctave, pianoKeys, WHITE_KEY_COUNT } from '@vonhac/core'
 import { type CSSProperties, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { getEditor } from '@/entities/score'
-import { getPlayback, subscribePlayhead, usePlayback } from '@/features/playback'
+import { getPlayback, subscribePlayhead, togglePlay, usePlayback } from '@/features/playback'
 import { ART } from '@/shared/assets/art'
 import { audio } from '@/shared/audio'
 import { setPrefs, usePrefs } from '@/shared/settings/prefs'
@@ -108,32 +108,63 @@ export function PianoStrip(props?: PianoStripProps) {
     )
   }
 
+  const activeInstrument = () => {
+    const { score, activeMelodyId } = getEditor()
+    if (activeMelodyId === 'melody') return score.melody.instrument
+    return (
+      score.extraMelodies.find((m) => m.id === activeMelodyId)?.instrument ??
+      score.melody.instrument
+    )
+  }
+
   const playNote = (midi: number) => {
-    const s = getEditor().score
     void audio.unlock()
     const duration = sustainRef.current ? 2.2 : 0.85
-    audio.noteWith(s.melody.instrument, midi, audio.now() + 0.005, duration)
+    audio.noteWith(activeInstrument(), midi, audio.now() + 0.005, duration)
     onNotePressRef.current?.(midi)
   }
 
-  // Zero-React-render playback lighting: directly toggles data-lit on matching keys.
+  // Cached midi -> elements map so playback lighting runs in O(1) without querySelectorAll per note!
+  const keyMapRef = useRef<Map<number, HTMLElement[]>>(new Map())
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rebuild DOM map whenever rendered keys change
   useEffect(() => {
     const root = rootRef.current
-    if (!root) return
+    const map = new Map<number, HTMLElement[]>()
+    if (root) {
+      for (const el of root.querySelectorAll<HTMLElement>('[data-midi]')) {
+        const m = Number(el.dataset.midi)
+        const list = map.get(m)
+        if (list) list.push(el)
+        else map.set(m, [el])
+      }
+    }
+    keyMapRef.current = map
+  }, [zoom, startOctave, isOpen, isSlimOnly])
+
+  // Zero-React-render playback lighting: directly toggles data-lit on matching keys in O(1).
+  useEffect(() => {
     const lit = new Map<number, number>()
     return subscribePlayhead((ev) => {
       if (ev.kind === 'start' || ev.kind === 'stop') {
         lit.clear()
-        for (const el of root.querySelectorAll('[data-lit]')) el.removeAttribute('data-lit')
+        for (const list of keyMapRef.current.values()) {
+          for (const el of list) {
+            if (el.hasAttribute('data-lit')) el.removeAttribute('data-lit')
+          }
+        }
         return
       }
-      if ((ev.kind !== 'on' && ev.kind !== 'off') || ev.e.track !== 'melody' || ev.e.midi === null)
-        return
+      if ((ev.kind !== 'on' && ev.kind !== 'off') || ev.e.midi === null) return
       const m = ev.e.midi
-      const n = (lit.get(m) ?? 0) + (ev.kind === 'on' ? 1 : -1)
-      lit.set(m, Math.max(0, n))
-      for (const el of root.querySelectorAll<HTMLElement>(`[data-midi="${m}"]`)) {
-        if (n > 0) el.dataset.lit = 'true'
+      const prev = lit.get(m) ?? 0
+      const next = Math.max(0, prev + (ev.kind === 'on' ? 1 : -1))
+      lit.set(m, next)
+      if (prev > 0 === next > 0) return
+      const list = keyMapRef.current.get(m)
+      if (!list) return
+      for (const el of list) {
+        if (next > 0) el.dataset.lit = 'true'
         else el.removeAttribute('data-lit')
       }
     })
@@ -158,10 +189,15 @@ export function PianoStrip(props?: PianoStripProps) {
       const midi = Number(el.dataset.midi)
       held.set(pointerId, { midi, el })
       setDown(el, midi, true)
-      const s = getEditor().score
+      const { score: s, activeMelodyId } = getEditor()
+      const inst =
+        activeMelodyId === 'melody'
+          ? s.melody.instrument
+          : (s.extraMelodies.find((m) => m.id === activeMelodyId)?.instrument ??
+            s.melody.instrument)
       void audio.unlock()
       const duration = sustainRef.current ? 2.2 : 0.85
-      audio.noteWith(s.melody.instrument, midi, audio.now() + 0.005, duration)
+      audio.noteWith(inst, midi, audio.now() + 0.005, duration)
       onNotePressRef.current?.(midi)
     }
 
@@ -334,6 +370,15 @@ export function PianoStrip(props?: PianoStripProps) {
         <div className="piano-case">
           <div className="piano-rail">
             <div className="piano-rail-group piano-rail-left">
+              <button
+                type="button"
+                className="prail-play play-btn"
+                data-playing={playing ? 'true' : 'false'}
+                aria-label={playing ? 'Dừng' : 'Phát'}
+                onClick={togglePlay}
+              >
+                <Icon name={playing ? 'dung' : 'phat'} size={16} />
+              </button>
               {props?.onToggleRecording && (
                 <button
                   type="button"
@@ -342,9 +387,43 @@ export function PianoStrip(props?: PianoStripProps) {
                   onClick={props.onToggleRecording}
                 >
                   <span className="prail-rec-dot" aria-hidden="true" />
-                  <span>Ghi vào vở</span>
+                  <span>Ghi nốt</span>
                 </button>
               )}
+            </div>
+
+            <div className="piano-rail-group piano-rail-center">
+              <button
+                type="button"
+                className="prail-btn prail-shift"
+                aria-label="Quãng thấp hơn"
+                disabled={zoom === 3 || !win.canShiftLeft}
+                onClick={() => setStartOctave((o) => shiftOctaveWindow(zoom, o, -1))}
+              >
+                ◀
+              </button>
+              <button
+                type="button"
+                className="prail-btn prail-oct-cycle"
+                aria-label={`${zoom} quãng tám — bấm để đổi`}
+                onClick={() =>
+                  handleZoomChange(ZOOMS[(ZOOMS.indexOf(zoom) + 1) % ZOOMS.length] as OctaveZoom)
+                }
+              >
+                <span>{zoom} quãng</span>
+              </button>
+              <button
+                type="button"
+                className="prail-btn prail-shift"
+                aria-label="Quãng cao hơn"
+                disabled={zoom === 3 || !win.canShiftRight}
+                onClick={() => setStartOctave((o) => shiftOctaveWindow(zoom, o, 1))}
+              >
+                ▶
+              </button>
+            </div>
+
+            <div className="piano-rail-group piano-rail-right">
               <button
                 type="button"
                 className="prail-btn"
@@ -353,55 +432,6 @@ export function PianoStrip(props?: PianoStripProps) {
               >
                 <span>Ngân</span>
               </button>
-            </div>
-
-            <div className="piano-rail-group piano-rail-center">
-              {zoom < 3 && (
-                <button
-                  type="button"
-                  className="prail-btn prail-shift"
-                  aria-label="Quãng thấp hơn"
-                  disabled={!win.canShiftLeft}
-                  onClick={() => setStartOctave((o) => shiftOctaveWindow(zoom, o, -1))}
-                >
-                  ◀
-                </button>
-              )}
-              <div className="prail-zoom" role="radiogroup" aria-label="Số quãng tám">
-                {ZOOMS.map((z) => (
-                  <button
-                    key={z}
-                    type="button"
-                    role="radio"
-                    aria-checked={zoom === z}
-                    aria-label={`${z} quãng tám`}
-                    className="prail-zoom-btn"
-                    onClick={() => handleZoomChange(z)}
-                  >
-                    {z}
-                  </button>
-                ))}
-                <span className="prail-zoom-unit" aria-hidden="true">
-                  quãng
-                </span>
-              </div>
-              {zoom < 3 && (
-                <button
-                  type="button"
-                  className="prail-btn prail-shift"
-                  aria-label="Quãng cao hơn"
-                  disabled={!win.canShiftRight}
-                  onClick={() => setStartOctave((o) => shiftOctaveWindow(zoom, o, 1))}
-                >
-                  ▶
-                </button>
-              )}
-              <span className="prail-range" aria-hidden="true">
-                {win.rangeLabel}
-              </span>
-            </div>
-
-            <div className="piano-rail-group piano-rail-right">
               <button
                 type="button"
                 className="prail-btn"
@@ -417,7 +447,7 @@ export function PianoStrip(props?: PianoStripProps) {
                 aria-label="Thu nhỏ đàn"
                 onClick={() => setOpen(false)}
               >
-                <span>Thu đàn ▼</span>
+                <Icon name="dong" size={16} />
               </button>
             </div>
           </div>

@@ -15,6 +15,11 @@
   box-sizing: border-box;
 }
 
+.piano-strip[data-open="true"]:not([data-slim="true"]) {
+  height: 184px;
+  padding-bottom: 0;
+}
+
 .piano-strip[data-open="false"] {
   align-items: center;
   padding-bottom: 4px;
@@ -64,8 +69,9 @@
   flex-direction: column;
   gap: 5px;
   padding: 6px 10px 8px;
-  border-radius: 16px 16px 12px 12px;
+  border-radius: 16px 16px 0 0;
   border: 3px solid var(--wood-border, #7a4d22);
+  border-bottom: 0;
   background: var(
     --wood-frame,
     linear-gradient(180deg, #ffffff1c, #00000026),
@@ -106,6 +112,28 @@
 }
 .piano-rail-right {
   justify-content: flex-end;
+}
+
+.prail-play {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #f04b3c, var(--play, #d93829));
+  color: #ffffff;
+  box-shadow: 0 2px 0 var(--play-lip, #961e14);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+.prail-play[data-playing="true"] {
+  background: linear-gradient(180deg, #2da660, var(--play-active, #1f8a4c));
+  box-shadow: 0 2px 0 var(--play-active-lip, #145c32);
+}
+
+.prail-oct-cycle {
+  min-width: 72px;
+  justify-content: center;
 }
 
 .prail-btn {

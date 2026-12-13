@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { App } from '@/app/App'
 import { initLibrary } from '@/entities/score'
 import './shared/styles/classroom.css'
+import './shared/styles/studio.css'
 
 /**
  * Entry of the platform build (`bun run build:platform` -> dist-platform, served by apps/api at

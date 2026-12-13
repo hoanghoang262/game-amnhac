@@ -94,6 +94,13 @@ function trackSettings(s: Score) {
     melody: { instrument: s.melody.instrument, volume: s.volumes.melody, muted: !!muted.melody },
     [METRO]: { volume: METRO_VOLUME, muted: false },
   }
+  for (const m of s.extraMelodies) {
+    tracks[m.id] = {
+      instrument: m.instrument,
+      volume: s.volumes.rows[m.id] ?? 0.8,
+      muted: !!muted[m.id],
+    }
+  }
   for (const r of s.rhythm) {
     tracks[r.id] = { volume: s.volumes.rows[r.id] ?? 0.8, muted: !!muted[r.id] }
   }
@@ -104,7 +111,7 @@ function trackSettings(s: Score) {
 export function preparePlayback(): void {
   if (state.playing) return
   const s = getEditor().score
-  band.prepare(['melody', METRO, ...s.rhythm.map((r) => r.id)])
+  band.prepare(['melody', METRO, ...s.extraMelodies.map((m) => m.id), ...s.rhythm.map((r) => r.id)])
 }
 
 export function play(): void {
@@ -226,8 +233,14 @@ export function initPlaybackSync(): () => void {
     if (!state.playing || !playedScore) return
     const s = getEditor().score
     const p = playedScore
+    const extraChanged =
+      s.extraMelodies.length !== p.extraMelodies.length ||
+      s.extraMelodies.some(
+        (m, i) => m.id !== p.extraMelodies[i]?.id || m.bars !== p.extraMelodies[i]?.bars,
+      )
     if (
       s.melody.bars !== p.melody.bars ||
+      extraChanged ||
       s.rhythm !== p.rhythm ||
       s.key !== p.key ||
       s.transpose !== p.transpose ||

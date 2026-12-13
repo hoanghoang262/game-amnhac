@@ -1,4 +1,4 @@
-/* Score view: plain paper, dark ink, saturated pitch colours. Only transform/opacity animate. */
+/* V5 Scrollable Spiral Notebook Stage & Multi-Instrument Band Score View */
 
 .sv-stage {
   position: relative;
@@ -6,37 +6,575 @@
   height: 100%;
   min-height: 0;
   display: flex;
-  align-items: center;
   justify-content: center;
-  padding: 10px 64px;
+  padding: 12px 18px 8px 10px;
   box-sizing: border-box;
+  overflow: hidden;
 }
 
-.sv-paper {
+.sv-stage-paginated {
+  align-items: center;
+  padding: 12px 24px;
+}
+
+.notebook-sheet {
   position: relative;
+  width: min(100%, 1160px);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px 12px 22px 22px;
+  background: var(--paper);
+  border: 1.5px solid var(--paper-border);
+  box-shadow: var(--paper-shadow);
   box-sizing: border-box;
+  z-index: var(--z-page);
+}
+
+.notebook-sheet::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--art-paper) center / cover no-repeat;
+  opacity: var(--paper-grain-opacity, 0.11);
+  pointer-events: none;
+  z-index: 0;
+  contain: strict;
+  transform: translateZ(0);
+}
+
+.sv-paper-paginated {
+  position: relative;
   padding: 14px;
   border-radius: 22px;
   background: var(--paper);
-  box-shadow:
-    0 1px 0 #fff inset,
-    0 0 0 1px var(--paper-edge),
-    0 18px 40px -22px #5a3e1f55;
-  transform-origin: 50% 0;
-  /* the grow on Play is instant on purpose: an animated scale re-lays out every SVG text on
-     each frame (Chrome scales SVG fonts to the screen); the fading dock carries the motion */
-  z-index: 1;
-}
-.sv-paper[data-grow="true"] {
-  transform: scale(var(--grow, 1));
+  border: 1.5px solid var(--paper-border);
+  box-shadow: var(--paper-shadow);
+  box-sizing: border-box;
 }
 
-.sv-canvas {
+/* Pinned metallic top spiral binding */
+.sv-spiral {
+  position: absolute;
+  top: -11px;
+  left: 24px;
+  right: 24px;
+  height: 24px;
+  pointer-events: none;
+  z-index: 25;
+}
+.sv-spiral-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.sv-spiral-hole {
+  fill: var(--paper-border);
+}
+.sv-spiral-wire {
+  fill: none;
+  stroke: #8f7758;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+[data-theme="minimal"] .sv-spiral,
+[data-contrast="high"] .sv-spiral {
+  display: none;
+}
+
+/* Corner watercolour florals (strictly non-interactive, never over music) */
+.sv-flora {
+  position: absolute;
+  width: clamp(46px, 5.4vw, 76px);
+  height: auto;
+  pointer-events: none;
+  opacity: var(--flora-opacity, 0.72);
+  filter: var(--flora-filter, none);
+  display: var(--flora-display, block);
+  z-index: 1;
+}
+.sv-flora-tl {
+  top: 6px;
+  left: 6px;
+}
+.sv-flora-tr {
+  top: 6px;
+  right: 6px;
+}
+.sv-flora-bl {
+  bottom: 6px;
+  left: 6px;
+}
+.sv-flora-br {
+  bottom: 6px;
+  right: 6px;
+}
+
+/* Ultra-Quiet Paper Header (only 2 calm controls!) */
+.sv-util-bar {
+  flex: none;
+  position: relative;
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 20px 4px;
+}
+
+.sv-util-left,
+.sv-util-right {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sv-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: 700 0.84rem var(--font-display);
+  cursor: pointer;
+}
+.sv-meta-chip:hover,
+.sv-meta-chip[aria-expanded="true"] {
+  background: var(--chrome-hover);
+  border-color: var(--nav-border);
+  color: var(--ink);
+}
+.sv-meta-caret {
+  font-size: 0.75em;
+  opacity: 0.7;
+}
+
+.sv-focus-chip {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--nav-border);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink-soft);
+  font: 700 0.8rem var(--font-display);
+  cursor: pointer;
+}
+.sv-focus-chip[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.sv-add-band-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 13px;
+  border: 1.5px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--ink);
+  font: 800 0.82rem var(--font-display);
+  cursor: pointer;
+  box-shadow: 0 2px 0 rgba(201, 140, 18, 0.25);
+}
+.sv-add-band-btn:hover {
+  filter: brightness(0.98);
+}
+
+/* Popovers inside paper header & lane badges */
+.sv-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  padding: 12px;
+  border-radius: 18px;
+  background: var(--paper);
+  border: 1.5px solid var(--nav-border);
+  box-shadow: 0 20px 44px -14px rgba(60, 42, 16, 0.36);
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sv-meta-pop {
+  left: 0;
+  width: 248px;
+}
+.sv-add-pop {
+  right: 0;
+  width: min(344px, calc(100vw - 40px));
+}
+.sv-lane-pop {
+  left: calc(100% + 8px);
+  top: -8px;
+  width: 228px;
+}
+
+.sv-pop-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sv-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sv-pop-label {
+  font: 800 0.76rem var(--font-display);
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.sv-pop-count,
+.sv-pop-hint {
+  font: 700 0.74rem var(--font-display);
+  color: var(--ink-faint);
+}
+
+.sv-pop-seg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--wood-tab-rest);
+}
+.sv-pop-seg-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+.sv-pop-btn {
+  min-height: 34px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: 700 0.82rem var(--font-display);
+  cursor: pointer;
+}
+.sv-pop-btn[aria-checked="true"] {
+  background: var(--paper);
+  border-color: var(--accent);
+}
+
+.sv-pop-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 38px;
+  padding: 4px 8px;
+  border: 1px solid var(--nav-border);
+  border-radius: 11px;
+  background: var(--wood-tile-bg);
+  color: var(--ink);
+  font: 700 0.82rem var(--font-display);
+  cursor: pointer;
+}
+.sv-pop-switch {
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--wood-tab-rest);
   position: relative;
 }
-/* every page is drawn once; turning a page is an opacity change only. Pages that are not
-   live skip style and layout; nothing here touches inherited properties (visibility,
-   pointer-events) or transforms, which would restyle or re-lay out every SVG text inside. */
+.sv-pop-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 130ms ease-out;
+}
+.sv-pop-switch[data-on="true"] {
+  background: var(--accent);
+}
+.sv-pop-switch[data-on="true"]::after {
+  transform: translateX(14px);
+}
+
+.sv-inst-grid {
+  display: grid;
+  gap: 6px;
+}
+.sv-inst-grid-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+.sv-inst-grid-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.sv-inst-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 66px;
+  padding: 6px 4px;
+  border: 1px solid var(--wood-tile-border);
+  border-radius: 13px;
+  background: var(--wood-tile-bg);
+  color: var(--ink);
+  font: 700 0.74rem var(--font-display);
+  cursor: pointer;
+}
+.sv-inst-card:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.sv-inst-card:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.sv-inst-mini {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 7px;
+  border: 1px solid var(--wood-tile-border);
+  border-radius: 10px;
+  background: var(--wood-tile-bg);
+  font: 700 0.78rem var(--font-display);
+  cursor: pointer;
+}
+.sv-inst-mini[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* Focus mode switcher strip */
+.sv-focus-strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 20px 6px;
+  position: relative;
+  z-index: 15;
+}
+.sv-focus-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--nav-border);
+  border-radius: 999px;
+  background: var(--paper);
+  font: 700 0.8rem var(--font-display);
+  cursor: pointer;
+}
+.sv-focus-pill[aria-selected="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.sv-focus-all {
+  margin-left: auto;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: 700 0.78rem var(--font-display);
+  cursor: pointer;
+}
+.sv-focus-all:hover {
+  background: var(--chrome-hover);
+}
+
+/* Scrollable vertical sheet viewport */
+.notebook-scroll {
+  position: relative;
+  z-index: 5;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px 20px 24px 12px;
+  scroll-behavior: smooth;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.sv-empty-banner {
+  margin: 2px auto 8px;
+  padding: 7px 14px;
+  border-radius: 12px;
+  background: var(--empty-banner-bg);
+  border: 1px dashed var(--empty-banner-border);
+  color: var(--ink-soft);
+  font: 600 0.86rem var(--font-body);
+  text-align: center;
+}
+
+.sv-sheet-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  max-width: 100%;
+}
+
+/* Quiet Left Lane Header Badges Column */
+.sv-lane-col {
+  flex: none;
+  position: relative;
+  z-index: 16;
+}
+.sv-lane-badges {
+  position: relative;
+  width: 100%;
+}
+.sv-lane-badge-wrap {
+  position: absolute;
+  left: 0;
+  right: 6px;
+  transform: translateY(-50%);
+}
+.sv-lane-badge {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 3px 3px 5px;
+  border-radius: 12px;
+  background: rgba(255, 253, 246, 0.88);
+  border: 1px solid var(--paper-border);
+  box-shadow: 0 2px 6px -4px rgba(60, 42, 16, 0.25);
+  transition: transform 110ms ease-out;
+  contain: layout style;
+}
+.sv-lane-badge[data-active="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.sv-lane-badge[data-muted="true"] {
+  opacity: 0.44;
+}
+.sv-lane-badge[data-sounding="true"] {
+  transform: scale(1.07);
+}
+.sv-lane-accent {
+  flex: none;
+  width: 3px;
+  height: 22px;
+  border-radius: 3px;
+}
+.sv-lane-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 2px 1px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.sv-lane-name {
+  font: 700 0.65rem / 1.05 var(--font-display);
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.sv-lane-mute {
+  position: relative;
+  flex: none;
+  width: 24px;
+  height: 28px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-faint);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0.65;
+}
+.sv-lane-badge:hover .sv-lane-mute,
+.sv-lane-mute[aria-pressed="true"] {
+  opacity: 1;
+  color: var(--ink);
+}
+.sv-mute-slash {
+  position: absolute;
+  width: 18px;
+  height: 2.2px;
+  border-radius: 2px;
+  background: var(--play);
+  transform: rotate(-40deg);
+}
+.sv-lane-slider {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.sv-lane-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  border: 1px solid var(--rec-soft);
+  border-radius: 10px;
+  background: var(--rec-soft);
+  color: var(--play);
+  font: 700 0.8rem var(--font-display);
+  cursor: pointer;
+}
+
+/* 5-Layer Canvas Stack */
+.sv-canvas {
+  position: relative;
+  flex: none;
+  contain: layout style;
+}
+
+.sv-inst-templates {
+  display: none;
+}
+
+.sv-decor-host {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+
+.sv-score-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  z-index: 5;
+  contain: layout style;
+  transform: translateZ(0);
+}
+
+/* While drawing watercolour strokes / placing stickers, staff becomes gently translucent & non-blocking */
+.sv-canvas[data-decor-active="true"] .sv-score-wrap {
+  pointer-events: none;
+  opacity: 0.6;
+}
+
+.sv-canvas[data-erase="true"] .sv-hit {
+  cursor: not-allowed;
+}
+
 .sv-page {
   position: absolute;
   left: 0;
@@ -68,8 +606,6 @@
   overflow: visible;
 }
 
-/* geometricPrecision: Chrome then keeps SVG text at its own font size instead of re-hinting it
-   for the on-screen scale, so growing the paper does not re-shape every syllable (~3x cheaper) */
 .score-svg text,
 .sv-overlay text {
   text-rendering: geometricPrecision;
@@ -87,27 +623,41 @@
   touch-action: none;
 }
 
+/* Notation engraving */
 .staff-line {
   stroke: var(--ink);
-  stroke-width: 1.35;
-  opacity: 0.78;
+  stroke-width: 1.3;
+  opacity: 0.76;
 }
 .barline {
   stroke: var(--ink);
-  stroke-width: 1.8;
+  stroke-width: 1.75;
 }
 .barline-thick {
   stroke: var(--ink);
-  stroke-width: 5;
+  stroke-width: 4.8;
+}
+.ensemble-bracket {
+  fill: none;
+  stroke: var(--band-bracket, #c49a52);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+}
+.ensemble-barline {
+  stroke: var(--band-barline, #cfc0a8);
+  stroke-width: 1.15;
+}
+.lane-active-bg {
+  fill: var(--lane-active-wash, rgba(255, 240, 196, 0.42));
 }
 .ledger {
   stroke: var(--ink);
-  stroke-width: 1.8;
+  stroke-width: 1.7;
   stroke-linecap: round;
 }
 .stem {
   stroke: var(--ink);
-  stroke-width: 2;
+  stroke-width: 1.9;
   stroke-linecap: round;
 }
 .ink-fill {
@@ -116,30 +666,36 @@
 .ink-stroke {
   stroke: var(--ink);
 }
-.bar-num {
-  font: 600 13px var(--font-body);
-  fill: var(--ink-faint);
-}
 .verse-num-svg {
-  font: 600 15px var(--font-body);
+  font: 600 14px var(--font-body);
   fill: var(--ink-faint);
 }
 
-/* note heads: saturated pitch colour with a thin ink rim (Mi stays visible on cream) */
+/* Pure engraved note heads (ZERO text inside!) */
 .head {
   stroke: var(--ink);
-  stroke-width: 1.4;
+  stroke-width: 1.35;
 }
 .head[data-open="true"] {
   fill: var(--paper);
-  stroke-width: 4;
+  stroke-width: 3.8;
 }
 .head-rim {
   fill: none;
   stroke: var(--ink);
-  stroke-width: 1.1;
-  opacity: 0.7;
+  stroke-width: 1.05;
+  opacity: 0.65;
 }
+
+/* Smooth aligned Vietnamese solfège row BELOW each melodic staff */
+.solfege-below {
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 13.5px;
+  text-anchor: middle;
+  letter-spacing: 0.01em;
+}
+
 .head-wrap,
 .pop,
 .pic,
@@ -151,7 +707,7 @@
   opacity: 0;
 }
 .note[data-on] .halo {
-  opacity: 0.42;
+  opacity: 0.44;
 }
 .note[data-dragging] {
   opacity: 0.35;
@@ -159,7 +715,7 @@
 .sel-ring {
   fill: var(--hl-soft);
   stroke: var(--hl);
-  stroke-width: 2.5;
+  stroke-width: 2.3;
 }
 
 .lyric {
@@ -172,15 +728,26 @@
   font-family: var(--font-body);
   font-weight: 600;
   fill: var(--ink-faint);
-  opacity: 0.55;
+  opacity: 0.52;
 }
 .hint-head {
   fill: none;
   stroke: var(--ink-faint);
   stroke-width: 2;
   stroke-dasharray: 5 4;
-  opacity: 0.6;
+  opacity: 0.55;
+  animation: hint-breathe 2.2s ease-in-out infinite;
 }
+@keyframes hint-breathe {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.68;
+  }
+}
+
 .syllable {
   font-family: var(--font-body);
   font-weight: 600;
@@ -188,7 +755,7 @@
   text-anchor: middle;
 }
 
-/* rhythm rows */
+/* Rhythm rows */
 .rrow-band {
   fill: var(--row-band);
 }
@@ -198,42 +765,151 @@
 .rhead[data-open="true"] {
   fill: var(--paper);
   stroke: var(--ink);
-  stroke-width: 2.6;
+  stroke-width: 2.4;
 }
 .beat-slot {
   fill: var(--ink);
   opacity: 0.16;
 }
 
-/* current bar while playing */
+/* Whole-bar ensemble playback highlight */
 .bar-hi {
   fill: var(--hl-soft);
   opacity: 0;
 }
 .bar-hi[data-on] {
-  opacity: 1;
+  opacity: 0.82;
 }
-/* a hit's picture jumps out of the row (HTML copy, compositor-animated, removed after) */
+
+/* Playback FX & vertical golden playhead beam (GPU transform/opacity only, contain: strict) */
 .sv-fx {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  z-index: 6;
   pointer-events: none;
   contain: strict;
 }
+.band-playhead {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 26px;
+  height: 120px;
+  opacity: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(242, 183, 51, 0.24) 46%,
+    rgba(230, 168, 23, 0.68) 50%,
+    rgba(242, 183, 51, 0.24) 54%,
+    transparent 100%
+  );
+  border-radius: 6px;
+  will-change: transform, opacity;
+}
 .pic-burst {
   position: absolute;
+  left: 0;
+  top: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2.5px solid var(--accent);
+  background: rgba(255, 224, 138, 0.42);
+  opacity: 0;
   z-index: 2;
   pointer-events: none;
-}
-.pic-burst > svg {
-  width: 100%;
-  height: 100%;
+  will-change: transform, opacity;
 }
 
-/* hover / drop ghosts */
+/* Per-bar quiet number triggers & floating pill */
+.sv-bar-triggers {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+}
+.sv-bar-num-btn {
+  position: absolute;
+  pointer-events: auto;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-faint);
+  font: 700 0.7rem / 1 var(--font-display);
+  cursor: pointer;
+}
+.sv-bar-num-btn:hover {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.sv-bar-actions {
+  position: absolute;
+  z-index: var(--z-overlay);
+  transform: translate(-50%, -100%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--paper);
+  border: 1px solid var(--nav-border);
+  box-shadow: 0 10px 24px -10px rgba(60, 42, 16, 0.35);
+}
+.sv-bar-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: 700 0.74rem var(--font-display);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sv-bar-act:hover {
+  background: var(--chrome-hover);
+}
+.sv-bar-act-danger:hover {
+  background: var(--rec-soft);
+  color: var(--play);
+}
+
+/* Footer + Thêm 4 ô nhịp */
+.sv-footer-add {
+  padding: 10px 0 6px;
+  display: flex;
+  justify-content: center;
+}
+.sv-add-bars-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 16px;
+  border: 1.5px dashed var(--paper-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: 700 0.84rem var(--font-display);
+  cursor: pointer;
+}
+.sv-add-bars-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+/* Hover / drop ghosts */
 .ghost {
-  opacity: 0.6;
+  opacity: 0.62;
 }
 .ghost-head {
   stroke: var(--ink);
@@ -243,8 +919,8 @@
   opacity: 0.95;
 }
 .name-tag-text {
-  font: 700 15px var(--font-body);
-  fill: #fff;
+  font: 700 14px var(--font-body);
+  fill: #ffffff;
 }
 .name-tag-text[data-light="true"] {
   fill: var(--ink);
@@ -254,52 +930,21 @@
   stroke: var(--hl);
   stroke-width: 2;
   stroke-dasharray: 6 5;
-  opacity: 0.9;
+  opacity: 0.88;
 }
 .ghost-lane {
   fill: none;
   stroke: var(--hl);
-  stroke-width: 2.4;
+  stroke-width: 2.2;
   stroke-dasharray: 5 4;
 }
 
-/* page arrows at the paper edges */
-.page-btn {
-  position: absolute;
-  top: 50%;
-  width: 56px;
-  height: 72px;
-  margin-top: -36px;
-  border: 0;
-  border-radius: 18px;
-  background: var(--chrome-glass);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  z-index: 2;
-  opacity: 0.85;
-  transition: opacity 160ms;
-}
-.page-btn:hover {
-  opacity: 1;
-}
-.page-btn:disabled {
-  opacity: 0;
-  pointer-events: none;
-}
-.page-prev {
-  left: 4px;
-}
-.page-next {
-  right: 4px;
-}
-
-/* the note handle (HTML over the SVG) */
+/* Contextual Note Handle */
 .note-handle {
   position: absolute;
   left: 0;
   top: 0;
-  z-index: 3;
+  z-index: 8;
   width: 0;
   height: 0;
 }
@@ -308,25 +953,24 @@
   position: absolute;
   left: 0;
   display: flex;
-  gap: 4px;
-  padding: 5px;
-  border-radius: 18px;
-  background: var(--chrome);
-  box-shadow:
-    0 0 0 1px var(--chrome-line),
-    0 12px 26px -14px #3a281855;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--paper);
+  border: 1px solid var(--nav-border);
+  box-shadow: 0 12px 28px -12px rgba(60, 42, 16, 0.38);
   transform: translate(-50%, -100%);
   white-space: nowrap;
-  animation: handle-in 180ms ease-out both;
+  animation: handle-in 150ms ease-out both;
 }
 .note-handle[data-below="true"] .note-handle-bar {
   transform: translate(-50%, 0);
 }
 .note-handle-values {
-  transform: translate(-50%, calc(-200% - 10px));
+  transform: translate(-50%, calc(-200% - 8px));
 }
 .note-handle[data-below="true"] .note-handle-values {
-  transform: translate(-50%, calc(100% + 10px));
+  transform: translate(-50%, calc(100% + 8px));
 }
 @keyframes handle-in {
   from {
@@ -334,10 +978,10 @@
   }
 }
 .hbtn {
-  width: 52px;
-  height: 52px;
+  width: 44px;
+  height: 44px;
   border: 0;
-  border-radius: 14px;
+  border-radius: 12px;
   background: transparent;
   color: var(--ink);
   display: grid;
@@ -353,14 +997,15 @@
   box-shadow: inset 0 0 0 2px var(--hl);
 }
 .hbtn-danger:hover {
-  background: var(--danger-tint);
+  background: var(--rec-soft);
+  color: var(--play);
 }
 
 .lyric-input {
   position: absolute;
   left: 0;
   top: 0;
-  z-index: 3;
+  z-index: 9;
   min-width: 3em;
   padding: 2px 6px;
   border: 0;
@@ -368,7 +1013,7 @@
   background: var(--paper);
   box-shadow:
     0 0 0 2.5px var(--hl),
-    0 8px 18px -10px #3a281866;
+    0 8px 18px -10px rgba(58, 40, 24, 0.4);
   font-family: var(--font-body);
   font-weight: 600;
   color: var(--ink);
@@ -376,44 +1021,25 @@
   outline: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .sv-page,
-  .sv-page[data-live],
-  .sv-page[data-pos="on"] {
-    transition: content-visibility 0s allow-discrete;
-  }
-  .note-handle-bar,
-  .note-handle-values {
-    animation: none;
-  }
-  .bar-hi {
-    transition: none;
-  }
-}
-
 .zone {
   fill: none;
   pointer-events: none;
 }
 
-/* rhythm-only piece: the quiet "bring the staff back" button */
 .staff-add {
-  position: absolute;
-  left: 18px;
-  top: 14px;
-  z-index: 3;
-  width: 56px;
-  height: 48px;
+  align-self: flex-start;
+  margin-bottom: 6px;
+  width: 52px;
+  height: 44px;
   display: grid;
   place-items: center;
-  border: 0;
-  border-radius: 14px;
+  border: 1px dashed var(--paper-border);
+  border-radius: 12px;
   background: transparent;
   cursor: pointer;
-  opacity: 0.45;
+  opacity: 0.72;
 }
-.staff-add:hover,
-.staff-add:focus-visible {
+.staff-add:hover {
   opacity: 1;
   background: var(--chrome-hover);
 }
@@ -426,4 +1052,36 @@
   stroke-width: 3;
   stroke-linecap: round;
   fill: none;
+}
+
+@media (max-width: 900px) {
+  .sv-stage {
+    padding: 8px 10px 6px;
+  }
+  .sv-util-bar {
+    padding: 12px 12px 4px;
+  }
+  .notebook-scroll {
+    padding: 4px 10px 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sv-page,
+  .sv-page[data-live],
+  .sv-page[data-pos="on"] {
+    transition: content-visibility 0s allow-discrete;
+  }
+  .note-handle-bar,
+  .note-handle-values,
+  .hint-head {
+    animation: none;
+  }
+  .sv-lane-badge,
+  .sv-pop-switch::after {
+    transition: none;
+  }
+  .notebook-scroll {
+    scroll-behavior: auto;
+  }
 }

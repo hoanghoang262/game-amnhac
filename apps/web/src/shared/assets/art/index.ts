@@ -1,4 +1,5 @@
 /** Watercolour raster art (Gemini-generated, see art/README.md). Imported so the single-file build inlines it. */
+import backdropDusk from './backdrop-dusk.webp'
 import backdrop from './backdrop-meadow.webp'
 import cornerBl from './flower-corner-bl.webp'
 import cornerBr from './flower-corner-br.webp'
@@ -7,7 +8,17 @@ import cornerTr from './flower-corner-tr.webp'
 import badge from './mascot-badge-idle.webp'
 import mascot from './mascot-bird.webp'
 import paper from './page-paper.webp'
+import stickerBell from './sticker-bell.webp'
+import stickerBird from './sticker-bird.webp'
+import stickerButterfly from './sticker-butterfly.webp'
+import stickerCloud from './sticker-cloud.webp'
+import stickerDaisy from './sticker-daisy.webp'
+import stickerHeart from './sticker-heart.webp'
 import notes from './sticker-notes.webp'
+import stickerPoppy from './sticker-poppy.webp'
+import stickerRainbow from './sticker-rainbow.webp'
+import stickerStar from './sticker-star.webp'
+import stickerSun from './sticker-sun.webp'
 import wand from './sticker-wand.webp'
 import wood from './texture-wood.webp'
 
@@ -15,17 +26,33 @@ export const ART = {
   notes,
   wand,
   backdrop,
+  backdropDusk,
   paper,
   wood,
   mascot,
   badge,
   corners: { tl: cornerTl, tr: cornerTr, bl: cornerBl, br: cornerBr },
+  stickers: {
+    note: notes,
+    flower: stickerDaisy,
+    sun: stickerSun,
+    star: stickerStar,
+    bird: stickerBird,
+    butterfly: stickerButterfly,
+    cloud: stickerCloud,
+    rainbow: stickerRainbow,
+    drum: stickerBell,
+    piano: wand,
+    heart: stickerHeart,
+    leaf: stickerPoppy,
+  },
 } as const
 
 /** Expose as CSS variables so stylesheets can use them (Vite would also inline url() directly). */
 export function applyArtVars(): void {
   const s = document.documentElement.style
   s.setProperty('--art-backdrop', `url(${backdrop})`)
+  s.setProperty('--art-backdrop-dusk', `url(${backdropDusk})`)
   s.setProperty('--art-paper', `url(${paper})`)
   s.setProperty('--art-wood', `url(${wood})`)
 }

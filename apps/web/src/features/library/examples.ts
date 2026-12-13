@@ -1,6 +1,15 @@
-import type { KeySig, PercId, Score, ScorePreset, ScoreTimeSig } from '@vonhac/contracts'
+import type {
+  KeySig,
+  MelodyInstrument,
+  PercId,
+  Score,
+  ScorePreset,
+  ScoreTimeSig,
+} from '@vonhac/contracts'
 import {
+  addMelodyTrack,
   addRhythmRow,
+  insertNoteOnTrack,
   insertScoreNote,
   newScoreFromPreset,
   type ScoreResult,
@@ -40,6 +49,11 @@ interface RowSpec {
   say?: true | string
 }
 
+interface ExtraMelodySpec {
+  instrument: MelodyInstrument
+  bars: string[]
+}
+
 interface Source {
   id: string
   title: string
@@ -50,6 +64,8 @@ interface Source {
   bpm: number
   /** Melody bars; empty = a rhythm exercise (no melody line). */
   melody: string[]
+  /** Optional simultaneous extra melodic instruments (band arrangement). */
+  extraMelodies?: ExtraMelodySpec[]
   rows: RowSpec[]
   /** Bar count of an exercise without melody. */
   bars?: number
@@ -104,6 +120,20 @@ function build(src: Source): Score {
     bar.forEach((n, i) => {
       if (n.p === null) return
       s = must(setLyric(s, b, i, 0, SOLFEGE[n.p % 12] as string), `${src.id} lyric bar ${b + 1}`)
+    })
+  })
+  // optional extra melodic band tracks
+  src.extraMelodies?.forEach((em, idx) => {
+    s = must(addMelodyTrack(s, em.instrument), `${src.id} extra melody ${idx + 1}`)
+    const tid = s.extraMelodies[s.extraMelodies.length - 1]?.id as string
+    em.bars.forEach((bar, b) => {
+      tokens(bar).forEach((tok, i) => {
+        const [name, d] = tok.split(':') as [string, string]
+        s = must(
+          insertNoteOnTrack(s, tid, b, i, { p: midiOf(name), d: Number(d) }),
+          `${src.id} ${tid} bar ${b + 1}`,
+        )
+      })
     })
   })
   // rhythm rows
@@ -215,6 +245,29 @@ const SOURCES: Source[] = [
       'G4:4 D4:4',
       'G4:8',
     ],
+    extraMelodies: [
+      {
+        instrument: 'sao',
+        bars: [
+          'r:8',
+          'r:8',
+          'G4:4 A4:4',
+          'B4:4 G4:4',
+          'G4:4 A4:4',
+          'B4:4 G4:4',
+          'B4:4 C5:4',
+          'D5:8',
+          'B4:4 C5:4',
+          'D5:8',
+          'D5:2 E5:2 D5:2 C5:2',
+          'B4:4 G4:4',
+          'D5:2 E5:2 D5:2 C5:2',
+          'B4:4 G4:4',
+          'G4:4 D4:4',
+          'G4:8',
+        ],
+      },
+    ],
     rows: [{ instrument: 'trong', bars: 'x4 r4' }],
   },
   {
@@ -238,6 +291,25 @@ const SOURCES: Source[] = [
       'A4:4 A4:4 G4:8',
       'F4:4 F4:4 E4:4 E4:4',
       'D4:4 D4:4 C4:8',
+    ],
+    extraMelodies: [
+      {
+        instrument: 'xylophone',
+        bars: [
+          'E4:8 C5:8',
+          'C5:8 B4:8',
+          'A4:8 G4:8',
+          'F4:8 E4:8',
+          'B4:8 A4:8',
+          'G4:8 F4:8',
+          'B4:8 A4:8',
+          'G4:8 F4:8',
+          'E4:8 C5:8',
+          'C5:8 B4:8',
+          'A4:8 G4:8',
+          'F4:8 E4:8',
+        ],
+      },
     ],
     rows: [
       { instrument: 'trong', bars: 'x4 r4 x4 r4' },
@@ -269,6 +341,29 @@ const SOURCES: Source[] = [
       'D4:4 E4:4',
       'D4:6 C4:2',
       'C4:8',
+    ],
+    extraMelodies: [
+      {
+        instrument: 'sao',
+        bars: [
+          'G4:8',
+          'A4:4 B4:4',
+          'B4:4 A4:4',
+          'G4:4 F4:4',
+          'E4:8',
+          'F4:4 G4:4',
+          'G4:6 F4:2',
+          'F4:8',
+          'G4:8',
+          'A4:4 B4:4',
+          'B4:4 A4:4',
+          'G4:4 F4:4',
+          'E4:8',
+          'F4:4 G4:4',
+          'F4:6 E4:2',
+          'E4:8',
+        ],
+      },
     ],
     rows: [
       { instrument: 'trong', bars: 'x4 r4' },

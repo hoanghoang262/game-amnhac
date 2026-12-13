@@ -1,1 +1,1 @@
-export { Classroom } from './Classroom'
+export { Classroom, type ClassroomProps } from './Classroom'

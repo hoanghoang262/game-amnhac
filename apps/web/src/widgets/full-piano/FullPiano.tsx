@@ -2,7 +2,7 @@ import { MIDI_C4, noteColor, noteNameWithOctave } from '@vonhac/core'
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ART } from '@/shared/assets/art'
 import { audio, MELODY_TIMBRES, type TimbreId } from '@/shared/audio'
-import { Icon, type IconName } from '@/shared/ui'
+import { InstrumentArt, type InstrumentArtId } from '@/shared/ui'
 import {
   clampFullStartOctave,
   codeToMidi,
@@ -24,12 +24,12 @@ export interface FullPianoProps {
   onNotePress?: (midi: number) => void
 }
 
-const TIMBRE_ICONS: Record<TimbreId, IconName> = {
-  piano: 'dan',
-  musicbox: 'sao',
-  xylophone: 'moc-cam',
-  flute: 'sao-truc',
-  sao: 'sao-truc',
+const TIMBRE_ART: Record<TimbreId, InstrumentArtId> = {
+  piano: 'piano',
+  musicbox: 'xylophone',
+  xylophone: 'xylophone',
+  flute: 'sao',
+  sao: 'sao',
   'dan-bau': 'dan-bau',
 }
 
@@ -239,7 +239,7 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
               onClick={() => handleInstrumentPick(t.value)}
             >
               <span className="fp-inst-icon" aria-hidden="true">
-                <Icon name={TIMBRE_ICONS[t.value]} size={26} />
+                <InstrumentArt id={TIMBRE_ART[t.value]} size={32} />
               </span>
               <span className="fp-inst-label">{t.label}</span>
             </button>
