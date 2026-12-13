@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
+  addMelodyTrack,
   insertScoreNote,
+  placeNoteOnTrack,
   setKey,
   setLyric,
   setPickup,
   setRhythmHit,
   toggleTie,
+  toggleTieOnTrack,
 } from '../score/edit'
 import { newScoreFromPreset } from '../score/presets'
 import { must, songScore } from '../score/testing'
@@ -424,5 +427,122 @@ describe('V5 scrollable sheet & showLyrics toggle', () => {
     expect(L.metrics.gap).toBeGreaterThanOrEqual(15)
     // At least 2.5 systems (10+ bars) visible in 540px vertical viewport
     expect(540 / L.systemHeight).toBeGreaterThanOrEqual(2.5)
+  })
+})
+
+describe('multi-instrument stacked staves & focusTrackId layout', () => {
+  it('stacks up to 3 melodic staves beat-aligned with rhythm rows, beams, ties and slots', () => {
+    let s = newScoreFromPreset('lop3', { bars: 5, rhythmRows: 1 })
+    s = must(addMelodyTrack(s, 'sao'))
+    s = must(addMelodyTrack(s, 'xylophone'))
+
+    // Primary melody: quarter + quarter in bar 0
+    s = must(placeNoteOnTrack(s, 'melody', 0, 0, { p: 60, d: 4 }))
+    s = must(placeNoteOnTrack(s, 'melody', 0, 4, { p: 64, d: 4 }))
+
+    // Extra melody m2 (sao): two beamed eighths at tick 0,2 + quarter at tick 4, tied across system (bar 3->4)
+    s = must(placeNoteOnTrack(s, 'm2', 0, 0, { p: 67, d: 2 }))
+    s = must(placeNoteOnTrack(s, 'm2', 0, 2, { p: 69, d: 2 }))
+    s = must(placeNoteOnTrack(s, 'm2', 0, 4, { p: 72, d: 4 }))
+    s = must(placeNoteOnTrack(s, 'm2', 3, 0, { p: 64, d: 8 }))
+    s = must(placeNoteOnTrack(s, 'm2', 4, 0, { p: 64, d: 8 }))
+    s = must(toggleTieOnTrack(s, 'm2', 3, 0))
+
+    // Extra melody m3 (xylophone): quarter at tick 0 (leaving empty slots at ticks 4 and 6)
+    s = must(placeNoteOnTrack(s, 'm3', 0, 0, { p: 64, d: 4 }))
+
+    // Rhythm hit at tick 0 and tick 4
+    s = must(setRhythmHit(s, 'r1', 0, 0, { d: 4 }))
+    s = must(setRhythmHit(s, 'r1', 0, 4, { d: 4 }))
+
+    const L = layoutScore(s, { width: 1280, gap: 16 })
+    expect(L.focusedTrackId).toBeNull()
+    const sys0 = L.systems[0] as (typeof L.systems)[number]
+    expect(sys0.extraMelodies).toHaveLength(2)
+
+    const [m2, m3] = sys0.extraMelodies
+    expect(m2?.id).toBe('m2')
+    expect(m2?.instrument).toBe('sao')
+    expect(m3?.id).toBe('m3')
+    expect(m3?.instrument).toBe('xylophone')
+
+    // Stacked cleanly top-to-bottom without overlap: primary -> m2 -> m3 -> r1
+    expect(sys0.staff.zoneBottom).toBeLessThan(m2?.staffTop ?? 0)
+    expect(m2?.staff.zoneBottom ?? 0).toBeLessThan(m3?.staffTop ?? 0)
+    expect(m3?.staff.zoneBottom ?? 0).toBeLessThan(sys0.rhythmRows[0]?.top ?? 0)
+
+    // Exact beat-by-beat x alignment across melody, m2, m3 and r1 at tick 0 and tick 4!
+    const mel0 = sys0.notes.find((n) => n.bar === 0 && n.tick === 0)
+    const mel4 = sys0.notes.find((n) => n.bar === 0 && n.tick === 4)
+    const m2t0 = m2?.notes.find((n) => n.bar === 0 && n.tick === 0)
+    const m2t4 = m2?.notes.find((n) => n.bar === 0 && n.tick === 4)
+    const m3t0 = m3?.notes.find((n) => n.bar === 0 && n.tick === 0)
+    const r1t0 = sys0.hits.find((h) => h.bar === 0 && h.tick === 0)
+    const r1t4 = sys0.hits.find((h) => h.bar === 0 && h.tick === 4)
+    expect(m2t0?.x).toBeCloseTo(mel0?.x ?? -1)
+    expect(m3t0?.x).toBeCloseTo(mel0?.x ?? -1)
+    expect(r1t0?.x).toBeCloseTo(mel0?.x ?? -1)
+    expect(m2t4?.x).toBeCloseTo(mel4?.x ?? -1)
+    expect(r1t4?.x).toBeCloseTo(mel4?.x ?? -1)
+
+    // Beams and cross-system ties on extra melody m2
+    expect(m2?.beams).toHaveLength(1)
+    expect(m2?.ties.filter((t) => t.open === 'right')).toHaveLength(1)
+    expect(L.systems[1]?.extraMelodies[0]?.ties.filter((t) => t.open === 'left')).toHaveLength(1)
+
+    // Empty slots after m3's bar 0 content (ticks 4, 6) align to tick columns
+    const m3Bar0Slots = m3?.slots.filter((sl) => sl.bar === 0) ?? []
+    expect(m3Bar0Slots.map((sl) => sl.tick)).toEqual([4, 6])
+    expect(m3Bar0Slots[0]?.x).toBeCloseTo(mel4?.x ?? -1)
+
+    // Hit testing resolves notes and staff positions on extra melody staves with trackId
+    expect(hitTestScore(L, 0, m2t0?.x ?? 0, m2t0?.y ?? 0)).toMatchObject({
+      kind: 'note',
+      trackId: 'm2',
+      bar: 0,
+      index: 0,
+    })
+    expect(hitTestScore(L, 0, m3Bar0Slots[0]?.x ?? 0, m3?.staff.bottomY ?? 0)).toMatchObject({
+      kind: 'staff-position',
+      trackId: 'm3',
+      bar: 0,
+      tick: 4,
+      pitch: 64,
+    })
+  })
+
+  it('focusTrackId lays out ONLY the focused melodic track + rhythm rows without mutating score', () => {
+    let s = newScoreFromPreset('lop3', { bars: 4, rhythmRows: 1 })
+    s = must(addMelodyTrack(s, 'sao'))
+    s = must(addMelodyTrack(s, 'dan-bau'))
+    s = must(placeNoteOnTrack(s, 'melody', 0, 0, { p: 60, d: 4 }))
+    s = must(placeNoteOnTrack(s, 'm2', 0, 0, { p: 67, d: 4 }))
+    s = must(placeNoteOnTrack(s, 'm2', 0, 4, { p: 69, d: 4 }))
+    s = must(setRhythmHit(s, 'r1', 0, 0, { d: 4 }))
+
+    const full = layoutScore(s, { width: 1000, gap: 16 })
+    const focusM2 = layoutScore(s, { width: 1000, gap: 16, focusTrackId: 'm2' })
+    const focusPrimary = layoutScore(s, { width: 1000, gap: 16, focusTrackId: 'melody' })
+
+    expect(focusM2.focusedTrackId).toBe('m2')
+    expect(focusM2.systems[0]?.extraMelodies).toEqual([])
+    expect(focusM2.systems[0]?.notes.map((n) => n.p)).toEqual([67, 69])
+    expect(focusM2.systems[0]?.rhythmRows).toHaveLength(1)
+    expect(focusM2.systemHeight).toBeLessThan(full.systemHeight)
+    const focusedNote = focusM2.systems[0]?.notes[0]
+    expect(hitTestScore(focusM2, 0, focusedNote?.x ?? 0, focusedNote?.y ?? 0)).toMatchObject({
+      kind: 'note',
+      trackId: 'm2',
+      bar: 0,
+      index: 0,
+    })
+
+    expect(focusPrimary.focusedTrackId).toBe('melody')
+    expect(focusPrimary.systems[0]?.extraMelodies).toEqual([])
+    expect(focusPrimary.systems[0]?.notes.map((n) => n.p)).toEqual([60])
+
+    // Score itself was not modified
+    expect(s.extraMelodies).toHaveLength(2)
+    expect(s.melody.bars[0]).toEqual([{ p: 60, d: 4 }])
   })
 })

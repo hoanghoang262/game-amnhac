@@ -110,6 +110,7 @@ export function newScoreFromPreset(
     pickupTicks: 0,
     verses: opts.verses ?? 1,
     melody: { instrument: 'piano', bars: Array.from({ length: bars }, () => []) },
+    extraMelodies: [],
     rhythm,
     transpose: 0,
     volumes: { melody: DEFAULT_VOLUME, rows },

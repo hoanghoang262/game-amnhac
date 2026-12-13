@@ -1,11 +1,12 @@
-import type { PercId, Score } from '@vonhac/contracts'
+import type { MelodyInstrument, PercId, Score } from '@vonhac/contracts'
 import {
+  allMelodyTracks,
   BEAT_TICKS,
   barCount,
   barStartTick,
   capacityOf,
   lastUsedBar,
-  nextNoteRef,
+  nextNoteRefInBars,
   soundingMidi,
   startTicks,
 } from './model'
@@ -21,6 +22,8 @@ export interface PlayEvent {
   track: 'melody' | string
   /** Sounding pitch (key signature + transpose applied); null for rests and percussion. */
   midi: number | null
+  /** Melodic instrument timbre for melodic track events (`'melody'` and `extraMelodies`). */
+  instrument?: MelodyInstrument
   perc?: PercId
   /** True for rests (melody or rhythm): nothing to sound, but the UI may still show them. */
   rest?: true
@@ -62,73 +65,78 @@ export function sixteenthSeconds(bpm: number): number {
   return 60 / bpm / BEAT_TICKS
 }
 
-/** Melody events (tie chains merged) and rhythm events for the whole score, plus beats and bar times. */
+/** Melody events across all melodic tracks (tie chains merged) and rhythm events for the whole score, plus beats and bar times. */
 export function buildPlayTimeline(score: Score, bpm: number): ScoreTimeline {
   const sec = sixteenthSeconds(bpm)
   const events: PlayEvent[] = []
   const n = barCount(score)
   const consumed = new Set<string>()
   const lastBar = lastUsedBar(score)
+  const melodyTracks = allMelodyTracks(score)
 
   for (let b = 0; b < n; b++) {
-    const bar = score.melody.bars[b] ?? []
-    const starts = startTicks(bar)
     const barStart = barStartTick(score, b)
-    // An empty bar still gets a melody rest event, so a player can report every bar.
-    if (bar.length === 0 && b <= lastBar) {
-      const ticks = capacityOf(score, b)
-      events.push({
-        time: barStart * sec,
-        duration: ticks * sec,
-        tick: barStart,
-        ticks,
-        track: 'melody',
-        midi: null,
-        rest: true,
-        bar: b,
-        index: 0,
+    for (const mTrack of melodyTracks) {
+      const bar = mTrack.bars[b] ?? []
+      const starts = startTicks(bar)
+      // An empty primary melody bar still gets a melody rest event, so a player can report every bar.
+      if (mTrack.id === 'melody' && bar.length === 0 && b <= lastBar) {
+        const ticks = capacityOf(score, b)
+        events.push({
+          time: barStart * sec,
+          duration: ticks * sec,
+          tick: barStart,
+          ticks,
+          track: 'melody',
+          instrument: mTrack.instrument,
+          midi: null,
+          rest: true,
+          bar: b,
+          index: 0,
+        })
+      }
+      bar.forEach((note, i) => {
+        if (consumed.has(`${mTrack.id}:${b}:${i}`)) return
+        let ticks = note.d
+        let endBar = b
+        let endIndex = i
+        if (note.p !== null) {
+          let cur = note
+          let cb = b
+          let ci = i
+          while (cur.tie) {
+            const nx = nextNoteRefInBars(score, mTrack.bars, cb, ci)
+            const target = nx ? mTrack.bars[nx.bar]?.[nx.index] : undefined
+            if (!nx || !target || target.p !== note.p) break
+            consumed.add(`${mTrack.id}:${nx.bar}:${nx.index}`)
+            ticks += target.d
+            endBar = nx.bar
+            endIndex = nx.index
+            cur = target
+            cb = nx.bar
+            ci = nx.index
+          }
+        }
+        const tick = barStart + (starts[i] as number)
+        const ev: PlayEvent = {
+          time: tick * sec,
+          duration: ticks * sec,
+          tick,
+          ticks,
+          track: mTrack.id,
+          instrument: mTrack.instrument,
+          midi: note.p === null ? null : soundingMidi(note.p, score.key, score.transpose),
+          bar: b,
+          index: i,
+        }
+        if (note.p === null) ev.rest = true
+        if (endBar !== b || endIndex !== i) {
+          ev.endBar = endBar
+          ev.endIndex = endIndex
+        }
+        events.push(ev)
       })
     }
-    bar.forEach((note, i) => {
-      if (consumed.has(`${b}:${i}`)) return
-      let ticks = note.d
-      let endBar = b
-      let endIndex = i
-      if (note.p !== null) {
-        let cur = note
-        let cb = b
-        let ci = i
-        while (cur.tie) {
-          const nx = nextNoteRef(score, cb, ci)
-          const target = nx ? score.melody.bars[nx.bar]?.[nx.index] : undefined
-          if (!nx || !target || target.p !== note.p) break
-          consumed.add(`${nx.bar}:${nx.index}`)
-          ticks += target.d
-          endBar = nx.bar
-          endIndex = nx.index
-          cur = target
-          cb = nx.bar
-          ci = nx.index
-        }
-      }
-      const tick = barStart + (starts[i] as number)
-      const ev: PlayEvent = {
-        time: tick * sec,
-        duration: ticks * sec,
-        tick,
-        ticks,
-        track: 'melody',
-        midi: note.p === null ? null : soundingMidi(note.p, score.key, score.transpose),
-        bar: b,
-        index: i,
-      }
-      if (note.p === null) ev.rest = true
-      if (endBar !== b || endIndex !== i) {
-        ev.endBar = endBar
-        ev.endIndex = endIndex
-      }
-      events.push(ev)
-    })
     for (const row of score.rhythm) {
       const hits = row.bars[b] ?? []
       const hs = startTicks(hits)
@@ -151,7 +159,14 @@ export function buildPlayTimeline(score: Score, bpm: number): ScoreTimeline {
       })
     }
   }
-  const order = (t: string) => (t === 'melody' ? -1 : score.rhythm.findIndex((r) => r.id === t))
+  const trackOrder = new Map<string, number>()
+  for (let i = 0; i < melodyTracks.length; i++) {
+    trackOrder.set((melodyTracks[i] as (typeof melodyTracks)[number]).id, i)
+  }
+  for (let i = 0; i < score.rhythm.length; i++) {
+    trackOrder.set((score.rhythm[i] as (typeof score.rhythm)[number]).id, melodyTracks.length + i)
+  }
+  const order = (t: string) => trackOrder.get(t) ?? melodyTracks.length + score.rhythm.length
   events.sort((a, b) => a.tick - b.tick || order(a.track) - order(b.track) || a.index - b.index)
 
   const bars: BarTime[] = []

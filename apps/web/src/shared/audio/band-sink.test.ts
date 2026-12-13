@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createEngineSink } from './band-sink'
+import { bandHeadroomGain, createEngineSink } from './band-sink'
 import { AudioEngine } from './engine'
 
 function param() {
@@ -102,5 +102,27 @@ describe('engine band sink', () => {
     expect(ctx.nodes.length).toBeGreaterThan(before)
     expect(sink.latency?.()).toBeCloseTo(0.12)
     bus.dispose()
+  })
+
+  it('applies headroom scaling across 6 simultaneous band buses (3 melodies + 3 percussion) and restores on dispose', () => {
+    expect(bandHeadroomGain(1)).toBe(1)
+    expect(bandHeadroomGain(2)).toBe(1)
+    expect(bandHeadroomGain(3)).toBeCloseTo(Math.sqrt(2 / 3))
+    expect(bandHeadroomGain(6)).toBeCloseTo(Math.sqrt(2 / 6))
+
+    const e = new AudioEngine()
+    void e.unlock()
+    const sink = createEngineSink(e)
+    const before = ctx.nodes.length
+    const buses = Array.from({ length: 6 }, () => sink.createBus())
+    // First newly created node is the shared band submix GainNode
+    const mixNode = ctx.nodes[before] as { gain: ReturnType<typeof param> }
+    expect(mixNode.gain.calls.at(-1)).toBe(`target${bandHeadroomGain(6)}`)
+
+    // Disposing all 6 buses (plus an extra idempotent dispose) restores headroom to 1
+    for (const b of buses) b.dispose()
+    buses[0]?.dispose()
+    expect(mixNode.gain.calls.at(-1)).toBe('target1')
+    vi.advanceTimersByTime(200)
   })
 })

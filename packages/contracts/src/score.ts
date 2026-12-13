@@ -113,6 +113,11 @@ export interface ScoreNote {
   /** One syllable per verse (null = none). */
   lyric?: (string | null)[]
 }
+export interface MelodyTrack {
+  id: string
+  instrument: MelodyInstrument
+  bars: ScoreNote[][]
+}
 export interface RhythmHit {
   d: number
   rest?: true
@@ -131,10 +136,12 @@ export interface Score {
   key: KeySig
   tempoWord?: string
   bpm: number
-  /** 0 = none. Otherwise `melody.bars[0]` (and bar 0 of each row) is the pickup bar of this length. */
+  /** 0 = none. Otherwise `melody.bars[0]` (and bar 0 of each track/row) is the pickup bar of this length. */
   pickupTicks: number
   verses: 1 | 2 | 3
   melody: { instrument: MelodyInstrument; bars: ScoreNote[][] }
+  /** Up to `MAX_EXTRA_MELODIES` additional simultaneous melodic instrument tracks (default `[]`). */
+  extraMelodies: MelodyTrack[]
   rhythm: RhythmRow[]
   transpose: number
   volumes: { melody: number; rows: Record<string, number> }
@@ -149,6 +156,7 @@ export interface Score {
 export type StoredScore = Score & { kind: typeof FORMAT_KIND }
 
 export const MAX_SCORE_BARS = 32
+export const MAX_EXTRA_MELODIES = 2
 export const MAX_RHYTHM_ROWS = 3
 export const MAX_VERSES = 3
 export const MIN_PITCH = 57
@@ -303,6 +311,7 @@ export function migrateStoredPage(page: ParsedStoredPage): ScoreParseResult {
       pickupTicks: 0,
       verses: 1,
       melody: { instrument: 'piano', bars },
+      extraMelodies: [],
       rhythm: [],
       transpose: 0,
       volumes: { melody: DEFAULT_VOLUME, rows: {} },
@@ -391,6 +400,52 @@ function parseDecor(raw: unknown): { ok: true; decor: ScoreDecor } | { ok: false
   return { ok: true, decor: { theme: raw.theme, strokes, stickers } }
 }
 
+function parseNoteBars(
+  rawBars: unknown[],
+  barTotal: number,
+  capOf: (i: number) => number,
+  verses: number,
+): { ok: true; bars: ScoreNote[][] } | { ok: false; error: string } {
+  if (rawBars.length !== barTotal) return { ok: false, error: 'Số ô nhịp không khớp.' }
+  const bars: ScoreNote[][] = []
+  for (let i = 0; i < barTotal; i++) {
+    const rawBar = rawBars[i]
+    if (!Array.isArray(rawBar)) return { ok: false, error: 'Ô nhịp không hợp lệ.' }
+    const notes: ScoreNote[] = []
+    let used = 0
+    for (const raw of rawBar as unknown[]) {
+      if (!isObject(raw)) return { ok: false, error: 'Nốt nhạc không hợp lệ.' }
+      if (!isScoreDuration(raw.d)) return { ok: false, error: 'Trường độ nốt không hợp lệ.' }
+      const p = raw.p
+      if (p !== null && !isWrittenPitch(p)) return { ok: false, error: 'Cao độ nốt không hợp lệ.' }
+      used += raw.d
+      const note: ScoreNote = { p: p as number | null, d: raw.d }
+      if (raw.tie === true) {
+        if (p === null) return { ok: false, error: 'Dấu nối không hợp lệ.' }
+        note.tie = true
+      }
+      if (raw.lyric !== undefined) {
+        const ly = raw.lyric
+        if (!Array.isArray(ly) || ly.length > verses) {
+          return { ok: false, error: 'Lời bài hát không hợp lệ.' }
+        }
+        const lyric: (string | null)[] = []
+        for (const s of ly as unknown[]) {
+          if (s === null) lyric.push(null)
+          else if (typeof s === 'string' && s.length <= MAX_SYLLABLE_LENGTH) lyric.push(s)
+          else return { ok: false, error: 'Lời bài hát không hợp lệ.' }
+        }
+        note.lyric = lyric
+      }
+      notes.push(note)
+    }
+    if (used > capOf(i)) return { ok: false, error: 'Ô nhịp quá đầy.' }
+    bars.push(notes)
+  }
+  dropBrokenTies(bars, capOf)
+  return { ok: true, bars }
+}
+
 function parseV3OrV4(data: Record<string, unknown>, version: number): ScoreParseResult {
   const { timeSig, key, preset } = data
   if (!isScoreTimeSig(timeSig)) return fail('Nhịp không hợp lệ.')
@@ -423,51 +478,47 @@ function parseV3OrV4(data: Record<string, unknown>, version: number): ScoreParse
   if (normalBars < 1 || normalBars > MAX_SCORE_BARS) return fail('Số ô nhịp không hợp lệ.')
   const capOf = (i: number) => (pickup > 0 && i === 0 ? pickup : cap)
 
-  const bars: ScoreNote[][] = []
-  for (let i = 0; i < barTotal; i++) {
-    const rawBar = rawBars[i]
-    if (!Array.isArray(rawBar)) return fail('Ô nhịp không hợp lệ.')
-    const notes: ScoreNote[] = []
-    let used = 0
-    for (const raw of rawBar as unknown[]) {
-      if (!isObject(raw)) return fail('Nốt nhạc không hợp lệ.')
-      if (!isScoreDuration(raw.d)) return fail('Trường độ nốt không hợp lệ.')
-      const p = raw.p
-      if (p !== null && !isWrittenPitch(p)) return fail('Cao độ nốt không hợp lệ.')
-      used += raw.d
-      const note: ScoreNote = { p: p as number | null, d: raw.d }
-      if (raw.tie === true) {
-        if (p === null) return fail('Dấu nối không hợp lệ.')
-        note.tie = true
-      }
-      if (raw.lyric !== undefined) {
-        const ly = raw.lyric
-        if (!Array.isArray(ly) || ly.length > verses) return fail('Lời bài hát không hợp lệ.')
-        const lyric: (string | null)[] = []
-        for (const s of ly as unknown[]) {
-          if (s === null) lyric.push(null)
-          else if (typeof s === 'string' && s.length <= MAX_SYLLABLE_LENGTH) lyric.push(s)
-          else return fail('Lời bài hát không hợp lệ.')
-        }
-        note.lyric = lyric
-      }
-      notes.push(note)
-    }
-    if (used > capOf(i)) return fail('Ô nhịp quá đầy.')
-    bars.push(notes)
-  }
+  const parsedMelody = parseNoteBars(rawBars, barTotal, capOf, verses)
+  if (!parsedMelody.ok) return fail(parsedMelody.error)
+  const bars = parsedMelody.bars
 
-  dropBrokenTies(bars, capOf)
+  const seen = new Set<string>()
+  const extraMelodies: MelodyTrack[] = []
+  if (data.extraMelodies !== undefined) {
+    if (!Array.isArray(data.extraMelodies) || data.extraMelodies.length > MAX_EXTRA_MELODIES) {
+      return fail('Bè giai điệu phụ không hợp lệ.')
+    }
+    for (const raw of data.extraMelodies as unknown[]) {
+      if (!isObject(raw)) return fail('Bè giai điệu phụ không hợp lệ.')
+      const id = raw.id
+      if (
+        typeof id !== 'string' ||
+        id === '' ||
+        id === 'melody' ||
+        id.length > 16 ||
+        seen.has(id)
+      ) {
+        return fail('Bè giai điệu phụ không hợp lệ.')
+      }
+      seen.add(id)
+      if (!isMelodyInstrument(raw.instrument)) return fail('Nhạc cụ giai điệu không hợp lệ.')
+      if (!Array.isArray(raw.bars) || raw.bars.length !== barTotal) {
+        return fail('Bè giai điệu phụ phải có cùng số ô nhịp với giai điệu chính.')
+      }
+      const parsedExtra = parseNoteBars(raw.bars as unknown[], barTotal, capOf, verses)
+      if (!parsedExtra.ok) return fail(parsedExtra.error)
+      extraMelodies.push({ id, instrument: raw.instrument, bars: parsedExtra.bars })
+    }
+  }
 
   const rawRows = data.rhythm
   if (!Array.isArray(rawRows) || rawRows.length > MAX_RHYTHM_ROWS)
     return fail('Hàng tiết tấu không hợp lệ.')
   const rhythm: RhythmRow[] = []
-  const seen = new Set<string>()
   for (const raw of rawRows as unknown[]) {
     if (!isObject(raw)) return fail('Hàng tiết tấu không hợp lệ.')
     const id = raw.id
-    if (typeof id !== 'string' || id === '' || id.length > 16 || seen.has(id)) {
+    if (typeof id !== 'string' || id === '' || id === 'melody' || id.length > 16 || seen.has(id)) {
       return fail('Hàng tiết tấu không hợp lệ.')
     }
     seen.add(id)
@@ -504,6 +555,7 @@ function parseV3OrV4(data: Record<string, unknown>, version: number): ScoreParse
   const unit = (v: unknown) => (isNum(v) ? clamp(v, 0, 1) : DEFAULT_VOLUME)
   const rowVols = isObject(vol.rows) ? vol.rows : {}
   const rows: Record<string, number> = {}
+  for (const m of extraMelodies) rows[m.id] = unit(rowVols[m.id])
   for (const r of rhythm) rows[r.id] = unit(rowVols[r.id])
 
   let showLyrics: boolean
@@ -541,6 +593,7 @@ function parseV3OrV4(data: Record<string, unknown>, version: number): ScoreParse
     pickupTicks: pickup,
     verses,
     melody: { instrument, bars },
+    extraMelodies,
     rhythm,
     transpose,
     volumes: { melody: unit(vol.melody), rows },

@@ -14,10 +14,12 @@ export interface PlayEvent {
   duration: number
   tick: number
   ticks: number
-  /** 'melody' or a rhythm row id. */
+  /** 'melody', an extra melody track id (e.g. 'm2', 'm3'), or a rhythm row id. */
   track: string
   /** Sounding pitch (key and transpose already applied); null = rest (or percussion). */
   midi: number | null
+  /** Optional melodic timbre from the timeline (overridden by TrackSettings.instrument). */
+  instrument?: TimbreId
   perc?: PercId
   bar: number
   index: number
@@ -346,7 +348,7 @@ export class BandPlayer {
     if (ev.perc && !ev.rest) {
       this.sink.perc(bus, ev.perc, when, opts?.isAccent ? opts.isAccent(ev) : true)
     } else if (ev.midi !== null && !ev.rest) {
-      const timbre = this.settings.get(ev.track)?.instrument ?? 'piano'
+      const timbre = this.settings.get(ev.track)?.instrument ?? ev.instrument ?? 'piano'
       this.sink.melody(bus, timbre, ev.midi, when, dur)
     }
     if (ev.bar !== this.lastBar) {

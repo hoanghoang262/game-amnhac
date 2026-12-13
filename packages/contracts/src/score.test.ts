@@ -5,6 +5,7 @@ import {
   MAX_DECOR_POINTS_PER_STROKE,
   MAX_DECOR_STICKERS,
   MAX_DECOR_STROKES,
+  MAX_EXTRA_MELODIES,
   parseStoredScore,
   SCORE_FORMAT_VERSION,
   type Score,
@@ -32,6 +33,7 @@ const score = (): Score => ({
       [{ p: null, d: 8 }],
     ],
   },
+  extraMelodies: [],
   rhythm: [{ id: 'r1', instrument: 'trong', bars: [[], [{ d: 4 }, { d: 4, rest: true }], []] }],
   transpose: 2,
   volumes: { melody: 0.5, rows: { r1: 1 } },
@@ -284,6 +286,7 @@ describe('migration from v3 / v2 / v1 to v4', () => {
     expect(r.score.showNoteNames).toBe(true)
     expect(r.score.decor).toEqual(defaultScoreDecor('meadow'))
     expect(r.score.melody.bars[0]?.[0]?.lyric).toEqual(['a', 'b'])
+    expect(r.score.extraMelodies).toEqual([])
   })
   it('v3 without lyrics (or whitespace-only lyrics) migrates to v4 with showLyrics=false', () => {
     const base = score()
@@ -314,6 +317,7 @@ describe('migration from v3 / v2 / v1 to v4', () => {
     expect(r.score.showLyrics).toBe(false)
     expect(r.score.showNoteNames).toBe(true)
     expect(r.score.decor).toEqual(defaultScoreDecor('meadow'))
+    expect(r.score.extraMelodies).toEqual([])
   })
   it('v1: padded to a whole row, level 1 -> lop1, missing bpm gets a default, migrated to v4', () => {
     const r = parseStoredScore({
@@ -376,5 +380,139 @@ describe('ties are dropped unless they join the very next tick, same pitch', () 
     expect(out[0]?.map((n) => n.tie)).toEqual([true, true])
     expect(out[1]?.map((n) => n.tie)).toEqual([undefined, undefined])
     expect(out[2]?.[0]?.tie).toBeUndefined()
+  })
+})
+
+describe('extraMelodies validation and round-trip', () => {
+  it('round-trips up to MAX_EXTRA_MELODIES tracks with volumes, ties and notes', () => {
+    expect(MAX_EXTRA_MELODIES).toBe(2)
+    const s = score()
+    s.extraMelodies = [
+      {
+        id: 'm2',
+        instrument: 'piano',
+        bars: [
+          [{ p: 60, d: 2 }],
+          [
+            { p: 64, d: 4, tie: true },
+            { p: 64, d: 4 },
+          ],
+          [{ p: 67, d: 8 }],
+        ],
+      },
+      {
+        id: 'm3',
+        instrument: 'xylophone',
+        bars: [[], [{ p: 60, d: 8 }], []],
+      },
+    ]
+    s.volumes.rows = { ...s.volumes.rows, m2: 0.65, m3: 0.9 }
+    const r = parseStoredScore(JSON.parse(JSON.stringify(toStoredScore(s))))
+    expect(r).toEqual({ ok: true, score: s })
+  })
+
+  it('defaults missing extraMelodies on v4 to [] and clamps track volumes to 0..1', () => {
+    const raw = JSON.parse(JSON.stringify(toStoredScore(score())))
+    delete raw.extraMelodies
+    const r = parseStoredScore(raw)
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.score.extraMelodies).toEqual([])
+
+    const withExtra = JSON.parse(JSON.stringify(toStoredScore(score())))
+    withExtra.extraMelodies = [{ id: 'm2', instrument: 'dan-bau', bars: [[], [], []] }]
+    withExtra.volumes.rows.m2 = 2.5
+    const r2 = parseStoredScore(withExtra)
+    expect(r2.ok).toBe(true)
+    if (r2.ok) expect(r2.score.volumes.rows.m2).toBe(1)
+
+    delete withExtra.volumes.rows.m2
+    const r3 = parseStoredScore(withExtra)
+    expect(r3.ok).toBe(true)
+    if (r3.ok) expect(r3.score.volumes.rows.m2).toBe(0.8)
+  })
+
+  it('rejects invalid extraMelodies shapes, limits, instruments, bar counts, collisions and notes', () => {
+    const valid = () => {
+      const s = score()
+      s.extraMelodies = [{ id: 'm2', instrument: 'piano', bars: [[], [{ p: 60, d: 4 }], []] }]
+      s.volumes.rows.m2 = 0.7
+      return JSON.parse(JSON.stringify(toStoredScore(s)))
+    }
+    const check = (mutate: (raw: Record<string, any>) => void) => {
+      const c = valid()
+      mutate(c)
+      return parseStoredScore(c).ok
+    }
+    expect(check(() => {})).toBe(true)
+    expect(
+      check((c) => {
+        c.extraMelodies = 'bad'
+      }),
+    ).toBe(false)
+    expect(
+      check((c) => {
+        c.extraMelodies = [
+          { id: 'm2', instrument: 'piano', bars: [[], [], []] },
+          { id: 'm3', instrument: 'sao', bars: [[], [], []] },
+          { id: 'm4', instrument: 'xylophone', bars: [[], [], []] },
+        ]
+      }),
+    ).toBe(false) // exceeds MAX_EXTRA_MELODIES
+    expect(
+      check((c) => {
+        c.extraMelodies[0].id = 'melody'
+      }),
+    ).toBe(false) // reserved id
+    expect(
+      check((c) => {
+        c.extraMelodies[0].id = 'r1'
+      }),
+    ).toBe(false) // collides with rhythm row id
+    expect(
+      check((c) => {
+        c.extraMelodies.push({ id: 'm2', instrument: 'sao', bars: [[], [], []] })
+      }),
+    ).toBe(false) // duplicate id
+    expect(
+      check((c) => {
+        c.extraMelodies[0].instrument = 'guitar'
+      }),
+    ).toBe(false) // invalid instrument
+    expect(
+      check((c) => {
+        c.extraMelodies[0].bars.pop()
+      }),
+    ).toBe(false) // wrong bar count
+    expect(
+      check((c) => {
+        c.extraMelodies[0].bars[1].push({ p: 70, d: 4 })
+      }),
+    ).toBe(false) // black key pitch
+    expect(
+      check((c) => {
+        c.extraMelodies[0].bars[1].push({ p: 60, d: 8 })
+      }),
+    ).toBe(false) // bar overflow
+  })
+
+  it('drops broken ties on extraMelodies tracks', () => {
+    const raw = JSON.parse(JSON.stringify(toStoredScore(score())))
+    raw.extraMelodies = [
+      {
+        id: 'm2',
+        instrument: 'sao',
+        bars: [
+          [],
+          [
+            { p: 64, d: 4, tie: true },
+            { p: 67, d: 4 },
+          ],
+          [],
+        ],
+      },
+    ]
+    const r = parseStoredScore(raw)
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.score.extraMelodies[0]?.bars[1]?.[0]?.tie).toBeUndefined()
   })
 })
