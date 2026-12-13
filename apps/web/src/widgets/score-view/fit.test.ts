@@ -1,7 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { parseStoredScore, type Score } from '@vonhac/contracts'
 import { describe, expect, it } from 'vitest'
-import { FLOOR_TOLERANCE, fitScore, G, METRICS, MIN_GAP_PX, MIN_LYRIC_PX } from './fit'
+import {
+  FLOOR_TOLERANCE,
+  fitScore,
+  fitScrollableScore,
+  G,
+  METRICS,
+  MIN_GAP_PX,
+  MIN_LYRIC_PX,
+} from './fit'
 
 const load = (raw: unknown): Score => {
   const r = parseStoredScore(raw)
@@ -87,5 +95,31 @@ describe('fitScore: legibility wins over density', () => {
     const f = fitScore(ensemble, 1280, 560, 768)
     expect(f.pageH * f.s).toBeLessThanOrEqual(560 + 0.5)
     expect(f.pageW * f.s).toBeLessThanOrEqual(1280 + 0.5)
+  })
+})
+
+describe('fitScrollableScore: flexible 5–6 bar lines and 4-bar phrase grouping', () => {
+  it('keeps 5-bar and 6-bar scores on ONE balanced line on desktop width (no orphan bar)', () => {
+    for (const count of [5, 6] as const) {
+      const s = load({
+        ...demo,
+        version: 4,
+        showLyrics: false,
+        rhythm: [],
+        melody: {
+          ...demo.melody,
+          bars: Array.from({ length: count }, () => []),
+        },
+      })
+      const f = fitScrollableScore(s, 960, 'medium')
+      expect(f.layout.systems.length).toBe(1)
+      expect(f.layout.systems[0]?.bars.length).toBe(count)
+    }
+  })
+
+  it('keeps 8+ bar songs neatly grouped into 4-bar phrases', () => {
+    const f = fitScrollableScore(DEMO, 1040, 'medium')
+    expect(f.layout.barsPerSystem).toBe(4)
+    expect(f.layout.systems.length).toBe(4)
   })
 })

@@ -1,57 +1,105 @@
-import { setShowNoteNames } from '@vonhac/core'
+import type { KeySig } from '@vonhac/contracts'
+import { setKey, setShowNoteNames } from '@vonhac/core'
 import { type PointerEvent as ReactPointerEvent, useState } from 'react'
 import { commit, getEditor, setEraseMode, setTool, useEditor } from '@/entities/score'
 import { setDecorTool } from '@/features/canvas-decor'
-import { selectedNote, setPitch } from '@/features/edit-note'
-import { beginDockPress } from '@/features/place-note'
+import { selectedNote, toggleTieSelected } from '@/features/edit-note'
+import { beginDockPress, type DragKind } from '@/features/place-note'
 import { audio } from '@/shared/audio'
-import { trackMelodyInstrument } from '@/shared/lib/bandMeta'
+import { showToast } from '@/shared/lib/toast'
 import { NoteGlyph, valueName } from '@/shared/ui'
 
 interface NoteCardSpec {
   base: number
-  label: string
+  short: string
+  ariaName: string
   sub: string
-  tone: 'coral' | 'orange' | 'emerald' | 'sky'
   color: string
 }
 
-const NOTE_CARDS: readonly NoteCardSpec[] = [
-  { base: 16, label: 'Nốt tròn', sub: '4 phách', tone: 'coral', color: '#ef4444' },
-  { base: 8, label: 'Nốt trắng', sub: '2 phách', tone: 'orange', color: '#f97316' },
-  { base: 4, label: 'Nốt đen', sub: '1 phách', tone: 'emerald', color: '#15803d' },
-  { base: 2, label: 'Móc đơn', sub: '½ phách', tone: 'sky', color: '#0369a1' },
+const TOP_NOTE_CARDS: readonly NoteCardSpec[] = [
+  { base: 16, short: 'Tròn', ariaName: 'Nốt tròn (4 phách)', sub: '4 phách', color: '#ef4444' },
+  { base: 8, short: 'Trắng', ariaName: 'Nốt trắng (2 phách)', sub: '2 phách', color: '#ea580c' },
+  { base: 4, short: 'Đen', ariaName: 'Nốt đen (1 phách)', sub: '1 phách', color: '#15803d' },
 ]
 
-const PITCH_TILES: readonly {
-  name: string
-  midi: number
-  pc: number
-  tone: string
-  darkText?: boolean
-}[] = [
-  { name: 'Đô', midi: 60, pc: 0, tone: 'do' },
-  { name: 'Rê', midi: 62, pc: 2, tone: 're' },
-  { name: 'Mi', midi: 64, pc: 4, tone: 'mi', darkText: true },
-  { name: 'Pha', midi: 65, pc: 5, tone: 'pha' },
-  { name: 'Son', midi: 67, pc: 7, tone: 'son' },
-  { name: 'La', midi: 69, pc: 9, tone: 'la' },
-  { name: 'Si', midi: 71, pc: 11, tone: 'si' },
+const SUB_NOTE_CARDS: readonly NoteCardSpec[] = [
+  { base: 2, short: 'Đơn', ariaName: 'Móc đơn (½ phách)', sub: '½ phách', color: '#0369a1' },
+  { base: 1, short: 'Kép', ariaName: 'Móc kép (¼ phách)', sub: '¼ phách', color: '#1d4ed8' },
 ]
 
-function StarBadge() {
+const REST_CARDS: readonly { base: number; short: string; label: string }[] = [
+  { base: 16, short: 'Tròn', label: 'Lặng tròn' },
+  { base: 8, short: 'Trắng', label: 'Lặng trắng' },
+  { base: 4, short: 'Đen', label: 'Lặng đen' },
+  { base: 2, short: 'Đơn', label: 'Lặng đơn' },
+  { base: 1, short: 'Kép', label: 'Lặng kép' },
+]
+
+const KEY_SIGS: readonly { key: KeySig; badge: string; title: string }[] = [
+  { key: 'C', badge: 'Không dấu', title: 'Đô trưởng (không dấu hóa)' },
+  { key: 'G', badge: '1♯', title: 'Son trưởng (1 dấu thăng Fa♯)' },
+  { key: 'F', badge: '1♭', title: 'Pha trưởng (1 dấu giáng Si♭)' },
+  { key: 'D', badge: '2♯', title: 'Rê trưởng (2 dấu thăng Fa♯ Đô♯)' },
+]
+
+function DragGripSvg() {
   return (
-    <span className="jigsaw-star-badge" aria-hidden="true">
-      <svg width="11" height="11" viewBox="0 0 20 20" fill="#ffffff" aria-hidden="true">
-        <path d="M10 1.8l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8L10 1.8z" />
-      </svg>
-    </span>
+    <svg
+      className="nt-row-grip"
+      width="10"
+      height="14"
+      viewBox="0 0 10 14"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <circle cx="2.5" cy="2.5" r="1.3" />
+      <circle cx="7.5" cy="2.5" r="1.3" />
+      <circle cx="2.5" cy="7" r="1.3" />
+      <circle cx="7.5" cy="7" r="1.3" />
+      <circle cx="2.5" cy="11.5" r="1.3" />
+      <circle cx="7.5" cy="11.5" r="1.3" />
+    </svg>
   )
 }
 
-function EraserSvg() {
+function DotRowIconSvg() {
   return (
-    <svg width="32" height="32" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12.5 5v10.2" stroke="#d97706" strokeWidth="2.2" strokeLinecap="round" />
+      <ellipse
+        cx="9"
+        cy="16"
+        rx="3.7"
+        ry="2.6"
+        transform="rotate(-22 9 16)"
+        fill="#f59e0b"
+        stroke="#b45309"
+        strokeWidth="1.2"
+      />
+      <circle cx="17.5" cy="15.5" r="2.6" fill="#d97706" />
+    </svg>
+  )
+}
+
+function TieRowIconSvg() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="7" cy="10" r="2.6" fill="#0284c7" />
+      <circle cx="17" cy="10" r="2.6" fill="#0284c7" />
+      <path
+        d="M5.5 14.2C9 18.8 15 18.8 18.5 14.2"
+        stroke="#0284c7"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+
+function EraserRowIconSvg() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 36 36" fill="none" aria-hidden="true">
       <g transform="rotate(-28 18 18)">
         <rect
           x="6"
@@ -61,7 +109,7 @@ function EraserSvg() {
           rx="3"
           fill="#f43f5e"
           stroke="#be123c"
-          strokeWidth="1.8"
+          strokeWidth="2"
         />
         <rect
           x="18"
@@ -71,7 +119,7 @@ function EraserSvg() {
           rx="3"
           fill="#60a5fa"
           stroke="#1d4ed8"
-          strokeWidth="1.8"
+          strokeWidth="2"
         />
         <rect x="17" y="11" width="3" height="14" fill="#ffffff" />
       </g>
@@ -91,20 +139,27 @@ function makeNoteGhost(btn: HTMLButtonElement, label: string): HTMLElement {
   return el
 }
 
+function playPickupTick() {
+  void audio.unlock()
+  audio.noteWith('xylophone', 79, audio.now() + 0.005, 0.08)
+}
+
 /**
- * Tab 2 ("Nốt"): 6 glossy 3D draggable & tappable note shape cards + dotted pill +
- * 7 vibrant rainbow jelly pitch tiles (`Đô Rê Mi Pha Son La Si`) + `Tên Đô Rê Mi` switch.
+ * Option A Drawer 2 ("Nốt nhạc") — Exact Canva-clean layout matching `sidebar-opt-A-clean-4rail.png`:
+ * - `HÌNH NỐT`: 3 top cards (`Tròn · Trắng · Đen`) + 2 wide bottom cards (`Đơn · Kép`)
+ * - `DẤU LẶNG`: 1 crisp 5-icon horizontal strip (`Tròn · Trắng · Đen · Đơn · Kép`)
+ * - `KÉO VÀO NỐT & TẨY`: 3 spacious white rows (`Chấm dôi • ⋮⋮`, `Dấu nối ⌒ ⋮⋮`, `Tẩy nốt [Xóa]`)
+ * - Collapsible `▸ Dấu thăng / giáng (♯ / ♭)` (`Không dấu · 1♯ · 1♭ · 2♯`)
+ * - Pinned bottom row: `Tên Đô Rê Mi [BẬT / TẮT]`.
  */
 export function NotesTab() {
   const score = useEditor((s) => s.score)
   const tool = useEditor((s) => s.tool)
   const eraseMode = useEditor((s) => s.eraseMode)
-  const activeMelodyId = useEditor((s) => s.activeMelodyId)
   const selection = useEditor((s) => s.selection)
-  const [lastPitchPc, setLastPitchPc] = useState<number | null>(null)
+  const [keyOpen, setKeyOpen] = useState(false)
 
   const selNote = selection?.kind === 'note' ? selectedNote() : null
-  const activePc = selNote?.p !== null && selNote?.p !== undefined ? selNote.p % 12 : lastPitchPc
   const canDot = tool.base !== 1 && tool.base !== 16
 
   const pickNoteValue = (base: number, rest = false) => {
@@ -113,7 +168,7 @@ export function NotesTab() {
     setTool({ base, rest, dot: keepDot })
   }
 
-  const startNotePress = (
+  const startValuePress = (
     e: ReactPointerEvent<HTMLButtonElement>,
     base: number,
     rest: boolean,
@@ -127,204 +182,316 @@ export function NotesTab() {
       () => pickNoteValue(base, rest),
       () => {
         pickNoteValue(base, rest)
-        void audio.unlock()
-        audio.noteWith('xylophone', 79, audio.now() + 0.005, 0.08)
+        playPickupTick()
       },
     )
   }
 
-  const handleTapPitch = (midi: number, pc: number) => {
+  const startModifierPress = (
+    e: ReactPointerEvent<HTMLButtonElement>,
+    kind: Extract<DragKind, { kind: 'modifier' }>,
+    label: string,
+    onTap: () => void,
+  ) => {
+    const btn = e.currentTarget
+    beginDockPress(
+      e.nativeEvent,
+      kind,
+      () => makeNoteGhost(btn, label),
+      onTap,
+      () => {
+        setDecorTool({ mode: 'off' })
+        playPickupTick()
+      },
+    )
+  }
+
+  const handleTapDot = () => {
     setDecorTool({ mode: 'off' })
-    setLastPitchPc(pc)
-    const ed = getEditor()
-    const inst = trackMelodyInstrument(ed.score, ed.activeMelodyId)
-    void audio.unlock()
-    audio.noteWith(inst, midi, audio.now() + 0.01, 0.5)
-    if (ed.selection?.kind === 'note') {
-      setPitch(midi)
+    if (!canDot) {
+      showToast('Kéo Chấm dôi thả trực tiếp lên nốt trắng, nốt đen hoặc móc đơn!', 2000)
+      return
     }
+    setTool({ dot: !tool.dot })
+  }
+
+  const handleTapTie = () => {
+    setDecorTool({ mode: 'off' })
+    if (!selNote) {
+      showToast('Chọn 1 nốt hoặc kéo Dấu nối thả lên nốt!', 2000)
+      return
+    }
+    toggleTieSelected()
   }
 
   return (
-    <div className="tbx-stack tbx-notes-stack">
-      <section className="jigsaw-section" aria-label="Hình nốt nhạc">
-        <span className="jigsaw-sec-label">HÌNH NỐT NHẠC</span>
-        <div className="jigsaw-grid-2" role="radiogroup" aria-label="Chọn hình nốt nhạc">
-          {NOTE_CARDS.map((card) => {
-            const active = !eraseMode && !tool.rest && tool.base === card.base
-            const label = valueName(card.base, false)
-            return (
-              <button
-                key={card.base}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                aria-label={`${card.label} (${card.sub})`}
-                title={`Kéo vào khuông hoặc bấm để chọn ${card.label}`}
-                className={`jigsaw-tile jigsaw-note-card jigsaw-tone-${card.tone} value-chip`}
-                data-active={active ? 'true' : undefined}
-                onPointerDown={(e) => startNotePress(e, card.base, false, label)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    pickNoteValue(card.base, false)
-                  }
-                }}
-              >
-                {active && <StarBadge />}
-                <span className="jigsaw-note-glyph">
-                  <NoteGlyph d={card.base} rest={false} size={28} color={card.color} />
-                </span>
-                <span className="jigsaw-tile-title">{card.label}</span>
-                <span className="jigsaw-tile-sub">{card.sub}</span>
-              </button>
-            )
-          })}
+    <div className="tbx-notes-layout">
+      <div className="tbx-stack tbx-notes-main">
+        {/* Section 1: HÌNH NỐT (3 top cards + 2 wide bottom cards) */}
+        <section className="jigsaw-section" aria-label="Hình nốt nhạc">
+          <span className="jigsaw-sec-label">HÌNH NỐT</span>
+          <div className="nt-notes-group" role="radiogroup" aria-label="Chọn hình nốt nhạc">
+            <div className="nt-grid-3">
+              {TOP_NOTE_CARDS.map((card) => {
+                const active = !eraseMode && !tool.rest && tool.base === card.base
+                const label = valueName(card.base, false)
+                return (
+                  <button
+                    key={card.base}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    aria-label={card.ariaName}
+                    title={`Kéo vào khuông hoặc bấm để chọn ${card.ariaName}`}
+                    className="nt-card nt-card-tall value-chip"
+                    data-active={active ? 'true' : undefined}
+                    onPointerDown={(e) => startValuePress(e, card.base, false, label)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        pickNoteValue(card.base, false)
+                      }
+                    }}
+                  >
+                    <span className="nt-glyph">
+                      <NoteGlyph d={card.base} rest={false} size={24} color={card.color} />
+                    </span>
+                    <span className="nt-title">{card.short}</span>
+                    <span className="nt-sub">{card.sub}</span>
+                  </button>
+                )
+              })}
+            </div>
+            <div className="nt-grid-2">
+              {SUB_NOTE_CARDS.map((card) => {
+                const active = !eraseMode && !tool.rest && tool.base === card.base
+                const label = valueName(card.base, false)
+                return (
+                  <button
+                    key={card.base}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    aria-label={card.ariaName}
+                    title={`Kéo vào khuông hoặc bấm để chọn ${card.ariaName}`}
+                    className="nt-card nt-card-wide value-chip"
+                    data-active={active ? 'true' : undefined}
+                    onPointerDown={(e) => startValuePress(e, card.base, false, label)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        pickNoteValue(card.base, false)
+                      }
+                    }}
+                  >
+                    <span className="nt-glyph-sm">
+                      <NoteGlyph d={card.base} rest={false} size={22} color={card.color} />
+                    </span>
+                    <span className="nt-meta-col">
+                      <span className="nt-title">{card.short}</span>
+                      <span className="nt-sub">{card.sub}</span>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </section>
 
-          {/* Dấu lặng */}
-          <button
-            type="button"
-            className="jigsaw-tile jigsaw-note-card jigsaw-tone-violet value-chip"
-            aria-pressed={!eraseMode && tool.rest}
-            data-active={!eraseMode && tool.rest ? 'true' : undefined}
-            aria-label="Dấu lặng (Nghỉ)"
-            title="Kéo vào khuông hoặc bấm để viết dấu lặng"
-            onPointerDown={(e) => {
-              const btn = e.currentTarget
-              beginDockPress(
-                e.nativeEvent,
-                { kind: 'value' },
-                () => makeNoteGhost(btn, 'Dấu lặng'),
-                () => {
-                  setDecorTool({ mode: 'off' })
-                  setTool({ rest: !tool.rest })
-                },
-                () => {
-                  setDecorTool({ mode: 'off' })
-                  setTool({ rest: true })
-                },
-              )
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
+        {/* Section 2: DẤU LẶNG (1 clean 5-icon horizontal strip) */}
+        <section className="jigsaw-section" aria-label="Dấu lặng">
+          <div className="tbx-sec-head-row">
+            <span className="jigsaw-sec-label">DẤU LẶNG</span>
+            <button
+              type="button"
+              className="nt-rest-toggle-pill"
+              aria-label="Dấu lặng"
+              aria-pressed={!eraseMode && tool.rest}
+              title="Bật/tắt chế độ viết dấu lặng theo trường độ đang chọn"
+              onClick={() => {
                 setDecorTool({ mode: 'off' })
                 setTool({ rest: !tool.rest })
-              }
-            }}
-          >
-            {!eraseMode && tool.rest && <StarBadge />}
-            <span className="jigsaw-note-glyph">
-              <NoteGlyph d={tool.base} rest={true} size={28} color="#7c3aed" />
-            </span>
-            <span className="jigsaw-tile-title">Dấu lặng</span>
-            <span className="jigsaw-tile-sub">Nghỉ</span>
-          </button>
+              }}
+            >
+              {!eraseMode && tool.rest ? 'Đang nghỉ' : 'Nghỉ'}
+            </button>
+          </div>
+          <div className="nt-rest-strip" role="radiogroup" aria-label="Chọn dấu lặng">
+            {REST_CARDS.map((rc) => {
+              const active = !eraseMode && tool.rest && tool.base === rc.base
+              return (
+                <button
+                  key={rc.base}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  aria-label={rc.label}
+                  title={`Kéo vào khuông hoặc bấm để chọn ${rc.label}`}
+                  className="nt-rest-btn value-chip"
+                  data-active={active ? 'true' : undefined}
+                  onPointerDown={(e) => startValuePress(e, rc.base, true, rc.label)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      pickNoteValue(rc.base, true)
+                    }
+                  }}
+                >
+                  <NoteGlyph d={rc.base} rest={true} size={18} color="#7c3aed" />
+                  <span className="nt-rest-lbl">{rc.short}</span>
+                </button>
+              )
+            })}
+          </div>
+        </section>
 
-          {/* Tẩy nốt */}
+        {/* Section 3: KÉO VÀO NỐT & TẨY (3 clean rows) */}
+        <section className="jigsaw-section" aria-label="Kéo vào nốt và tẩy">
+          <span className="jigsaw-sec-label">KÉO VÀO NỐT &amp; TẨY</span>
+          <div className="nt-action-list">
+            <button
+              type="button"
+              className="nt-row-btn dot-chip"
+              aria-pressed={!eraseMode && tool.dot}
+              data-active={!eraseMode && tool.dot ? 'true' : undefined}
+              aria-label="Chấm dôi"
+              title="Kéo thả lên bất kỳ nốt nào để thêm/bỏ chấm dôi, hoặc bấm bật cho nốt mới"
+              onPointerDown={(e) =>
+                startModifierPress(
+                  e,
+                  { kind: 'modifier', modifier: 'dot' },
+                  'Chấm dôi •',
+                  handleTapDot,
+                )
+              }
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  handleTapDot()
+                }
+              }}
+            >
+              <span className="nt-row-left">
+                <DotRowIconSvg />
+                <span className="nt-row-label">Chấm dôi •</span>
+              </span>
+              <DragGripSvg />
+            </button>
+
+            <button
+              type="button"
+              className="nt-row-btn"
+              aria-label="Dấu nối"
+              data-active={selNote?.tie ? 'true' : undefined}
+              title="Kéo thả lên 1 nốt để nối với nốt cùng cao độ kế tiếp"
+              onPointerDown={(e) =>
+                startModifierPress(
+                  e,
+                  { kind: 'modifier', modifier: 'tie' },
+                  'Dấu nối ⌒',
+                  handleTapTie,
+                )
+              }
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  handleTapTie()
+                }
+              }}
+            >
+              <span className="nt-row-left">
+                <TieRowIconSvg />
+                <span className="nt-row-label">Dấu nối ⌒</span>
+              </span>
+              <DragGripSvg />
+            </button>
+
+            <button
+              type="button"
+              className="nt-row-btn nt-row-erase"
+              aria-pressed={eraseMode}
+              data-active={eraseMode ? 'true' : undefined}
+              aria-label="Tẩy nốt"
+              title="Chạm lên nốt để xoá"
+              onClick={() => {
+                setDecorTool({ mode: 'off' })
+                setEraseMode(!eraseMode)
+              }}
+            >
+              <span className="nt-row-left">
+                <EraserRowIconSvg />
+                <span className="nt-row-label">Tẩy nốt</span>
+              </span>
+              <span className="nt-erase-tag">Xóa</span>
+            </button>
+          </div>
+        </section>
+
+        {/* Collapsible Dấu thăng / giáng (♯ / ♭) */}
+        <section className="nt-key-collapse" aria-label="Dấu thăng giáng">
           <button
             type="button"
-            className="jigsaw-tile jigsaw-note-card jigsaw-tone-rose"
-            aria-pressed={eraseMode}
-            data-active={eraseMode ? 'true' : undefined}
-            aria-label="Tẩy nốt (Xóa)"
-            title="Chạm lên nốt để xoá"
-            onClick={() => {
-              setDecorTool({ mode: 'off' })
-              setEraseMode(!eraseMode)
-            }}
+            className="nt-key-toggle"
+            aria-expanded={keyOpen}
+            onClick={() => setKeyOpen((o) => !o)}
           >
-            {eraseMode && <StarBadge />}
-            <span className="jigsaw-note-glyph">
-              <EraserSvg />
+            <span
+              className="nt-key-arrow"
+              data-open={keyOpen ? 'true' : 'false'}
+              aria-hidden="true"
+            >
+              ▸
             </span>
-            <span className="jigsaw-tile-title">Tẩy nốt</span>
-            <span className="jigsaw-tile-sub">Xóa</span>
+            <span>Dấu thăng / giáng (♯ / ♭)</span>
           </button>
-        </div>
 
-        {/* Subtle Chấm dôi pill toggle */}
+          {keyOpen && (
+            <div
+              className="jigsaw-key-row nt-key-grid"
+              role="radiogroup"
+              aria-label="Chọn dấu thăng giáng"
+            >
+              {KEY_SIGS.map((ks) => {
+                const active = score.key === ks.key
+                return (
+                  <button
+                    key={ks.key}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    title={ks.title}
+                    className="jigsaw-key-pill"
+                    data-active={active ? 'true' : undefined}
+                    onClick={() => {
+                      commit(setKey(getEditor().score, ks.key))
+                      showToast(`Dấu thăng / giáng: ${ks.title}`, 1600)
+                    }}
+                  >
+                    {ks.badge}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Pinned Bottom Tên Đô Rê Mi toggle */}
+      <div className="nt-footer-pin">
         <button
           type="button"
-          className="jigsaw-dot-pill dot-chip"
-          aria-pressed={!eraseMode && tool.dot}
-          disabled={!canDot}
-          onClick={() => {
-            setDecorTool({ mode: 'off' })
-            setTool({ dot: !tool.dot })
-          }}
+          className="jigsaw-solfege-row"
+          role="switch"
+          aria-checked={score.showNoteNames}
+          onClick={() => commit(setShowNoteNames(getEditor().score, !score.showNoteNames))}
         >
-          <span className="jigsaw-dot-bullet" aria-hidden="true" />
-          <span>Chấm dôi (+½ phách)</span>
+          <span className="jigsaw-solfege-label">Tên Đô Rê Mi</span>
+          <span className="jigsaw-solfege-pill" data-on={score.showNoteNames ? 'true' : 'false'}>
+            <span className="jigsaw-solfege-state">{score.showNoteNames ? 'BẬT' : 'TẮT'}</span>
+            <span className="jigsaw-solfege-knob" aria-hidden="true" />
+          </span>
         </button>
-      </section>
-
-      {/* 7 Vibrant Rainbow Jelly Pitch Tiles */}
-      <section className="jigsaw-section" aria-label="Chọn màu và cao độ nốt">
-        <span className="jigsaw-sec-label">CHỌN MÀU / CAO ĐỘ</span>
-        <div className="jigsaw-pitch-tray" data-track={activeMelodyId}>
-          <div className="jigsaw-pitch-row jigsaw-pitch-row-top">
-            {PITCH_TILES.slice(0, 4).map((p) => {
-              const active = activePc === p.pc
-              return (
-                <button
-                  key={p.name}
-                  type="button"
-                  className={`jigsaw-pitch-tile jigsaw-pitch-${p.tone}`}
-                  data-active={active ? 'true' : undefined}
-                  data-dark-text={p.darkText ? 'true' : undefined}
-                  aria-label={`Nốt ${p.name}`}
-                  title={
-                    selection?.kind === 'note'
-                      ? `Đổi nốt đang chọn thành ${p.name}`
-                      : `Nghe cao độ ${p.name}`
-                  }
-                  onClick={() => handleTapPitch(p.midi, p.pc)}
-                >
-                  {p.name}
-                </button>
-              )
-            })}
-          </div>
-          <div className="jigsaw-pitch-row jigsaw-pitch-row-bot">
-            {PITCH_TILES.slice(4).map((p) => {
-              const active = activePc === p.pc
-              return (
-                <button
-                  key={p.name}
-                  type="button"
-                  className={`jigsaw-pitch-tile jigsaw-pitch-${p.tone}`}
-                  data-active={active ? 'true' : undefined}
-                  aria-label={`Nốt ${p.name}`}
-                  title={
-                    selection?.kind === 'note'
-                      ? `Đổi nốt đang chọn thành ${p.name}`
-                      : `Nghe cao độ ${p.name}`
-                  }
-                  onClick={() => handleTapPitch(p.midi, p.pc)}
-                >
-                  {p.name}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* Bottom Tên Đô Rê Mi toggle */}
-      <button
-        type="button"
-        className="jigsaw-solfege-row"
-        role="switch"
-        aria-checked={score.showNoteNames}
-        onClick={() => commit(setShowNoteNames(getEditor().score, !score.showNoteNames))}
-      >
-        <span className="jigsaw-solfege-label">Tên Đô Rê Mi</span>
-        <span className="jigsaw-solfege-pill" data-on={score.showNoteNames ? 'true' : 'false'}>
-          <span className="jigsaw-solfege-state">{score.showNoteNames ? 'BẬT' : 'TẮT'}</span>
-          <span className="jigsaw-solfege-knob" aria-hidden="true" />
-        </span>
-      </button>
+      </div>
     </div>
   )
 }

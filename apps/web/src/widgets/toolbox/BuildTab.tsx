@@ -1,18 +1,5 @@
-import {
-  MAX_SCORE_BARS,
-  type MelodyInstrument,
-  type PercId,
-  type ScoreTimeSig,
-} from '@vonhac/contracts'
-import {
-  addBar,
-  addMelodyTrack,
-  barCount,
-  G_CLEF,
-  hasPickup,
-  setMelodyTrackInstrument,
-  setTimeSig,
-} from '@vonhac/core'
+import { MAX_SCORE_BARS, type ScoreTimeSig } from '@vonhac/contracts'
+import { addBar, barCount, G_CLEF, hasPickup, setTimeSig } from '@vonhac/core'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import {
   apply,
@@ -20,37 +7,18 @@ import {
   commit,
   getEditor,
   isAssemblyReady,
-  setActiveMelody,
   setAssemblyPiece,
-  showStaff,
   useEditor,
 } from '@/entities/score'
 import { setDecorTool } from '@/features/canvas-decor'
 import { beginDockPress, type DragKind } from '@/features/place-note'
-import { setLiveTrack } from '@/features/playback'
-import { addRow } from '@/features/rhythm-edit'
-import { audio, previewPerc } from '@/shared/audio'
-import { melodyMeta, percMeta } from '@/shared/lib/bandMeta'
+import { audio } from '@/shared/audio'
 import { showToast } from '@/shared/lib/toast'
-import { InstrumentArt } from '@/shared/ui'
 
 const TIME_SIGS: readonly { sig: ScoreTimeSig; tone: 'sky' | 'orange' | 'emerald' }[] = [
   { sig: '2/4', tone: 'sky' },
   { sig: '3/4', tone: 'orange' },
   { sig: '4/4', tone: 'emerald' },
-]
-
-const MELODY_TILES: readonly { id: MelodyInstrument; label: string }[] = [
-  { id: 'piano', label: 'Piano' },
-  { id: 'xylophone', label: 'Mộc cầm' },
-  { id: 'sao', label: 'Sáo' },
-  { id: 'dan-bau', label: 'Đàn bầu' },
-]
-
-const PERC_TILES: readonly { id: PercId; label: string }[] = [
-  { id: 'trong', label: 'Trống' },
-  { id: 'thanh-phach', label: 'Phách' },
-  { id: 'song-loan', label: 'Song loan' },
 ]
 
 function GripDots() {
@@ -230,12 +198,6 @@ export function BuildTab() {
   const canAddBar = normalBars < MAX_SCORE_BARS
   const ready = isAssemblyReady(assembly)
 
-  const activeMelodyInsts = new Set<MelodyInstrument>([
-    score.melody.instrument,
-    ...score.extraMelodies.map((m) => m.instrument),
-  ])
-  const activePercInsts = new Set<PercId>(score.rhythm.map((r) => r.instrument))
-
   const appendPhrase = () => {
     let cur = getEditor().score
     let added = 0
@@ -300,42 +262,7 @@ export function BuildTab() {
     setDecorTool({ mode: 'off' })
     setAssemblyPiece('hasEndBar', true)
     chime(72)
-    showToast('Đã đặt Vạch kết ||!', 1800)
-  }
-
-  const handleTapMelody = (instrument: MelodyInstrument) => {
-    setDecorTool({ mode: 'off' })
-    void audio.unlock()
-    audio.noteWith(instrument, 72, audio.now() + 0.01, 0.45)
-    const ed = getEditor()
-    if (!ed.assembly.hasStaff) {
-      apply(setMelodyTrackInstrument(ed.score, 'melody', instrument))
-      setLiveTrack('melody', { instrument })
-      assembleAll()
-      showToast(`Bắt đầu với ${melodyMeta(instrument).shortName}!`, 1800)
-      return
-    }
-    const beforeIds = new Set(ed.score.extraMelodies.map((m) => m.id))
-    const res = addMelodyTrack(ed.score, instrument)
-    if (res.ok) {
-      apply(res)
-      showStaff()
-      const added = res.score.extraMelodies.find((m) => !beforeIds.has(m.id))
-      if (added) setActiveMelody(added.id)
-      showToast(`Đã thêm ${melodyMeta(instrument).shortName}!`, 1800)
-    } else if (apply(setMelodyTrackInstrument(ed.score, ed.activeMelodyId, instrument))) {
-      setLiveTrack(ed.activeMelodyId, { instrument })
-      showToast(`Đã đổi sang ${melodyMeta(instrument).shortName}!`, 1800)
-    }
-  }
-
-  const handleTapPerc = (id: PercId) => {
-    setDecorTool({ mode: 'off' })
-    previewPerc(id, true)
-    if (!getEditor().assembly.hasStaff) assembleAll()
-    if (addRow(id)) {
-      showToast(`Đã thêm ${percMeta(id).shortName}!`, 1800)
-    }
+    showToast('Đã đặt Vạch kết thúc!', 1800)
   }
 
   const startPress = (
@@ -359,72 +286,75 @@ export function BuildTab() {
 
   return (
     <div className="tbx-stack tbx-build-stack">
-      {/* Row 1: Khuông nhạc + Khóa Son */}
-      <div className="jigsaw-grid-2">
-        <button
-          type="button"
-          className="jigsaw-tile jigsaw-tone-teal"
-          data-done={assembly.hasStaff ? 'true' : undefined}
-          aria-label={
-            assembly.hasStaff
-              ? 'Khuông nhạc — kéo hoặc bấm để thêm Câu mới'
-              : 'Khuông nhạc (5 dòng kẻ)'
-          }
-          title={
-            assembly.hasStaff
-              ? 'Kéo hoặc bấm để thêm Câu mới (+4 ô)'
-              : 'Kéo vào trang để đặt Khuông nhạc'
-          }
-          onPointerDown={(e) =>
-            startPress(e, { kind: 'piece', piece: 'staff' }, 'Khuông nhạc', handleTapStaff)
-          }
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault()
-              handleTapStaff()
+      {/* Row 1: Khuông 5 dòng + Khóa Son */}
+      <section className="jigsaw-section" aria-label="Khuông nhạc và khóa Son">
+        <span className="jigsaw-sec-label">KHUÔNG &amp; KHÓA</span>
+        <div className="jigsaw-grid-2">
+          <button
+            type="button"
+            className="jigsaw-tile jigsaw-tone-teal"
+            data-done={assembly.hasStaff ? 'true' : undefined}
+            aria-label={
+              assembly.hasStaff
+                ? 'Khuông nhạc — kéo hoặc bấm để thêm Câu mới'
+                : 'Khuông nhạc (5 dòng kẻ)'
             }
-          }}
-        >
-          <GripDots />
-          {assembly.hasStaff && <DoneBadge />}
-          <span className="jigsaw-tile-visual">
-            <StaffSvg />
-          </span>
-          <span className="jigsaw-tile-title">Khuông nhạc</span>
-          <span className="jigsaw-tile-sub">
-            {assembly.hasStaff ? '+ Thêm Câu mới' : 'Dòng 5 dòng kẻ'}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className="jigsaw-tile jigsaw-tone-coral"
-          data-done={assembly.hasClef ? 'true' : undefined}
-          aria-label="Khóa Son"
-          title="Kéo vào đầu khuông hoặc bấm để đặt Khóa Son"
-          onPointerDown={(e) =>
-            startPress(e, { kind: 'piece', piece: 'clef' }, 'Khóa Son', handleTapClef)
-          }
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault()
-              handleTapClef()
+            title={
+              assembly.hasStaff
+                ? 'Kéo hoặc bấm để thêm Câu mới (+4 ô)'
+                : 'Kéo vào trang để đặt Khuông nhạc'
             }
-          }}
-        >
-          <GripDots />
-          {assembly.hasClef && <DoneBadge />}
-          <span className="jigsaw-tile-visual">
-            <ClefSvg />
-          </span>
-          <span className="jigsaw-tile-title">Khóa Son</span>
-          <span className="jigsaw-tile-sub">Đầu khuông</span>
-        </button>
-      </div>
+            onPointerDown={(e) =>
+              startPress(e, { kind: 'piece', piece: 'staff' }, 'Khuông 5 dòng', handleTapStaff)
+            }
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                handleTapStaff()
+              }
+            }}
+          >
+            <GripDots />
+            {assembly.hasStaff && <DoneBadge />}
+            <span className="jigsaw-tile-visual">
+              <StaffSvg />
+            </span>
+            <span className="jigsaw-tile-title">Khuông 5 dòng</span>
+            <span className="jigsaw-tile-sub">
+              {assembly.hasStaff ? '+ Thêm Câu mới' : 'Bắt đầu Câu 1'}
+            </span>
+          </button>
 
-      {/* Row 2: Nhịp điệu (2/4, 3/4, 4/4) */}
-      <section className="jigsaw-section" aria-label="Nhịp điệu">
-        <span className="jigsaw-sec-label">NHỊP ĐIỆU</span>
+          <button
+            type="button"
+            className="jigsaw-tile jigsaw-tone-coral"
+            data-done={assembly.hasClef ? 'true' : undefined}
+            aria-label="Khóa Son"
+            title="Kéo vào đầu khuông hoặc bấm để đặt Khóa Son"
+            onPointerDown={(e) =>
+              startPress(e, { kind: 'piece', piece: 'clef' }, 'Khóa Son', handleTapClef)
+            }
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                handleTapClef()
+              }
+            }}
+          >
+            <GripDots />
+            {assembly.hasClef && <DoneBadge />}
+            <span className="jigsaw-tile-visual">
+              <ClefSvg />
+            </span>
+            <span className="jigsaw-tile-title">Khóa Son</span>
+            <span className="jigsaw-tile-sub">Đầu khuông</span>
+          </button>
+        </div>
+      </section>
+
+      {/* Row 2: Số chỉ nhịp (2/4, 3/4, 4/4) */}
+      <section className="jigsaw-section" aria-label="Số chỉ nhịp">
+        <span className="jigsaw-sec-label">SỐ CHỈ NHỊP</span>
         <div className="jigsaw-grid-3">
           {TIME_SIGS.map(({ sig, tone }) => {
             const [num, den] = sig.split('/')
@@ -462,9 +392,9 @@ export function BuildTab() {
         </div>
       </section>
 
-      {/* Row 3: Ô nhịp & Kết */}
-      <section className="jigsaw-section" aria-label="Ô nhịp và vạch kết">
-        <span className="jigsaw-sec-label">Ô NHỊP &amp; KẾT</span>
+      {/* Row 3: Ô nhịp & Kết thúc */}
+      <section className="jigsaw-section" aria-label="Ô nhịp và vạch kết thúc">
+        <span className="jigsaw-sec-label">Ô NHỊP &amp; KẾT THÚC</span>
         <div className="jigsaw-grid-2">
           <button
             type="button"
@@ -496,9 +426,9 @@ export function BuildTab() {
             className="jigsaw-tile jigsaw-tone-violet"
             data-done={assembly.hasEndBar ? 'true' : undefined}
             aria-label="Vạch kết đôi"
-            title="Kéo vào cuối khuông hoặc bấm để đặt Vạch kết ||"
+            title="Kéo vào cuối khuông hoặc bấm để đặt Vạch kết thúc"
             onPointerDown={(e) =>
-              startPress(e, { kind: 'piece', piece: 'endbar' }, 'Vạch kết ||', handleTapEndBar)
+              startPress(e, { kind: 'piece', piece: 'endbar' }, 'Vạch kết thúc', handleTapEndBar)
             }
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
@@ -512,76 +442,13 @@ export function BuildTab() {
             <span className="jigsaw-tile-visual">
               <EndBarSvg />
             </span>
-            <span className="jigsaw-tile-title">Vạch kết ||</span>
+            <span className="jigsaw-tile-title">Vạch kết thúc</span>
             <span className="jigsaw-tile-sub">Kết bài</span>
           </button>
         </div>
       </section>
 
-      {/* Row 4: Kéo thêm nhạc cụ */}
-      <section className="jigsaw-section" aria-label="Kéo thêm nhạc cụ">
-        <span className="jigsaw-sec-label">KÉO THÊM NHẠC CỤ</span>
-        <div className="jigsaw-inst-grid">
-          {MELODY_TILES.map((item) => {
-            const present = assembly.hasStaff && activeMelodyInsts.has(item.id)
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className="jigsaw-inst-tile"
-                data-present={present ? 'true' : undefined}
-                aria-label={`Thêm ${item.label}`}
-                title={`Kéo vào trang hoặc bấm để thêm ${item.label}`}
-                onPointerDown={(e) =>
-                  startPress(e, { kind: 'melody', instrument: item.id }, item.label, () =>
-                    handleTapMelody(item.id),
-                  )
-                }
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    handleTapMelody(item.id)
-                  }
-                }}
-              >
-                {present && <span className="jigsaw-present-dot" aria-hidden="true" />}
-                <InstrumentArt id={item.id} size={20} />
-                <span className="jigsaw-inst-label">{item.label}</span>
-              </button>
-            )
-          })}
-          {PERC_TILES.map((item) => {
-            const present = activePercInsts.has(item.id)
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className="jigsaw-inst-tile jigsaw-inst-perc"
-                data-present={present ? 'true' : undefined}
-                aria-label={`Thêm ${item.label}`}
-                title={`Kéo vào trang hoặc bấm để thêm ${item.label}`}
-                onPointerDown={(e) =>
-                  startPress(e, { kind: 'perc', id: item.id }, item.label, () =>
-                    handleTapPerc(item.id),
-                  )
-                }
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    handleTapPerc(item.id)
-                  }
-                }}
-              >
-                {present && <span className="jigsaw-present-dot" aria-hidden="true" />}
-                <InstrumentArt id={item.id} size={20} />
-                <span className="jigsaw-inst-label">{item.label}</span>
-              </button>
-            )
-          })}
-        </div>
-      </section>
-
-      {/* Bottom: 4-step status chips + 1-tap Dựng khung sẵn */}
+      {/* Bottom: 4-step status chips + 1-tap Tạo khung nhanh */}
       <div className="jigsaw-footer">
         <div className="jigsaw-steps" role="status" aria-label="Tiến độ dựng khung nhạc">
           <span className="jigsaw-step" data-done={assembly.hasStaff ? 'true' : undefined}>
@@ -625,11 +492,11 @@ export function BuildTab() {
           onClick={() => {
             assembleAll()
             playFanfareChime()
-            showToast('Đã dựng sẵn khung nhạc!', 1600)
+            showToast('Đã tạo khung nhạc nhanh!', 1600)
           }}
         >
           <SparkleSvg />
-          <span>Dựng khung sẵn</span>
+          <span>Tạo khung nhanh</span>
         </button>
       </div>
     </div>

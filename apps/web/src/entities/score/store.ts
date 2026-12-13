@@ -20,6 +20,9 @@ export type Selection =
   | { kind: 'note'; bar: number; index: number; trackId?: string }
   | { kind: 'hit'; row: string; bar: number; index: number }
 
+/** Canvas pointer interaction mode: write notes, select/edit without stray notes, or hand-pan scroll. */
+export type PointerMode = 'write' | 'select' | 'hand'
+
 /** The value picked in the toolbox: a base duration (sixteenths), dotted or not, note or rest. */
 export interface Tool {
   base: number
@@ -73,6 +76,8 @@ export interface EditorState {
   activeMelodyId: string
   /** Quick-erase mode for tapping notes/hits to delete them. */
   eraseMode: boolean
+  /** Canvas pointer mode ('write' | 'select' | 'hand'). */
+  pointerMode: PointerMode
   /** Focus view ("Tập trung") showing only `activeMelodyId` + rhythm rows while playback plays full band. */
   focusMode: boolean
   /** Track id -> muted (session only, never saved). */
@@ -105,6 +110,7 @@ let state: EditorState = {
   tool: { base: 4, dot: false, rest: false },
   activeMelodyId: 'melody',
   eraseMode: false,
+  pointerMode: 'write',
   focusMode: false,
   muted: {},
   canUndo: false,
@@ -261,6 +267,7 @@ export function loadScore(score: Score, id: string): void {
     selection: null,
     activeMelodyId: 'melody',
     eraseMode: false,
+    pointerMode: 'write',
     focusMode: false,
     muted: {},
     rev: state.rev + 1,
@@ -314,8 +321,13 @@ export function setActiveMelody(id: string): void {
 }
 
 export function setEraseMode(eraseMode: boolean): void {
-  if (eraseMode === state.eraseMode) return
-  set({ eraseMode })
+  if (eraseMode === state.eraseMode && (!eraseMode || state.pointerMode === 'write')) return
+  set(eraseMode ? { eraseMode: true, pointerMode: 'write' } : { eraseMode: false })
+}
+
+export function setPointerMode(pointerMode: PointerMode): void {
+  if (pointerMode === state.pointerMode && (pointerMode === 'write' || !state.eraseMode)) return
+  set(pointerMode === 'write' ? { pointerMode } : { pointerMode, eraseMode: false })
 }
 
 export function setFocusMode(focusMode: boolean): void {
@@ -349,7 +361,7 @@ export function select(sel: Selection | null): void {
 }
 
 export function setTool(patch: Partial<Tool>): void {
-  set({ tool: { ...state.tool, ...patch }, eraseMode: false })
+  set({ tool: { ...state.tool, ...patch }, eraseMode: false, pointerMode: 'write' })
 }
 
 export function setMuted(track: string, muted: boolean): void {

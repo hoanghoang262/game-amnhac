@@ -19,9 +19,11 @@ import {
   commit,
   getEditor,
   newBlankScore,
+  type PointerMode,
   setActiveMelody,
   setFocusMode,
   setMuted,
+  setPointerMode,
   useEditor,
 } from '@/entities/score'
 import {
@@ -114,17 +116,95 @@ function PhrasePauseSvg() {
   )
 }
 
+/** Crisp SVG note-pen icon for Viết nốt pointer mode. */
+function WriteModeSvg() {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      width={15}
+      height={15}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.85}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12.5 3.5v9.2" />
+      <path d="M12.5 3.5l4 1.2v2.4l-4-1.2" fill="currentColor" fillOpacity={0.2} />
+      <ellipse
+        cx="9.5"
+        cy="13.8"
+        rx="3.2"
+        ry="2.3"
+        transform="rotate(-22 9.5 13.8)"
+        fill="currentColor"
+      />
+    </svg>
+  )
+}
+
+/** Crisp SVG pointer-arrow icon for Chọn pointer mode. */
+function SelectModeSvg() {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      width={15}
+      height={15}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.85}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 3.2l10.2 6.8-4.7 1.1-2.2 4.7L5 3.2z" fill="currentColor" fillOpacity={0.18} />
+    </svg>
+  )
+}
+
+/** Crisp SVG open-hand icon for Di chuyển (pan) pointer mode. */
+function HandModeSvg() {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      width={15}
+      height={15}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M7.5 10.5V5.2a1 1 0 0 1 2 0v4.3M9.5 9.5V4.2a1 1 0 0 1 2 0v5.3M11.5 9.5V5a1 1 0 0 1 2 0v5.2M13.5 10.2V7.2a1 1 0 0 1 2 0v4.8c0 3-2 5-4.8 5H9.6c-2.2 0-3.7-1.3-4.6-3.4l-1.2-2.6a1 1 0 0 1 1.7-1l2 2.2" />
+    </svg>
+  )
+}
+
+const POINTER_MODES: readonly {
+  id: PointerMode
+  label: string
+  title: string
+}[] = [
+  { id: 'write', label: 'Viết nốt', title: 'Viết nốt lên khuông' },
+  { id: 'select', label: 'Chọn', title: 'Chọn & chỉnh nốt (không viết nhầm)' },
+  { id: 'hand', label: 'Di chuyển', title: 'Bàn tay kéo cuộn trang nhạc' },
+]
+
 /**
  * V8 Ultra-Clean Top Sheet Strip (NO floating bottom capsule, NO 10-section Song Settings popover,
  * NO duplicate Note Ribbon!):
  * - Left: Glossy 3D red `▶ Phát` (`■ Dừng` / `▶ Câu N`), `Dừng từng câu` toggle, compact
  *   `Tốc độ 96 ▾` popover (Tempo slider, Lặp lại, Nhịp máy, Điệu nền), live `Ô X / Y` readout.
- * - Right: `+ Trang trắng`, `+ Câu mới`, and `Chỉ 1 dòng` ONLY when multi-melody.
+ * - Right: 3-mode Canvas Cursor Switcher (`Viết nốt | Chọn | Di chuyển`), `+ Trang trắng`, `+ Câu mới`,
+ *   and `Chỉ 1 dòng` ONLY when multi-melody.
  */
 export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) {
   const score = useEditor((s) => s.score)
   const assembly = useEditor((s) => s.assembly)
   const focusMode = useEditor((s) => s.focusMode)
+  const pointerMode = useEditor((s) => s.pointerMode)
   const playing = usePlayback((p) => p.playing)
   const loop = usePlayback((p) => p.loop)
   const pauseByPhrase = usePlayback((p) => p.pauseByPhrase)
@@ -204,7 +284,7 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
         commit({ ...cur, rhythm: [] })
       }
       setActiveBeatId(null)
-      showToast('Đã tắt điệu nền', 1500)
+      showToast('Đã tắt nhạc đệm', 1500)
       return
     }
     const preset = BEAT_PRESETS.find((p) => p.id === id)
@@ -214,7 +294,7 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
     setActiveBeatId(id)
     previewPerc(preset.icon, true)
     const label = QUICK_BEATS.find((b) => b.id === id)?.label ?? preset.name
-    showToast(`Điệu nền: ${label}!`, 1800)
+    showToast(`Nhạc đệm: ${label}!`, 1800)
   }
 
   const waitingNextPhrase = !playing && pauseByPhrase && pausedAfterPhrase !== null
@@ -253,11 +333,11 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
           className="sv-top-pill sv-phrase-pill"
           aria-pressed={pauseByPhrase}
           aria-label="Dừng từng câu"
-          title="Tự động dừng sau mỗi câu 4 ô nhịp để cô giảng bài"
+          title="Phát từng câu — tự động dừng sau mỗi câu 4 ô nhịp để cô giảng bài"
           onClick={() => setPauseByPhrase(!pauseByPhrase)}
         >
           <PhrasePauseSvg />
-          <span className="sv-pill-text">Dừng từng câu</span>
+          <span className="sv-pill-text">Phát từng câu</span>
         </button>
 
         <div className="sv-tune-wrap">
@@ -324,12 +404,12 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
                   onClick={() => setPrefs({ metronome: !prefs.metronome })}
                 >
                   <Icon name="nhip-may" size={17} />
-                  <span>Nhịp máy</span>
+                  <span>Gõ nhịp đều</span>
                 </button>
               </div>
 
               <div className="sv-pop-sec">
-                <span className="sv-pop-label">Điệu nền</span>
+                <span className="sv-pop-label">Nhạc đệm</span>
                 <div className="sv-beat-grid" role="radiogroup" aria-label="Chọn điệu nền">
                   <button
                     type="button"
@@ -363,8 +443,35 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
         </span>
       </div>
 
-      {/* Right: + Trang trắng, + Câu mới, and Chỉ 1 dòng (multi-melody only) */}
+      {/* Right: 3-mode Pointer Switcher + Trang trắng + Câu mới + Chỉ 1 dòng */}
       <div className="sv-util-right">
+        <div className="sv-cursor-seg" role="radiogroup" aria-label="Chế độ chuột">
+          {POINTER_MODES.map((pm) => {
+            const active = pointerMode === pm.id
+            return (
+              <button
+                key={pm.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                aria-label={pm.label}
+                title={pm.title}
+                className="sv-cursor-btn"
+                data-pointer-mode={pm.id}
+                onClick={() => setPointerMode(pm.id)}
+              >
+                {pm.id === 'write' ? (
+                  <WriteModeSvg />
+                ) : pm.id === 'select' ? (
+                  <SelectModeSvg />
+                ) : (
+                  <HandModeSvg />
+                )}
+              </button>
+            )
+          })}
+        </div>
+
         <button
           type="button"
           className="sv-top-pill sv-blank-btn"
@@ -397,7 +504,7 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
             aria-pressed={focusMode}
             onClick={() => setFocusMode(!focusMode)}
           >
-            {focusMode ? 'Xem cả ban' : 'Chỉ 1 dòng'}
+            {focusMode ? 'Xem tất cả' : 'Chỉ 1 dòng'}
           </button>
         )}
       </div>
@@ -460,6 +567,7 @@ export function LaneBadgesOverlay({
               data-track-badge={item.id}
               data-lane-badge-track={item.id}
               data-lane-kind={item.kind}
+              data-lane-inst={isMel ? item.instrument : 'perc'}
               data-sys-badge={item.sysIndex}
               data-active={isActive ? 'true' : undefined}
               data-muted={isMuted ? 'true' : undefined}

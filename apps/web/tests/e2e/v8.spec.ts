@@ -102,9 +102,10 @@ test.describe('V8 Sáng tác Blank-Page Assembly, Tall Notes, Top Play Strip & M
     await expect(p.locator('[data-bar-zone]')).toHaveCount(5)
     await buildTab.getByRole('button', { name: 'Vạch kết đôi' }).click()
 
-    // Add extra melodic & percussion instruments cleanly
-    await buildTab.getByRole('button', { name: 'Thêm Sáo', exact: true }).click()
-    await buildTab.getByRole('button', { name: 'Thêm Trống', exact: true }).click()
+    // Add extra melodic & percussion instruments cleanly from the dedicated Nhạc cụ drawer
+    const instTab = await openToolboxTab(p, 'instruments')
+    await instTab.getByRole('button', { name: 'Thêm Sáo', exact: true }).click()
+    await instTab.getByRole('button', { name: 'Thêm Trống', exact: true }).click()
     await expect(p.locator('.extra-melody-lane').first()).toBeVisible()
     await expect(p.locator('.rrow').first()).toBeVisible()
 
