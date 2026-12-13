@@ -1,11 +1,19 @@
 import type { PercId } from '@vonhac/contracts'
 import { MIDI_C4, noteColor, noteNameWithOctave } from '@vonhac/core'
-import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { ART } from '@/shared/assets/art'
 import { audio, previewPerc, type TimbreId, type Voice } from '@/shared/audio'
-import { InstrumentArt } from '@/shared/ui'
 import { DanBauSurface } from './DanBauSurface'
 import { FluteSurface } from './FluteSurface'
+import { InstrumentWheel } from './InstrumentWheel'
 import {
   clampFullStartOctave,
   clampKeyFocusOctave,
@@ -21,7 +29,6 @@ import {
   isEditableTarget,
   type MelodicSurfaceId,
   midiToKeyCap,
-  PLAYGROUND_INSTRUMENTS,
   type PlaygroundInstrumentId,
   resolvePlaygroundInstrument,
   shiftFullStartOctave,
@@ -29,7 +36,7 @@ import {
   sliceFullOctaveWindow,
 } from './keyboardMap'
 import { LiveBeatStage, type PercHitRecord } from './LiveBeatStage'
-import { LiveStaff } from './LiveStaff'
+import { type LiveNoteRecord, LiveStaff } from './LiveStaff'
 import { PercussionPads } from './PercussionPads'
 import { XylophoneSurface } from './XylophoneSurface'
 import './full-piano.css'
@@ -41,13 +48,14 @@ export interface FullPianoProps {
 
 const ZOOMS: readonly FullOctaveZoom[] = [1, 2, 3]
 const MAX_RECENT_HITS = 6
+const MAX_RECENT_NOTES = 6
 
 const blackLeft = (whiteIndex: number, whiteCount: number) =>
   `calc(${((whiteIndex + 1) / whiteCount) * 100}% - var(--bw) / 2)`
 
 function ChevronIcon({ dir }: { dir: 'left' | 'right' }) {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
       <path
         d={dir === 'left' ? 'M10.5 3.2L5.2 8l5.3 4.8' : 'M5.5 3.2L10.8 8l-5.3 4.8'}
         fill="none"
@@ -55,6 +63,43 @@ function ChevronIcon({ dir }: { dir: 'left' | 'right' }) {
         strokeWidth="2.4"
         strokeLinecap="round"
         strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+function SustainWaveIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path
+        d="M1.8 9.5c1.6-4.2 3.4-4.2 5 0s3.4 4.2 5 0c.8-2 1.6-3 2.4-3"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+
+function KeyCapIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <rect
+        x="1.8"
+        y="3.4"
+        width="12.4"
+        height="9.2"
+        rx="2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+      <path
+        d="M4.4 6.4h1.4M7.3 6.4h1.4M10.2 6.4h1.4M5.2 9.6h5.6"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
       />
     </svg>
   )
@@ -77,7 +122,8 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
   const [showKeyHints, setShowKeyHints] = useState(true)
   const [labelMode, setLabelMode] = useState<FullLabelMode>('solfege')
   const [activeMidis, setActiveMidis] = useState<number[]>([])
-  const [lastNote, setLastNote] = useState<{ midi: number; seq: number } | null>(null)
+  const [lastNote, setLastNote] = useState<LiveNoteRecord | null>(null)
+  const [recentNotes, setRecentNotes] = useState<LiveNoteRecord[]>([])
   const [activePercs, setActivePercs] = useState<PercId[]>([])
   const [lastHit, setLastHit] = useState<PercHitRecord | null>(null)
   const [recentHits, setRecentHits] = useState<PercHitRecord[]>([])
@@ -191,13 +237,17 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
 
   const handleInstrumentPick = (next: PlaygroundInstrumentId) => {
     setSurface(next)
+    // Crisp tactile wheel-detent click + joyful instrument preview chime (100% offline Web Audio)
+    previewPerc('thanh-phach', false)
     if (next === 'percussion') {
       previewPerc('trong', true)
       return
     }
     void audio.unlock()
     const isSustain = sustainRef.current
-    audio.noteWith(next, MIDI_C4, audio.now() + 0.005, isSustain ? 2.8 : 0.65, undefined, 0.8, {
+    const t = audio.now() + 0.045
+    audio.noteWith(next, MIDI_C4, t, 0.24, undefined, 0.68, { sustain: isSustain })
+    audio.noteWith(next, MIDI_C4 + 7, t + 0.1, isSustain ? 2.2 : 0.55, undefined, 0.78, {
       sustain: isSustain,
     })
   }
@@ -227,7 +277,9 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
       paintKey(midi, true)
       syncActiveList(midiCounts)
       seqRef.current += 1
-      setLastNote({ midi, seq: seqRef.current })
+      const record: LiveNoteRecord = { midi, seq: seqRef.current }
+      setLastNote(record)
+      setRecentNotes((prev) => [...prev.slice(-(MAX_RECENT_NOTES - 1)), record])
 
       const timbre = surfaceIdRef.current as MelodicSurfaceId
       const voice = audio.playNote(timbre, midi, { sustain: sustainRef.current })
@@ -375,9 +427,101 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
     }
   }, [surface, pressPerc, releasePerc])
 
+  const clearRecentNotes = useCallback(() => {
+    setRecentNotes([])
+    setLastNote(null)
+  }, [])
+
+  const clearRecentHits = useCallback(() => {
+    setRecentHits([])
+    setLastHit(null)
+  }, [])
+
   const woodStyle = {
     ['--fp-wood-img' as string]: `url(${ART.wood})`,
   } as CSSProperties
+
+  const melodicBezelControls: ReactNode = !isPercussion ? (
+    <div className="fp-controls">
+      <div className="fp-octave-group">
+        {zoom < 3 && (
+          <button
+            type="button"
+            className="fp-bezel-btn fp-shift-btn"
+            aria-label="Quãng thấp hơn"
+            disabled={!win.canShiftLeft}
+            onClick={() => handleWindowShift(-1)}
+          >
+            <ChevronIcon dir="left" />
+          </button>
+        )}
+        <div className="fp-zoom" role="radiogroup" aria-label="Số quãng tám">
+          <span className="fp-zoom-unit" aria-hidden="true">
+            Quãng
+          </span>
+          {ZOOMS.map((z) => (
+            <button
+              key={z}
+              type="button"
+              role="radio"
+              aria-checked={zoom === z}
+              aria-label={`${z} quãng tám`}
+              className="fp-zoom-btn"
+              onClick={() => handleZoomChange(z)}
+            >
+              {zoom === z ? `${z} quãng` : z}
+            </button>
+          ))}
+        </div>
+        {zoom < 3 && (
+          <button
+            type="button"
+            className="fp-bezel-btn fp-shift-btn"
+            aria-label="Quãng cao hơn"
+            disabled={!win.canShiftRight}
+            onClick={() => handleWindowShift(1)}
+          >
+            <ChevronIcon dir="right" />
+          </button>
+        )}
+      </div>
+
+      <span className="fp-bezel-sep" aria-hidden="true" />
+
+      <button
+        type="button"
+        className="fp-ctrl-btn fp-bezel-btn"
+        aria-pressed={sustain}
+        onClick={() => setSustain((s) => !s)}
+      >
+        <span className="fp-bezel-led" aria-hidden="true" />
+        <SustainWaveIcon />
+        <span>Ngân</span>
+      </button>
+
+      <button
+        type="button"
+        className="fp-ctrl-btn fp-bezel-btn"
+        aria-pressed={showKeyHints}
+        onClick={() => setShowKeyHints((v) => !v)}
+      >
+        <span className="fp-bezel-led" aria-hidden="true" />
+        <KeyCapIcon />
+        <span>Phím tắt</span>
+      </button>
+
+      <button
+        type="button"
+        className="fp-ctrl-btn fp-bezel-btn"
+        aria-pressed={labelMode === 'solfege'}
+        aria-label={`Kiểu tên nốt: ${labelMode === 'solfege' ? 'Đô Rê Mi' : 'C D E'}`}
+        onClick={() => setLabelMode((m) => (m === 'solfege' ? 'letter' : 'solfege'))}
+      >
+        <span className="fp-bezel-led" aria-hidden="true" />
+        <span>{labelMode === 'solfege' ? 'Đô Rê Mi' : 'C D E'}</span>
+      </button>
+    </div>
+  ) : null
 
   return (
     <div
@@ -388,115 +532,30 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
       data-key-hints={showKeyHints ? 'on' : 'off'}
       style={woodStyle}
     >
-      {/* Top Strip: 5 Large Tactile Instrument Cards + Melodic Controls */}
-      <header className="fp-top">
-        <div className="fp-instruments" role="radiogroup" aria-label="Chọn nhạc cụ">
-          {PLAYGROUND_INSTRUMENTS.map((inst) => (
-            <button
-              key={inst.id}
-              type="button"
-              role="radio"
-              aria-checked={surface === inst.id}
-              data-instrument={inst.id}
-              className="fp-inst-card"
-              onClick={() => handleInstrumentPick(inst.id)}
-            >
-              <span className="fp-inst-icon" aria-hidden="true">
-                <InstrumentArt id={inst.artId} size={30} />
-              </span>
-              <span className="fp-inst-label">{inst.label}</span>
-            </button>
-          ))}
-        </div>
+      {/* Top Stage Row: Rotary Instrument Wheel (Left) + Live Staff / Live Beat Card (Right) */}
+      <div className="fp-stage-row">
+        <InstrumentWheel activeInstrument={surface} onSelect={handleInstrumentPick} />
 
-        {!isPercussion && (
-          <div className="fp-controls">
-            <div className="fp-octave-group">
-              {zoom < 3 && (
-                <button
-                  type="button"
-                  className="fp-ctrl-btn fp-shift-btn"
-                  aria-label="Quãng thấp hơn"
-                  disabled={!win.canShiftLeft}
-                  onClick={() => handleWindowShift(-1)}
-                >
-                  <ChevronIcon dir="left" />
-                </button>
-              )}
-              <div className="fp-zoom" role="radiogroup" aria-label="Số quãng tám">
-                {ZOOMS.map((z) => (
-                  <button
-                    key={z}
-                    type="button"
-                    role="radio"
-                    aria-checked={zoom === z}
-                    aria-label={`${z} quãng tám`}
-                    className="fp-zoom-btn"
-                    onClick={() => handleZoomChange(z)}
-                  >
-                    {z}
-                  </button>
-                ))}
-                <span className="fp-zoom-unit" aria-hidden="true">
-                  quãng
-                </span>
-              </div>
-              {zoom < 3 && (
-                <button
-                  type="button"
-                  className="fp-ctrl-btn fp-shift-btn"
-                  aria-label="Quãng cao hơn"
-                  disabled={!win.canShiftRight}
-                  onClick={() => handleWindowShift(1)}
-                >
-                  <ChevronIcon dir="right" />
-                </button>
-              )}
-            </div>
-
-            <button
-              type="button"
-              className="fp-ctrl-btn"
-              aria-pressed={sustain}
-              onClick={() => setSustain((s) => !s)}
-            >
-              Ngân
-            </button>
-
-            <button
-              type="button"
-              className="fp-ctrl-btn"
-              aria-pressed={showKeyHints}
-              onClick={() => setShowKeyHints((v) => !v)}
-            >
-              Phím tắt
-            </button>
-
-            <button
-              type="button"
-              className="fp-ctrl-btn"
-              aria-label={`Kiểu tên nốt: ${labelMode === 'solfege' ? 'Đô Rê Mi' : 'C D E'}`}
-              onClick={() => setLabelMode((m) => (m === 'solfege' ? 'letter' : 'solfege'))}
-            >
-              {labelMode === 'solfege' ? 'Đô Rê Mi' : 'C D E'}
-            </button>
-          </div>
+        {isPercussion ? (
+          <LiveBeatStage
+            lastHit={lastHit}
+            activePercs={activePercs}
+            recentHits={recentHits}
+            onClearRecent={clearRecentHits}
+          />
+        ) : (
+          <LiveStaff
+            activeMidis={activeMidis}
+            lastNote={lastNote}
+            recentNotes={recentNotes}
+            onClearRecent={clearRecentNotes}
+            labelMode={labelMode}
+            emptyPrompt={currentMeta.emptyPrompt}
+          />
         )}
-      </header>
+      </div>
 
-      {/* Middle Interactive Feedback Stage */}
-      {isPercussion ? (
-        <LiveBeatStage lastHit={lastHit} activePercs={activePercs} recentHits={recentHits} />
-      ) : (
-        <LiveStaff
-          activeMidis={activeMidis}
-          lastNote={lastNote}
-          labelMode={labelMode}
-          emptyPrompt={currentMeta.emptyPrompt}
-        />
-      )}
-
-      {/* Bottom Authentic Playable Instrument Surface (5 distinct surfaces) */}
+      {/* Bottom Authentic Playable Instrument Surface with Bezel-Embedded Controls */}
       {surface === 'piano' && (
         <section
           className="fp-case fp-case-piano"
@@ -504,13 +563,19 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
           aria-label="Đàn cầu vồng toàn màn hình"
         >
           <div className="fp-case-bar">
-            <span className="fp-case-title">Đàn Cầu Vồng</span>
-            {showKeyHints && (
-              <span className="fp-key-zone-pill" data-focus-octave={keyFocusOctave}>
-                Phím máy tính: {keyZoneLabel} (Z / X đổi quãng)
-              </span>
-            )}
-            <span className="fp-case-range">{win.rangeLabel}</span>
+            <div className="fp-case-bar-left">
+              <span className="fp-bezel-rivet" aria-hidden="true" />
+              <span className="fp-case-title">Đàn piano · Cầu vồng</span>
+              {showKeyHints && (
+                <span className="fp-key-zone-pill" data-focus-octave={keyFocusOctave}>
+                  Phím máy tính: {keyZoneLabel} (Z / X đổi quãng)
+                </span>
+              )}
+            </div>
+            <div className="fp-case-bar-right">
+              {melodicBezelControls}
+              <span className="fp-bezel-rivet" aria-hidden="true" />
+            </div>
           </div>
 
           <div
@@ -587,6 +652,7 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
           keyFocusOctave={keyFocusOctave}
           showKeyHints={showKeyHints}
           keyZoneLabel={keyZoneLabel}
+          bezelControls={melodicBezelControls}
         />
       )}
 
@@ -598,6 +664,7 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
           keyFocusOctave={keyFocusOctave}
           showKeyHints={showKeyHints}
           keyZoneLabel={keyZoneLabel}
+          bezelControls={melodicBezelControls}
         />
       )}
 
@@ -611,6 +678,7 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
           keyFocusOctave={keyFocusOctave}
           showKeyHints={showKeyHints}
           keyZoneLabel={keyZoneLabel}
+          bezelControls={melodicBezelControls}
         />
       )}
 

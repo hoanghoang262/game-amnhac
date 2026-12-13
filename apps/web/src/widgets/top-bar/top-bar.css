@@ -1,15 +1,16 @@
-/* V6 Crisp 56px Warm Cream Top Navigation Ribbon */
+/* V8 Joyful 66px Warm Ivory Top Navigation Ribbon with Enlarged Team cô Thúy Logo */
 
 .topbar {
-  height: 56px;
+  height: 66px;
+  min-height: 66px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
-  padding: 0 14px;
-  background: var(--nav-bg);
-  border-bottom: 1px solid var(--nav-border);
-  box-shadow: 0 2px 10px -8px rgba(60, 42, 16, 0.22);
+  gap: 12px;
+  padding: 0 16px;
+  background: linear-gradient(180deg, #fffefb 0%, #fffdf8 68%, #faf3e3 100%);
+  border-bottom: 1.5px solid #e6d5b2;
+  box-shadow: 0 3px 12px -8px rgba(74, 52, 18, 0.24);
   box-sizing: border-box;
   position: relative;
   z-index: var(--z-chrome);
@@ -18,7 +19,7 @@
 .tb-left {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -30,25 +31,27 @@
 
 .tb-mascot-btn {
   flex: none;
-  width: 44px;
-  height: 44px;
+  width: 54px;
+  height: 54px;
   padding: 0;
-  border: 1.5px solid var(--nav-border);
+  border: 2px solid #eab308;
   border-radius: 50%;
-  background: var(--paper);
+  background: #fffdf8;
   display: grid;
   place-items: center;
   cursor: pointer;
   overflow: hidden;
-  box-shadow: 0 2px 5px rgba(43, 34, 28, 0.22);
+  box-shadow:
+    inset 0 0 0 2px #ffffff,
+    0 3px 10px -2px rgba(202, 138, 4, 0.36);
   transition: transform 140ms ease-out;
 }
 .tb-mascot-btn:hover {
   transform: scale(1.06);
 }
 .tb-mascot {
-  width: 42px;
-  height: 42px;
+  width: 50px;
+  height: 50px;
   object-fit: cover;
   border-radius: 50%;
   display: block;
@@ -129,22 +132,23 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: 44px;
+  height: 46px;
   padding: 3px;
   border-radius: 999px;
-  background: var(--pill-track);
-  border: 1px solid var(--nav-border);
+  background: #f5ecda;
+  border: 1.5px solid #e6d4b0;
+  box-shadow: inset 0 1px 2px rgba(90, 56, 8, 0.08);
   box-sizing: border-box;
 }
 
-.tb-mode-btn {
+.topbar .tb-mode-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
-  height: 36px;
+  height: 38px;
   padding: 0 16px;
-  border: 1px solid transparent;
+  border: 1.5px solid transparent;
   border-radius: 999px;
   background: transparent;
   color: var(--ink-soft);
@@ -153,16 +157,18 @@
   white-space: nowrap;
   transition: transform 100ms ease-out;
 }
-.tb-mode-btn:hover {
+.topbar .tb-mode-btn:hover {
   color: var(--ink);
 }
-.tb-mode-btn[aria-selected="true"] {
-  background: var(--pill-active-bg);
-  border-color: var(--pill-active-border);
-  color: var(--pill-active-ink);
-  box-shadow: 0 2px 5px -2px rgba(90, 56, 8, 0.25);
+.topbar .tb-mode-btn[aria-selected="true"] {
+  background: linear-gradient(180deg, #fffdf0 0%, #fde68a 100%);
+  border-color: #eab308;
+  color: #5c3a04;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 2px 7px -2px rgba(202, 138, 4, 0.34);
 }
-.tb-mode-btn:active {
+.topbar .tb-mode-btn:active {
   transform: translateY(1px);
 }
 
@@ -211,14 +217,19 @@
   cursor: default;
 }
 
-.tb-save-btn {
-  border-color: var(--nav-border);
-  background: var(--paper);
+.topbar .tb-save-btn {
+  border-color: #86efac;
+  background: linear-gradient(180deg, #f0fdf4 0%, #dcfce7 100%);
+  color: #166534;
 }
-.tb-save-btn[data-saved="true"] {
-  background: #e8f5ee;
-  border-color: var(--play-active);
-  color: var(--play-active);
+.topbar .tb-save-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #dcfce7 0%, #bbf7d0 100%);
+  border-color: #22c55e;
+}
+.topbar .tb-save-btn[data-saved="true"] {
+  background: #dcfce7;
+  border-color: #16a34a;
+  color: #14532d;
 }
 
 .menu-item-quiet {
@@ -444,12 +455,12 @@
     gap: 5px;
   }
   .tb-mascot-btn {
-    width: 38px;
-    height: 38px;
+    width: 44px;
+    height: 44px;
   }
   .tb-mascot {
-    width: 34px;
-    height: 34px;
+    width: 40px;
+    height: 40px;
   }
   .tb-title {
     max-width: min(124px, 100%);
@@ -494,6 +505,33 @@
   .tb-title {
     max-width: 90px;
   }
+}
+
+[data-contrast="high"] .topbar {
+  background: #ffffff;
+  border-bottom-color: #000000;
+  box-shadow: none;
+}
+[data-contrast="high"] .tb-mascot-btn {
+  border-color: #000000;
+  background: #ffffff;
+  box-shadow: none;
+}
+[data-contrast="high"] .tb-modes {
+  background: #e8e8e8;
+  border-color: #000000;
+  box-shadow: none;
+}
+[data-contrast="high"] .topbar .tb-mode-btn[aria-selected="true"] {
+  background: #ffe08a;
+  border-color: #000000;
+  color: #000000;
+  box-shadow: none;
+}
+[data-contrast="high"] .topbar .tb-save-btn {
+  background: #ffffff;
+  border-color: #000000;
+  color: #000000;
 }
 
 @media (prefers-reduced-motion: reduce) {

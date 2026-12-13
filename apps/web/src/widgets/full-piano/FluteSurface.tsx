@@ -1,5 +1,5 @@
 import { MIDI_C4, noteColor, noteInk, noteNameWithOctave } from '@vonhac/core'
-import type { CSSProperties, RefObject } from 'react'
+import type { CSSProperties, ReactNode, RefObject } from 'react'
 import {
   type FullLabelMode,
   type FullOctaveWindow,
@@ -16,6 +16,7 @@ export interface FluteSurfaceProps {
   keyFocusOctave?: number
   showKeyHints?: boolean
   keyZoneLabel?: string
+  bezelControls?: ReactNode
 }
 
 /**
@@ -30,6 +31,7 @@ export function FluteSurface({
   keyFocusOctave = win.startOctave,
   showKeyHints = true,
   keyZoneLabel,
+  bezelControls,
 }: FluteSurfaceProps) {
   const count = win.whites.length
   const zoneText = keyZoneLabel ?? formatKeyboardZoneRange(keyFocusOctave, win)
@@ -37,13 +39,19 @@ export function FluteSurface({
   return (
     <section className="fp-case fp-case-sao" data-surface="sao" aria-label="Sáo trúc đồng quê">
       <div className="fp-case-bar">
-        <span className="fp-case-title">Sáo Trúc Đồng Quê</span>
-        {showKeyHints && (
-          <span className="fp-key-zone-pill" data-focus-octave={keyFocusOctave}>
-            Phím máy tính: {zoneText} (Z / X đổi quãng)
-          </span>
-        )}
-        <span className="fp-case-range">{win.rangeLabel}</span>
+        <div className="fp-case-bar-left">
+          <span className="fp-bezel-rivet" aria-hidden="true" />
+          <span className="fp-case-title">Sáo trúc · Đồng quê</span>
+          {showKeyHints && (
+            <span className="fp-key-zone-pill" data-focus-octave={keyFocusOctave}>
+              Phím máy tính: {zoneText} (Z / X đổi quãng)
+            </span>
+          )}
+        </div>
+        <div className="fp-case-bar-right">
+          {bezelControls ?? <span className="fp-case-range">{win.rangeLabel}</span>}
+          <span className="fp-bezel-rivet" aria-hidden="true" />
+        </div>
       </div>
 
       <div className="fp-sao-stage">

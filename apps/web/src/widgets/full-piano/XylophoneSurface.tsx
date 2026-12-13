@@ -1,5 +1,5 @@
 import { MIDI_C4, noteColor, noteNameWithOctave } from '@vonhac/core'
-import { type CSSProperties, type RefObject, useId } from 'react'
+import { type CSSProperties, type ReactNode, type RefObject, useId } from 'react'
 import {
   type FullLabelMode,
   type FullOctaveWindow,
@@ -16,6 +16,7 @@ export interface XylophoneSurfaceProps {
   keyFocusOctave?: number
   showKeyHints?: boolean
   keyZoneLabel?: string
+  bezelControls?: ReactNode
 }
 
 /**
@@ -31,6 +32,7 @@ export function XylophoneSurface({
   keyFocusOctave = win.startOctave,
   showKeyHints = true,
   keyZoneLabel,
+  bezelControls,
 }: XylophoneSurfaceProps) {
   const uid = useId().replace(/:/g, '')
   const railGradId = `xylo-rail-${uid}`
@@ -44,13 +46,19 @@ export function XylophoneSurface({
       aria-label="Mộc cầm cầu vồng"
     >
       <div className="fp-case-bar">
-        <span className="fp-case-title">Mộc Cầm Cầu Vồng</span>
-        {showKeyHints && (
-          <span className="fp-key-zone-pill" data-focus-octave={keyFocusOctave}>
-            Phím máy tính: {zoneText} (Z / X đổi quãng)
-          </span>
-        )}
-        <span className="fp-case-range">{win.rangeLabel}</span>
+        <div className="fp-case-bar-left">
+          <span className="fp-bezel-rivet" aria-hidden="true" />
+          <span className="fp-case-title">Mộc cầm · Gỗ cầu vồng</span>
+          {showKeyHints && (
+            <span className="fp-key-zone-pill" data-focus-octave={keyFocusOctave}>
+              Phím máy tính: {zoneText} (Z / X đổi quãng)
+            </span>
+          )}
+        </div>
+        <div className="fp-case-bar-right">
+          {bezelControls ?? <span className="fp-case-range">{win.rangeLabel}</span>}
+          <span className="fp-bezel-rivet" aria-hidden="true" />
+        </div>
       </div>
 
       <div className="fp-xylo-stage">
