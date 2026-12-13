@@ -1,2 +1,8 @@
-export { beginDockPress, type DragKind, type DropTarget, registerDropTarget } from './drag'
+export {
+  beginDockPress,
+  type DragKind,
+  type DropTarget,
+  type JigsawPieceKind,
+  registerDropTarget,
+} from './drag'
 export { hearWritten, landingTick, placeAt, placeNext } from './place'

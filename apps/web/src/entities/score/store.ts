@@ -27,6 +27,42 @@ export interface Tool {
   rest: boolean
 }
 
+/** Reactive assembly state for the blank-sheet jigsaw workflow (view-only, not stored in Score v4). */
+export interface SheetAssembly {
+  hasStaff: boolean
+  hasClef: boolean
+  hasTimeSig: boolean
+  hasEndBar: boolean
+}
+
+export const FULL_ASSEMBLY: SheetAssembly = {
+  hasStaff: true,
+  hasClef: true,
+  hasTimeSig: true,
+  hasEndBar: true,
+}
+
+export const BLANK_ASSEMBLY: SheetAssembly = {
+  hasStaff: false,
+  hasClef: false,
+  hasTimeSig: false,
+  hasEndBar: false,
+}
+
+/** True if the score has any notes, hits, extra melodic tracks, or rhythm rows. */
+export function scoreHasContent(s: Score): boolean {
+  if (s.extraMelodies.length > 0 || s.rhythm.length > 0) return true
+  if (s.melody.bars.some((b) => b.length > 0)) return true
+  if (s.extraMelodies.some((m) => m.bars.some((b) => b.length > 0))) return true
+  if (s.rhythm.some((r) => r.bars.some((b) => b.length > 0))) return true
+  return false
+}
+
+/** True when staff, clef, and time signature are all assembled and ready for notes. */
+export function isAssemblyReady(a: SheetAssembly): boolean {
+  return a.hasStaff && a.hasClef && a.hasTimeSig
+}
+
 export interface EditorState {
   score: Score
   /** Library id of the open score. */
@@ -50,13 +86,15 @@ export interface EditorState {
    * edits never change it; `showStaff` clears it until the score is loaded again.
    */
   hideStaff: boolean
+  /** Blank-sheet jigsaw assembly state (existing songs open full; brand-new empty sheets start blank). */
+  assembly: SheetAssembly
 }
 
 const HISTORY = 100
 
 let state: EditorState = {
   score: newScoreFromPreset('lop1', {
-    bars: 12,
+    bars: 4,
     rhythmRows: 0,
     showLyrics: false,
     showNoteNames: true,
@@ -73,6 +111,7 @@ let state: EditorState = {
   canRedo: false,
   rev: 0,
   hideStaff: false,
+  assembly: BLANK_ASSEMBLY,
 }
 let past: Score[] = []
 let future: Score[] = []
@@ -226,7 +265,41 @@ export function loadScore(score: Score, id: string): void {
     muted: {},
     rev: state.rev + 1,
     hideStaff: isRhythmOnly(score),
+    assembly: scoreHasContent(score) ? FULL_ASSEMBLY : BLANK_ASSEMBLY,
   })
+}
+
+/** Toggle one blank-sheet assembly piece (setting clef/timesig/endbar automatically enables staff). */
+export function setAssemblyPiece(piece: keyof SheetAssembly, value = true): void {
+  const cur = state.assembly
+  const next: SheetAssembly = {
+    ...cur,
+    [piece]: value,
+    ...(value && piece !== 'hasStaff' ? { hasStaff: true } : {}),
+  }
+  if (
+    next.hasStaff === cur.hasStaff &&
+    next.hasClef === cur.hasClef &&
+    next.hasTimeSig === cur.hasTimeSig &&
+    next.hasEndBar === cur.hasEndBar
+  ) {
+    return
+  }
+  set({ assembly: next })
+}
+
+/** Assemble all sheet pieces immediately. */
+export function assembleAll(): void {
+  const cur = state.assembly
+  if (cur.hasStaff && cur.hasClef && cur.hasTimeSig && cur.hasEndBar) return
+  set({ assembly: FULL_ASSEMBLY })
+}
+
+/** Clear all sheet pieces back to a blank white page. */
+export function resetAssembly(): void {
+  const cur = state.assembly
+  if (!cur.hasStaff && !cur.hasClef && !cur.hasTimeSig && !cur.hasEndBar) return
+  set({ assembly: BLANK_ASSEMBLY })
 }
 
 /** Bring the staff back for the open score (until it is loaded again). */

@@ -61,21 +61,21 @@ export function scoreMetrics(gap = 20, over: Partial<ScoreMetrics> = {}): ScoreM
     clefW: 68 * k,
     keyAccW: 14 * k,
     sigW: 40 * k,
-    barPad: 12 * k,
-    endPad: 14 * k,
-    topPad: gap * 1.6,
-    bottomPad: gap * 2.3,
+    barPad: 26 * k,
+    endPad: 18 * k,
+    topPad: gap * 2.05,
+    bottomPad: gap * 2.65,
     lyricLaneH: gap * 1.3,
-    rhythmRowH: gap * 2.8,
-    systemGap: gap * 0.7,
-    stemLen: gap * 3.4,
-    rhythmStemLen: gap * 1.9,
-    headRx: gap * 0.58,
-    headRy: gap * 0.43,
-    beamThickness: gap * 0.4,
+    rhythmRowH: gap * 3.4,
+    systemGap: gap * 1.0,
+    stemLen: gap * 3.85,
+    rhythmStemLen: gap * 2.7,
+    headRx: gap * 0.65,
+    headRy: gap * 0.48,
+    beamThickness: gap * 0.48,
     beamGap: gap * 0.18,
-    headInset: gap * 0.58 + 1,
-    minCol: gap * 1.16 + gap * 0.35,
+    headInset: gap * 0.65 + 1.5,
+    minCol: gap * 1.3 + gap * 0.42,
     lyricFontPx: gap * 1.1,
     syllableFontPx: gap * 0.8,
     ...over,
@@ -396,7 +396,7 @@ function applyBeam<T extends ItemBase>(
   // Gently tame downward beam overhang when a downward-beamed group includes a low note below mid-staff.
   const effStemLen =
     !up && midY !== undefined && items.some((it) => it.y > midY)
-      ? Math.min(stemLen, m.gap * 2.85)
+      ? Math.min(stemLen, m.gap * 3.35)
       : stemLen
   const maxSlope = m.gap * 0.9
   let y1 = first.y + dir * effStemLen
@@ -848,7 +848,10 @@ export function layoutScore(score: Score, opts: ScoreLayoutOptions): ScoreLayout
       const ticks = capacityOf(score, b)
       const width = barWidths[bi] as number
       const targetInner = Math.max(c.natural, width - m.barPad * 2)
-      const fBar = c.natural > 0 ? targetInner / c.natural : 1
+      const slack = Math.max(0, targetInner - c.natural)
+      const leadPad = Math.min(m.gap * 1.35, slack * 0.18)
+      const effectiveInner = targetInner - leadPad * 1.35
+      const fBar = c.natural > 0 ? effectiveInner / c.natural : 1
       const knots = knotsOf(c, ticks, fBar)
       const inner = (knots[knots.length - 1] as { x: number }).x
       const bar: ScoreBarLayout = {
@@ -857,7 +860,7 @@ export function layoutScore(score: Score, opts: ScoreLayoutOptions): ScoreLayout
         page,
         x,
         width,
-        innerX: x + m.barPad,
+        innerX: x + m.barPad + leadPad,
         unit: inner / ticks,
         ticks,
         startTick: barStartTick(score, b),

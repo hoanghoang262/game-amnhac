@@ -130,7 +130,8 @@ describe('layoutScore: shape rules', () => {
     let s = newScoreFromPreset('lop3', { bars: 8, timeSig: '4/4', rhythmRows: 0 })
     for (let b = 0; b < 8; b++)
       for (let i = 0; i < 16; i++) s = must(insertScoreNote(s, b, i, { p: 64, d: 1 }))
-    expect(layoutScore(s, { width: 1920 }).barsPerSystem).toBe(3)
+    expect(layoutScore(s, { width: 1920 }).barsPerSystem).toBe(2)
+    expect(layoutScore(s, { width: 2100 }).barsPerSystem).toBe(3)
     expect(layoutScore(s, { width: 1920, barsPerSystem: 4 }).systems.length).toBeGreaterThan(2)
     const wide = layoutScore(s, { width: 4000 })
     expect(wide.barsPerSystem).toBe(4)
@@ -286,7 +287,7 @@ describe('vertical budget', () => {
     expect(L.systemsPerPage).toBe(1)
     expect(L.pages.every((p) => p.height <= 430)).toBe(true)
     expect(L.pages).toHaveLength(L.systems.length)
-    expect(L.metrics.rhythmRowH).toBeLessThanOrEqual(L.metrics.gap * 3.2)
+    expect(L.metrics.rhythmRowH).toBeLessThanOrEqual(L.metrics.gap * 3.5)
   })
 })
 
@@ -601,5 +602,64 @@ describe('V6 dynamic solfège clearance & zero downward-beam collision', () => {
       expect(L1.bars[b]?.x).toBeCloseTo(L0.bars[b]?.x ?? -1, 1)
       expect(L1.bars[b]?.width).toBeCloseTo(L0.bars[b]?.width ?? -1, 1)
     }
+  })
+})
+
+describe('V8 tall classical engraving & balanced bar spacing', () => {
+  it('uses tall melody stems (>= 3.7 * gap) and tall rhythm stems (>= 2.5 * gap)', () => {
+    let s = newScoreFromPreset('lop3', { bars: 4, rhythmRows: 1 })
+    s = must(insertScoreNote(s, 0, 0, { p: 64, d: 4 })) // E4 stem up
+    s = must(insertScoreNote(s, 0, 1, { p: 72, d: 4 })) // C5 stem down
+    s = must(setRhythmHit(s, 'r1', 0, 0, { d: 4 }))
+
+    const L = layoutScore(s, { width: 1200, gap: 20, scrollable: true })
+    const G = L.metrics.gap
+    const sys = L.systems[0] as (typeof L.systems)[number]
+    const nUp = sys.notes[0] as (typeof sys.notes)[number]
+    const nDown = sys.notes[1] as (typeof sys.notes)[number]
+    const hit = sys.hits[0] as (typeof sys.hits)[number]
+
+    expect(nUp.stemEndY).not.toBeNull()
+    expect(nDown.stemEndY).not.toBeNull()
+    expect(hit.stemEndY).not.toBeNull()
+    expect(nUp.y - (nUp.stemEndY as number)).toBeGreaterThanOrEqual(G * 3.7)
+    expect((nDown.stemEndY as number) - nDown.y).toBeGreaterThanOrEqual(G * 3.7)
+    expect(hit.y - (hit.stemEndY as number)).toBeGreaterThanOrEqual(G * 2.5)
+  })
+
+  it('keeps the first note well clear of the left barline (>= 1.3 * gap) and round-trips clicks', () => {
+    let s = newScoreFromPreset('lop1', { bars: 4, rhythmRows: 0 })
+    // Bar 0: 1 half note
+    s = must(insertScoreNote(s, 0, 0, { p: 64, d: 8 }))
+    // Bar 1: 2 quarter notes in 2/4
+    s = must(insertScoreNote(s, 1, 0, { p: 64, d: 4 }))
+    s = must(insertScoreNote(s, 1, 1, { p: 67, d: 4 }))
+    // Bar 2: 4 eighth notes in 2/4
+    for (let i = 0; i < 4; i++) s = must(insertScoreNote(s, 2, i, { p: 65, d: 2 }))
+
+    const L = layoutScore(s, { width: 1200, gap: 20, scrollable: true })
+    const G = L.metrics.gap
+    const sys = L.systems[0] as (typeof L.systems)[number]
+
+    for (const barIdx of [0, 1, 2]) {
+      const bar = L.bars[barIdx] as (typeof L.bars)[number]
+      const firstNote = sys.notes.find((n) => n.bar === barIdx && n.index === 0)
+      expect(firstNote).toBeDefined()
+      expect((firstNote?.x ?? 0) - bar.x).toBeGreaterThanOrEqual(G * 1.3)
+    }
+
+    // Sparse bar (1 note) gets extra leading inset vs a denser bar so it never hugs the left edge
+    const b0 = L.bars[0] as (typeof L.bars)[number]
+    const b2 = L.bars[2] as (typeof L.bars)[number]
+    expect(b0.innerX - b0.x).toBeGreaterThan(b2.innerX - b2.x)
+
+    // Hit testing and locateInSystem round-trip accurately with leadPad on bar.innerX
+    const b1n1 = sys.notes.find((n) => n.bar === 1 && n.index === 1) as (typeof sys.notes)[number]
+    expect(hitTestScore(L, 0, b1n1.x, b1n1.y)).toMatchObject({
+      kind: 'note',
+      bar: 1,
+      index: 1,
+    })
+    expect(locateInSystem(L, 0, b1n1.x, b1n1.y)).toMatchObject({ bar: 1, tick: 4 })
   })
 })

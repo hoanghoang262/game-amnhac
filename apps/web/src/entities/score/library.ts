@@ -15,7 +15,7 @@ import {
   writeIndex,
   writeScore,
 } from './persistence'
-import { getEditor, loadScore, subscribeEditor } from './store'
+import { getEditor, loadScore, resetAssembly, subscribeEditor } from './store'
 
 /**
  * The library session: the index (reactive), opening / adding / removing scores and the autosave
@@ -58,9 +58,20 @@ export function useLibrary(): ScoreLibraryIndex {
   )
 }
 
+function blankSheetScore(preset: ScorePreset = 'lop1', title?: string): Score {
+  return newScoreFromPreset(preset, {
+    ...(title !== undefined ? { title } : {}),
+    bars: 4,
+    rhythmRows: 0,
+    showLyrics: false,
+    showNoteNames: true,
+    decorTheme: 'meadow',
+  })
+}
+
 /**
  * Start of a session: read the index, import the old notebook library once, open the last score
- * (or the newest readable one, or a fresh Lớp 1 score).
+ * (or the newest readable one, or a fresh 4-bar blank Lớp 1 score).
  */
 export function initLibrary(e: Partial<LibraryEnv> = {}): void {
   env = { ...env, ...e }
@@ -78,13 +89,7 @@ export function initLibrary(e: Partial<LibraryEnv> = {}): void {
       return
     }
   }
-  const score = newScoreFromPreset('lop1', {
-    bars: 12,
-    rhythmRows: 0,
-    showLyrics: false,
-    showNoteNames: true,
-    decorTheme: 'meadow',
-  })
+  const score = blankSheetScore('lop1')
   const id = newScoreId(idx, env.now(), env.seed())
   writeScore(env.kv, id, score)
   idx = { ...touchItem(idx, id, score, env.now()), currentId: id }
@@ -123,15 +128,14 @@ export function addAndOpen(score: Score): string {
 }
 
 export function newFromPreset(preset: ScorePreset): string {
-  return addAndOpen(
-    newScoreFromPreset(preset, {
-      bars: 12,
-      rhythmRows: 0,
-      showLyrics: false,
-      showNoteNames: true,
-      decorTheme: 'meadow',
-    }),
-  )
+  return addAndOpen(blankSheetScore(preset))
+}
+
+/** Create and open a fresh 4-bar blank white page with BLANK_ASSEMBLY ready for drag-and-drop. */
+export function newBlankScore(title?: string): string {
+  const id = addAndOpen(blankSheetScore('lop1', title))
+  resetAssembly()
+  return id
 }
 
 /** Open a stored score. Returns the parse error, or null on success. */

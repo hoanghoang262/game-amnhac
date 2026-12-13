@@ -6,13 +6,15 @@ import {
   addAndOpen,
   getLibrary,
   initLibrary,
+  newBlankScore,
+  newFromPreset,
   openStored,
   removeStored,
   saveNow,
   startAutosave,
 } from './library'
 import { byNewest, type KV, readIndex, readScore } from './persistence'
-import { commit, getEditor } from './store'
+import { BLANK_ASSEMBLY, commit, getEditor } from './store'
 
 vi.mock('@/shared/lib/toast', () => ({ showToast: vi.fn() }))
 
@@ -55,14 +57,33 @@ beforeEach(() => {
 })
 
 describe('score library', () => {
-  it('an empty storage starts with one fresh Lớp 1 score, saved and current', () => {
+  it('an empty storage starts with one fresh 4-bar blank Lớp 1 score, saved and current', () => {
     initLibrary(env)
     const idx = getLibrary()
     expect(idx.items).toHaveLength(1)
     expect(idx.currentId).toBe(getEditor().id)
     expect(getEditor().score.preset).toBe('lop1')
+    expect(getEditor().score.melody.bars).toHaveLength(4)
+    expect(getEditor().score.rhythm).toHaveLength(0)
+    expect(getEditor().assembly).toEqual(BLANK_ASSEMBLY)
     expect(data.has(`${SCORE_KEY_PREFIX}${getEditor().id}`)).toBe(true)
     expect(readIndex(kv).migrated).toBe(true)
+  })
+
+  it('newBlankScore and newFromPreset open a fresh 4-bar blank white sheet with BLANK_ASSEMBLY', () => {
+    initLibrary(env)
+    const id1 = newBlankScore('Trang chưa đặt tên')
+    expect(getEditor().id).toBe(id1)
+    expect(getEditor().score.title).toBe('Trang chưa đặt tên')
+    expect(getEditor().score.melody.bars).toHaveLength(4)
+    expect(getEditor().score.rhythm).toHaveLength(0)
+    expect(getEditor().assembly).toEqual(BLANK_ASSEMBLY)
+
+    const id2 = newFromPreset('lop2')
+    expect(getEditor().id).toBe(id2)
+    expect(getEditor().score.preset).toBe('lop2')
+    expect(getEditor().score.melody.bars).toHaveLength(4)
+    expect(getEditor().assembly).toEqual(BLANK_ASSEMBLY)
   })
 
   it('imports the old notebook pages once (v2 -> v3) and keeps the old key untouched', () => {

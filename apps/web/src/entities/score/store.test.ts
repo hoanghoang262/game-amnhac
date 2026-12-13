@@ -1,13 +1,20 @@
-import { insertScoreNote, newScoreFromPreset } from '@vonhac/core'
+import { addMelodyTrack, insertScoreNote, newScoreFromPreset } from '@vonhac/core'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   apply,
+  assembleAll,
+  BLANK_ASSEMBLY,
   commit,
+  FULL_ASSEMBLY,
   getEditor,
+  isAssemblyReady,
   loadScore,
   onEditorFx,
   redo,
+  resetAssembly,
+  scoreHasContent,
   select,
+  setAssemblyPiece,
   setTool,
   toolTicks,
   undo,
@@ -88,5 +95,51 @@ describe('editor store', () => {
     expect(toolTicks(getEditor().tool)).toBe(6)
     setTool({ base: 8, dot: false })
     expect(toolTicks(getEditor().tool)).toBe(8)
+  })
+
+  it('blank-sheet assembly: empty scores load BLANK_ASSEMBLY; content scores load FULL_ASSEMBLY', () => {
+    const empty = newScoreFromPreset('lop1', { bars: 4, rhythmRows: 0 })
+    expect(scoreHasContent(empty)).toBe(false)
+    loadScore(empty, 'blank')
+    expect(getEditor().assembly).toEqual(BLANK_ASSEMBLY)
+    expect(isAssemblyReady(getEditor().assembly)).toBe(false)
+
+    // Setting clef automatically ensures staff is enabled without adding undo history
+    setAssemblyPiece('hasClef', true)
+    expect(getEditor().assembly).toEqual({
+      hasStaff: true,
+      hasClef: true,
+      hasTimeSig: false,
+      hasEndBar: false,
+    })
+    expect(getEditor().canUndo).toBe(false)
+    expect(isAssemblyReady(getEditor().assembly)).toBe(false)
+
+    setAssemblyPiece('hasTimeSig', true)
+    expect(isAssemblyReady(getEditor().assembly)).toBe(true)
+
+    resetAssembly()
+    expect(getEditor().assembly).toEqual(BLANK_ASSEMBLY)
+
+    assembleAll()
+    expect(getEditor().assembly).toEqual(FULL_ASSEMBLY)
+
+    // A score with a melody note, extra melody, or rhythm row loads FULL_ASSEMBLY immediately
+    const withMelodyNote = insertScoreNote(empty, 0, 0, { p: 64, d: 4 })
+    if (!withMelodyNote.ok) throw new Error(withMelodyNote.reason)
+    expect(scoreHasContent(withMelodyNote.score)).toBe(true)
+    loadScore(withMelodyNote.score, 'mel')
+    expect(getEditor().assembly).toEqual(FULL_ASSEMBLY)
+
+    const withExtra = addMelodyTrack(empty, 'sao')
+    if (!withExtra.ok) throw new Error(withExtra.reason)
+    expect(scoreHasContent(withExtra.score)).toBe(true)
+    loadScore(withExtra.score, 'extra')
+    expect(getEditor().assembly).toEqual(FULL_ASSEMBLY)
+
+    const withRhythm = newScoreFromPreset('lop1', { bars: 4, rhythmRows: 1 })
+    expect(scoreHasContent(withRhythm)).toBe(true)
+    loadScore(withRhythm, 'rhy')
+    expect(getEditor().assembly).toEqual(FULL_ASSEMBLY)
   })
 })
