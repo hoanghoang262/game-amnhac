@@ -140,17 +140,17 @@ export function Flags({
   const dir = it.stemUp ? 1 : -1
   const out = []
   for (let k = 0; k < count; k++) {
-    const y0 = it.stemEndY + dir * k * G * 0.75
-    out.push(
-      <path
-        key={k}
-        className="ink-stroke"
-        fill="none"
-        strokeWidth={2.4}
-        strokeLinecap="round"
-        d={`M${it.stemX} ${y0}c${G * 0.1} ${dir * G * 0.6} ${G * 0.75} ${dir * G * 0.7} ${G * 0.6} ${dir * G * 1.6}`}
-      />,
-    )
+    const y0 = it.stemEndY + dir * k * G * 0.58
+    const x0 = it.stemX - 0.9
+    // Graceful classical calligraphic filled SVG flag path (Bravura-inspired taper for up & down stems)
+    const d = [
+      `M ${x0} ${y0}`,
+      `C ${x0 + G * 0.08} ${y0 + dir * G * 0.42}, ${x0 + G * 0.86} ${y0 + dir * G * 0.62}, ${x0 + G * 0.72} ${y0 + dir * G * 1.48}`,
+      `C ${x0 + G * 0.66} ${y0 + dir * G * 1.72}, ${x0 + G * 0.44} ${y0 + dir * G * 1.92}, ${x0 + G * 0.34} ${y0 + dir * G * 1.84}`,
+      `C ${x0 + G * 0.62} ${y0 + dir * G * 1.34}, ${x0 + G * 0.5} ${y0 + dir * G * 0.88}, ${x0} ${y0 + dir * G * 0.48}`,
+      'Z',
+    ].join(' ')
+    out.push(<path key={k} className="ink-fill" d={d} />)
   }
   return <>{out}</>
 }

@@ -8,7 +8,6 @@ import { type ScorePageInfo, ScoreView } from '@/widgets/score-view'
 import { StageMode } from '@/widgets/stage-mode'
 import { Toolbox, type ToolboxTabId } from '@/widgets/toolbox'
 import { type StudioMode, TopBar } from '@/widgets/top-bar'
-import { TransportBar } from '@/widgets/transport-bar'
 import './classroom.css'
 
 export interface ClassroomProps {
@@ -23,13 +22,13 @@ export interface ClassroomProps {
 }
 
 /**
- * V6 Behavior-First Storybook Creative Studio Shell (Full-Height 2-Row Grid):
- * - Row 1 (`56px`): TopBar (`Sáng tác` | `Nhạc cụ` | `Thư viện`, Undo/Redo, Trình chiếu, ☰ Menu)
- * - Row 2 (`1fr`, 56px -> 100dvh):
- *   * Compose Mode: Full-Height 3-Tab Push Sidebar (`76px` <-> `304px`, slide-over drawer `<=900px`)
- *     + Scrollable Spiral Notebook Stage with Unified Opaque Sticky Header & Inline Note Ribbon
- *     + Always-Visible Stage-Anchored Floating Playback Capsule inside Col 2 ONLY (ZERO bottom piano!).
- *   * Mode 2 (`Nhạc cụ`): Authentic 5-surface multi-instrument playground.
+ * V8 Jigsaw Storybook Creative Studio Shell (Full-Height 2-Row Grid):
+ * - Row 1 (`66px`): TopBar (`Sáng tác` | `Nhạc cụ` | `Thư viện`, Undo/Redo, Lưu, Trình chiếu, ☰ Menu)
+ * - Row 2 (`minmax(0, 1fr)`, 66px -> 100dvh):
+ *   * Compose Mode: Honey-Oak Wooden Jigsaw Tray (`72px` collapsed <-> `258px` expanded, slide-over `<=900px`)
+ *     + Crisp Pure-White Spiral Storybook Sheet (blank-sheet drag-and-drop assembly + phrase playback)
+ *     + Always-Visible Stage-Anchored Floating Playback Capsule with "Dừng từng câu".
+ *   * Mode 2 (`Nhạc cụ`): Interactive multi-instrument playground.
  *   * Mode 3 (`Thư viện`): Storybook Library Gallery.
  * - Fullscreen Stage / TV Presentation Overlay (`Trình chiếu`).
  */
@@ -58,7 +57,7 @@ export function Classroom({
   const handleToggleMobileToolbox = () => {
     setMobileToolboxOpen((wasOpen) => {
       const next = !wasOpen
-      if (next && openTab === null) onOpenTab('band')
+      if (next && openTab === null) onOpenTab('build')
       if (!next) onOpenTab(null)
       return next
     })
@@ -114,7 +113,6 @@ export function Classroom({
           />
           <main className="studio-stage cr-stage">
             <ScoreView svgExportRef={svgExportRef} />
-            <TransportBar />
           </main>
         </div>
       )}

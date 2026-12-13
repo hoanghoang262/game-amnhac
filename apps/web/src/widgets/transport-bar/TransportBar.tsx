@@ -5,10 +5,12 @@ import { commit, getEditor, useEditor } from '@/entities/score'
 import {
   setLiveBpm,
   setLoop,
+  setPauseByPhrase,
   subscribePlayhead,
   togglePlay,
   usePlayback,
 } from '@/features/playback'
+import { showToast } from '@/shared/lib/toast'
 import { setPrefs, usePrefs } from '@/shared/settings/prefs'
 import { Icon } from '@/shared/ui'
 import './transport-bar.css'
@@ -62,14 +64,31 @@ function RabbitSvg() {
   )
 }
 
+function PhrasePauseSvg() {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      width={18}
+      height={18}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 5.5h5.5M3 10h5.5M3 14.5h4" />
+      <rect x="11.5" y="4.5" width="2.2" height="11" rx="1" fill="currentColor" stroke="none" />
+      <rect x="15.3" y="4.5" width="2.2" height="11" rx="1" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
 /**
- * V6 Stage-Anchored Always-Visible Floating Playback Capsule (Col 2 bottom ONLY).
- * 1 Home for ALL playback controls:
- * - Play / Stop (always visible, NEVER hides during Play!)
- * - Tempo slider (custom SVG Turtle/Rabbit) + BPM
- * - Loop toggle
- * - Metronome toggle (`Nhịp máy`, moved here from PaperHeader & SettingsTab)
- * - Live `Ô X / Y` bar readout updated via `subscribePlayhead` DOM ref (0 React renders/beat)
+ * V8 Reusable Playback Transport Bar (with glossy 3D red Play / "▶ Câu N" button,
+ * tempo slider, Loop, "Dừng từng câu", Metronome, and live `Ô X / Y` readout).
+ * Note: In Compose mode, playback controls are mounted cleanly in the top PaperHeader
+ * so ZERO floating capsule blocks the bottom of the music sheet!
  */
 export function TransportBar() {
   const bpm = useEditor((s) => s.score.bpm)
@@ -80,6 +99,9 @@ export function TransportBar() {
   const pickup = useEditor((s) => hasPickup(s.score))
   const playing = usePlayback((p) => p.playing)
   const loop = usePlayback((p) => p.loop)
+  const pauseByPhrase = usePlayback((p) => p.pauseByPhrase)
+  const phraseIndex = usePlayback((p) => p.phraseIndex)
+  const pausedAfterPhrase = usePlayback((p) => p.pausedAfterPhrase)
   const prefs = usePrefs()
 
   const barCounterRef = useRef<HTMLSpanElement>(null)
@@ -109,10 +131,19 @@ export function TransportBar() {
     })
   }, [])
 
+  useEffect(() => {
+    if (pauseByPhrase && pausedAfterPhrase !== null && !playing) {
+      showToast(`Hết Câu ${pausedAfterPhrase + 1} · bấm Phát để nghe Câu ${phraseIndex + 1}`, 2800)
+    }
+  }, [pauseByPhrase, pausedAfterPhrase, phraseIndex, playing])
+
   const onTempo = (nextBpm: number) => {
     commit(setBpm(getEditor().score, nextBpm), { history: false })
     setLiveBpm(nextBpm)
   }
+
+  const waitingNextPhrase = !playing && pauseByPhrase && pausedAfterPhrase !== null
+  const playText = playing ? 'Dừng' : waitingNextPhrase ? `Câu ${phraseIndex + 1}` : 'Phát'
 
   return (
     <div
@@ -126,13 +157,14 @@ export function TransportBar() {
           type="button"
           className="play-btn tbar-tip"
           data-playing={playing ? 'true' : 'false'}
+          data-next-phrase={waitingNextPhrase ? 'true' : undefined}
           data-tip={playing ? 'Dừng (Space)' : 'Phát nhạc (Space)'}
           aria-label={playing ? 'Dừng' : 'Phát'}
           title={playing ? 'Dừng (Space)' : 'Phát nhạc (Space)'}
           onClick={togglePlay}
         >
           <Icon name={playing ? 'dung' : 'phat'} size={22} />
-          <span>{playing ? 'Dừng' : 'Phát'}</span>
+          <span>{playText}</span>
         </button>
 
         <div className="tbar-tempo tbar-tip" data-tip="Tốc độ nhịp" title="Tốc độ nhịp">
@@ -171,6 +203,19 @@ export function TransportBar() {
         >
           <Icon name="lap-lai" size={20} />
           <span className="tbar-chip-label">Lặp</span>
+        </button>
+
+        <button
+          type="button"
+          className="tbar-chip tbar-phrase-chip tbar-tip"
+          data-tip="Dừng tự động sau mỗi câu 4 ô"
+          aria-label="Dừng từng câu"
+          aria-pressed={pauseByPhrase}
+          title="Dừng từng câu"
+          onClick={() => setPauseByPhrase(!pauseByPhrase)}
+        >
+          <PhrasePauseSvg />
+          <span className="tbar-chip-label">Dừng từng câu</span>
         </button>
 
         <button
