@@ -7,7 +7,7 @@ const lyricsOf = (s: Record<string, unknown>, verse: number) =>
     .map((n) => n.lyric?.[verse] ?? '_')
 
 test.describe('lyrics', () => {
-  test('enabling Lời bài hát reveals lyric lanes; space moves on and Backspace goes back', async ({
+  test('enabling Hiện lời bài hát reveals lyric lanes; space moves on and Backspace goes back', async ({
     app: p,
   }) => {
     // Blank score has ZERO lyric lanes by default
@@ -16,9 +16,9 @@ test.describe('lyrics', () => {
     await p.keyboard.press('Shift+Digit2') // eighth
     for (const [i, m] of [60, 62, 64, 65].entries()) await clickStaff(p, 0, m, 0.2 + i * 0.2)
 
-    // Enable Lời bài hát in Trang trí flyout
+    // Enable Hiện lời bài hát in Lời & Vẽ sidebar tab (Lời hát sub-tab is default)
     await p.locator('.tbx-rail-btn[data-tbx-tab="decor"]').click()
-    await p.getByRole('switch', { name: 'Lời bài hát' }).click()
+    await p.getByRole('switch', { name: 'Hiện lời bài hát' }).click()
     await p.keyboard.press('Escape')
 
     const head = await p.locator('[data-n="0:0"] .head').boundingBox()
@@ -38,7 +38,7 @@ test.describe('lyrics', () => {
 
   test.describe('with a song', () => {
     test.use({ seed: demoSeed() })
-    test('a whole verse typed in Trang trí flyout fills one syllable per note', async ({
+    test('a whole verse typed in Lời & Vẽ sidebar fills one syllable per note', async ({
       app: p,
     }) => {
       await p.locator('.tbx-rail-btn[data-tbx-tab="decor"]').click()

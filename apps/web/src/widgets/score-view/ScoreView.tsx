@@ -48,12 +48,11 @@ import {
 import { DecorLayer, useDecorTool } from '@/features/canvas-decor'
 import { hearSelected, NoteHandle, setPitch } from '@/features/edit-note'
 import { LyricInput, type LyricSlot } from '@/features/lyrics-edit'
-import { useRecording } from '@/features/piano-record'
 import { type DragKind, landingTick, placeAt, registerDropTarget } from '@/features/place-note'
 import { getPlayback, play, setRange, subscribePlayhead, usePlayback } from '@/features/playback'
 import { addRow, setInstrument, snapTick, tapRhythm } from '@/features/rhythm-edit'
 import { ART } from '@/shared/assets/art'
-import { melodyMeta } from '@/shared/lib/bandMeta'
+import { melodyMeta, percMeta } from '@/shared/lib/bandMeta'
 import { usePrefs } from '@/shared/settings/prefs'
 import { Icon, InstrumentArt } from '@/shared/ui'
 import { clearTextCache, type Fit, fitScore, fitScrollableScore, G, type ZoomPreset } from './fit'
@@ -82,7 +81,9 @@ export interface ScoreViewProps {
 }
 
 const PAD = 14
-const LANE_COL_W = 104
+const LANE_COL_W_DESKTOP = 108
+const LANE_COL_W_COMPACT = 68
+const SCROLL_TOP_PAD_PX = 44
 
 /** True when a verse-0 lyric syllable duplicates the note's Vietnamese solfège name (including Fa/Pha). */
 function matchesNoteSolfege(lyric: string | undefined, midi: number): boolean {
@@ -94,7 +95,17 @@ function matchesNoteSolfege(lyric: string | undefined, midi: number): boolean {
 }
 
 type Ghost =
-  | { kind: 'note'; x: number; y: number; p: number; rest: boolean; ledgers: number[] }
+  | {
+      kind: 'note'
+      x: number
+      y: number
+      p: number
+      rest: boolean
+      ledgers: number[]
+      staffTopY: number
+      staffLeft: number
+      staffRight: number
+    }
   | { kind: 'slot'; x: number; y: number; w: number }
   | { kind: 'lane'; x: number; y: number }
   | null
@@ -141,10 +152,11 @@ function SpiralBinding() {
 }
 
 /**
- * The V5 Storybook Spiral Notebook Stage:
- * - Default mode: continuous vertical scrolling showing 2–3 full systems immediately,
- *   multi-instrument simultaneous band staves, pure engraved noteheads with smooth solfège
- *   below each melodic staff, DecorLayer behind the staff, quiet paper header & left lane badges.
+ * The V6 Behavior-First Spiral Notebook Stage:
+ * - Default mode: continuous vertical scrolling with ONE opaque 58px sticky header + inline Note Ribbon,
+ *   every-system instrument identity chips, zero-collision engraving (dynamic solfège clearance,
+ *   hover NameTag above notehead, smart NoteHandle above staff), harmonized pitch-colored solfège,
+ *   and clean 1-line textbook percussion rows.
  * - Paginated mode (`paginated={true}`): large-legibility Stage/TV presentation view.
  */
 export function ScoreView({
@@ -163,7 +175,6 @@ export function ScoreView({
   const focusMode = useEditor((s) => s.focusMode)
   const hideStaff = useEditor((s) => s.hideStaff)
   const playing = usePlayback((p) => p.playing)
-  const recording = useRecording()
   const decorTool = useDecorTool()
   const big = usePrefs().staffZoom > 1
 
@@ -174,15 +185,20 @@ export function ScoreView({
   const fxRef = useRef<HTMLDivElement>(null)
   const playheadRef = useRef<HTMLDivElement>(null)
 
-  const [size, setSize] = useState({ w: 0, h: 0, vh: 720 })
+  const [size, setSize] = useState({ w: 0, h: 0, vh: 720, laneColW: LANE_COL_W_DESKTOP })
   const [fontsTick, setFontsTick] = useState(0)
   const [zoom, setZoom] = useState<ZoomPreset>('medium')
   const [ghost, setGhost] = useState<Ghost>(null)
   const [lyric, setLyric] = useState<LyricSlot | null>(null)
   const [barMenu, setBarMenu] = useState<{ bar: number; left: number; top: number } | null>(null)
-  const [pitchDrag, setPitchDrag] = useState<{ y: number; p: number; trackId?: string } | null>(
-    null,
-  )
+  const [pitchDrag, setPitchDrag] = useState<{
+    y: number
+    p: number
+    trackId?: string
+    staffTopY: number
+    staffLeft: number
+    staffRight: number
+  } | null>(null)
   const lastBar = useRef<number | null>(null)
   const lastSystem = useRef<number>(-1)
 
@@ -195,20 +211,25 @@ export function ScoreView({
     if (!el) return
     const measure = () => {
       const r = el.getBoundingClientRect()
-      const laneReserve = showLaneColumn ? LANE_COL_W : 0
+      const compact = window.innerWidth <= 900
+      const laneColW = compact ? LANE_COL_W_COMPACT : LANE_COL_W_DESKTOP
+      const laneReserve = showLaneColumn ? laneColW : 0
       if (paginated) {
         setSize({
           w: Math.max(320, r.width - 80 - laneReserve),
           h: Math.max(180, r.height - 64),
           vh: window.innerHeight,
+          laneColW,
         })
       } else {
-        // .notebook-sheet is centered inside .sv-stage (24px horizontal pad each side), capped at 1440px
-        const sheetW = Math.min(Math.max(320, r.width - 48), 1440)
+        const horizPad = compact ? 16 : 44
+        const innerPad = compact ? 24 : 52
+        const sheetW = Math.min(Math.max(320, r.width - horizPad), 1640)
         setSize({
-          w: Math.max(320, sheetW - 56 - laneReserve),
+          w: Math.max(300, sheetW - innerPad - laneReserve),
           h: Math.max(180, r.height - 24),
           vh: window.innerHeight,
+          laneColW,
         })
       }
     }
@@ -289,14 +310,14 @@ export function ScoreView({
   const barHiMapRef = useRef<Map<number, Element>>(new Map())
   const noteMapRef = useRef<Map<string, Element>>(new Map())
   const hitMapRef = useRef<Map<string, { x: number; y: number; inst: PercId }>>(new Map())
-  const badgeMapRef = useRef<Map<string, HTMLElement>>(new Map())
+  const badgeMapRef = useRef<Map<string, HTMLElement[]>>(new Map())
 
   const rebuildDomCaches = useCallback(() => {
     const canvas = canvasRef.current
     const barMap = new Map<number, Element>()
     const noteMap = new Map<string, Element>()
     const hitMap = new Map<string, { x: number; y: number; inst: PercId }>()
-    const badgeMap = new Map<string, HTMLElement>()
+    const badgeMap = new Map<string, HTMLElement[]>()
 
     if (canvas) {
       for (const el of canvas.querySelectorAll('.bar-hi[data-hi]')) {
@@ -319,7 +340,10 @@ export function ScoreView({
     if (stageRef.current) {
       for (const el of stageRef.current.querySelectorAll<HTMLElement>('[data-track-badge]')) {
         const id = el.dataset.trackBadge
-        if (id) badgeMap.set(id, el)
+        if (!id) continue
+        const list = badgeMap.get(id)
+        if (list) list.push(el)
+        else badgeMap.set(id, [el])
       }
     }
     barHiMapRef.current = barMap
@@ -353,7 +377,7 @@ export function ScoreView({
     let burstCursor = 0
     const soundingCounts = new Map<string, number>()
 
-    // Pre-allocated pool of 6 lightweight burst rings (zero DOM create/remove or SVG cloneNode per beat!)
+    // Pre-allocated pool of 6 lightweight burst rings (zero DOM create/remove per beat!)
     const pool: HTMLDivElement[] = []
     if (fxRef.current) {
       for (let i = 0; i < 6; i++) {
@@ -369,10 +393,13 @@ export function ScoreView({
       const next = Math.max(0, prev + delta)
       soundingCounts.set(trackId, next)
       if (prev > 0 === next > 0) return
-      const badge = badgeMapRef.current.get(trackId)
-      if (!badge) return
-      if (next > 0) badge.dataset.sounding = 'true'
-      else badge.removeAttribute('data-sounding')
+      const badges = badgeMapRef.current.get(trackId)
+      if (!badges) return
+      const curSys = String(Math.max(0, lastSystem.current))
+      for (const badge of badges) {
+        if (next > 0 && badge.dataset.sysBadge === curSys) badge.dataset.sounding = 'true'
+        else if (badge.hasAttribute('data-sounding')) badge.removeAttribute('data-sounding')
+      }
     }
 
     const unsub = subscribePlayhead((ev) => {
@@ -388,9 +415,9 @@ export function ScoreView({
           const sc = scrollRef.current
           const sysLayout = layout?.systems[barLayout.system]
           if (sc && sysLayout && fit) {
-            const top = Math.max(0, sysLayout.y * fit.s - 18)
-            const bottom = (sysLayout.y + sysLayout.height) * fit.s
-            if (top < sc.scrollTop || bottom > sc.scrollTop + sc.clientHeight) {
+            const top = Math.max(0, sysLayout.y * fit.s)
+            const bottom = SCROLL_TOP_PAD_PX + (sysLayout.y + sysLayout.height) * fit.s
+            if (top < sc.scrollTop || bottom > sc.scrollTop + sc.clientHeight - 72) {
               sc.scrollTo({ top, behavior: reduced() ? 'auto' : 'smooth' })
             }
           }
@@ -407,8 +434,8 @@ export function ScoreView({
         for (const el of noteMapRef.current.values()) {
           if (el.hasAttribute('data-on')) el.removeAttribute('data-on')
         }
-        for (const el of badgeMapRef.current.values()) {
-          el.removeAttribute('data-sounding')
+        for (const list of badgeMapRef.current.values()) {
+          for (const el of list) el.removeAttribute('data-sounding')
         }
         if (beam && beamVisible) {
           beam.style.opacity = '0'
@@ -445,7 +472,7 @@ export function ScoreView({
         }
       }
 
-      // Dance left instrument badge (only on 0 <-> >0 transitions)
+      // Dance left instrument badge across all systems (only on 0 <-> >0 transitions)
       if (!e.rest) {
         setTrackSounding(e.track, ev.kind === 'on' ? 1 : -1)
       }
@@ -460,7 +487,7 @@ export function ScoreView({
         return
       }
 
-      // Percussion hit pulse using pooled GPU ring (zero DOM alloc / zero SVG clone!)
+      // Percussion hit pulse using pooled GPU ring (100% compositor transform/opacity, zero style mutation!)
       if (ev.kind !== 'on' || e.rest || reduced() || !fit || pool.length === 0) return
       const hit = hitMapRef.current.get(`${e.track}:${e.bar}:${e.index}`)
       if (!hit) return
@@ -470,8 +497,8 @@ export function ScoreView({
       const cy = Math.round(hit.y * fit.s - 14)
       fx.animate(
         [
-          { transform: `translate3d(${cx}px, ${cy}px, 0) scale(0.75)`, opacity: 0.88 },
-          { transform: `translate3d(${cx}px, ${cy - 8}px, 0) scale(1.45)`, opacity: 0 },
+          { transform: `translate3d(${cx}px, ${cy}px, 0) scale(0.7)`, opacity: 0.9 },
+          { transform: `translate3d(${cx}px, ${cy}px, 0) scale(1.65)`, opacity: 0 },
         ],
         { duration: 240, easing: 'ease-out' },
       )
@@ -557,7 +584,8 @@ export function ScoreView({
         const sys = layout.systems[h.system] as ScoreSystemLayout
         const tid = h.trackId ?? 'melody'
         const em = h.trackId ? sys.extraMelodies.find((x) => x.id === h.trackId) : undefined
-        const bottomY = em ? em.staff.bottomY : sys.staff.bottomY
+        const staff = em ? em.staff : sys.staff
+        const bottomY = staff.bottomY
         const land = landingTick(s, h.bar, h.tick, tid)
         const x = bar.innerX + m.headInset + barTickX(bar, land.tick)
         const t = getEditor().tool
@@ -571,6 +599,9 @@ export function ScoreView({
           p: h.pitch,
           rest,
           ledgers: rest ? [] : ledgerSteps(step).map((st) => bottomY - (st * G) / 2),
+          staffTopY: staff.topY,
+          staffLeft: staff.left,
+          staffRight: staff.right,
         }
       }
       if (h.kind === 'rhythm') {
@@ -582,7 +613,7 @@ export function ScoreView({
           return {
             kind: 'slot',
             x: bar.x,
-            y: rl.top + G * 0.25,
+            y: rl.top + G * 0.2,
             w: sys.staff.right - sys.header.startX,
           }
         }
@@ -591,7 +622,7 @@ export function ScoreView({
         const t = snapTick(capacityOf(s, h.bar), h.tick, dd)
         const x0 = bar.innerX + m.headInset + barTickX(bar, t) - G * 0.7
         const x1 = bar.innerX + m.headInset + barTickX(bar, Math.min(bar.ticks, t + dd)) - G * 0.7
-        return { kind: 'slot', x: x0, y: rl.top + G * 0.25, w: Math.max(G * 1.2, x1 - x0) }
+        return { kind: 'slot', x: x0, y: rl.top + G * 0.2, w: Math.max(G * 1.2, x1 - x0) }
       }
       if (h.kind === 'lyric') {
         const sys = layout.systems[h.system] as ScoreSystemLayout
@@ -672,9 +703,20 @@ export function ScoreView({
               x.index === (pr.hit as { index: number }).index,
           )
           if (t && n && n.p !== null) {
-            const bottomY = em ? em.staff.bottomY : sys.staff.bottomY
-            const y = bottomY - (t.step * G) / 2
-            setPitchDrag((cur) => (cur && cur.p === t.midi ? cur : { y, p: t.midi, trackId: tid }))
+            const staff = em ? em.staff : sys.staff
+            const y = staff.bottomY - (t.step * G) / 2
+            setPitchDrag((cur) =>
+              cur && cur.p === t.midi
+                ? cur
+                : {
+                    y,
+                    p: t.midi,
+                    trackId: tid,
+                    staffTopY: staff.topY,
+                    staffLeft: staff.left,
+                    staffRight: staff.right,
+                  },
+            )
           }
         }
       }
@@ -712,7 +754,7 @@ export function ScoreView({
     if (e.pointerType !== 'touch') setGhost(ghostFor(hitAt(e.clientX, e.clientY)))
   }
 
-  // drop target for drags from the toolbox
+  // drop target for drags from the Note Ribbon
   useEffect(() => {
     if (paginated) return
     return registerDropTarget({
@@ -752,6 +794,14 @@ export function ScoreView({
     return n
   }, [score.rhythm])
 
+  const emptyExtraIds = useMemo(() => {
+    const set = new Set<string>()
+    for (const em of score.extraMelodies) {
+      if (em.bars.every((b) => b.length === 0)) set.add(em.id)
+    }
+    return set
+  }, [score.extraMelodies])
+
   const isEmptyScore = totalNotes === 0 && totalHits === 0
   const normalBars = barCount(score) - (hasPickup(score) ? 1 : 0)
 
@@ -781,10 +831,9 @@ export function ScoreView({
   const pxH = fit.pageH * s
   const decorActive = !paginated && decorTool.mode !== 'off'
 
-  // Compute System 1 lane header badge positions for the quiet left margin column
+  // Compute left instrument identity chips for EVERY system in pg.systems (zero mystery lanes on scroll!)
   const laneBadges: LaneBadgeItem[] = []
-  const sys0 = pg?.systems[0]
-  if (showLaneColumn && sys0) {
+  if (showLaneColumn && pg) {
     const primaryTrackId =
       layout.focusedTrackId && layout.focusedTrackId !== 'melody' ? layout.focusedTrackId : 'melody'
     const primaryInst =
@@ -792,55 +841,75 @@ export function ScoreView({
         ? score.melody.instrument
         : (score.extraMelodies.find((em) => em.id === primaryTrackId)?.instrument ??
           score.melody.instrument)
-    laneBadges.push({
-      id: primaryTrackId,
-      kind: 'melody',
-      instrument: primaryInst,
-      topPx: (sys0.staff.topY + 2 * G) * s,
-      isPrimary: primaryTrackId === 'melody',
-    })
-    for (const em of sys0.extraMelodies) {
+    for (const sys of pg.systems) {
       laneBadges.push({
-        id: em.id,
+        key: `${sys.index}:${primaryTrackId}`,
+        sysIndex: sys.index,
+        id: primaryTrackId,
         kind: 'melody',
-        instrument: em.instrument,
-        topPx: (em.staff.topY + 2 * G) * s,
-        isPrimary: false,
+        instrument: primaryInst,
+        topPx: (sys.staff.topY + 2 * G) * s,
+        isPrimary: primaryTrackId === 'melody',
       })
-    }
-    for (const rl of sys0.rhythmRows) {
-      laneBadges.push({
-        id: rl.rowId,
-        kind: 'rhythm',
-        instrument: rl.instrument,
-        topPx: (rl.top + rl.height * 0.5) * s,
-        isPrimary: false,
-      })
+      for (const em of sys.extraMelodies) {
+        laneBadges.push({
+          key: `${sys.index}:${em.id}`,
+          sysIndex: sys.index,
+          id: em.id,
+          kind: 'melody',
+          instrument: em.instrument,
+          topPx: (em.staff.topY + 2 * G) * s,
+          isPrimary: false,
+        })
+      }
+      for (const rl of sys.rhythmRows) {
+        laneBadges.push({
+          key: `${sys.index}:${rl.rowId}`,
+          sysIndex: sys.index,
+          id: rl.rowId,
+          kind: 'rhythm',
+          instrument: rl.instrument,
+          topPx: (rl.top + rl.height * 0.5) * s,
+          isPrimary: false,
+        })
+      }
     }
   }
 
-  // Selected note handle position (supports both primary and extra melody lanes!)
-  let handle: { left: number; top: number; below: boolean } | null = null
+  // Smart NoteHandle anchor: defaults ABOVE staff top; flips strictly BELOW solfegeY only if top clearance < 56px!
+  let handle: { left: number; top: number; below: boolean; valuesBelow: boolean } | null = null
   if (!paginated && selection?.kind === 'note' && !playing && !lyric && !decorActive) {
     const selTid = selection.trackId ?? 'melody'
+    const halfW = 148
+    const scrollTop = scrollRef.current?.scrollTop ?? 0
     for (const sys of pg?.systems ?? []) {
-      const notes =
+      const em =
         layout.focusedTrackId && layout.focusedTrackId === selTid
-          ? sys.notes
+          ? undefined
           : selTid === 'melody'
-            ? sys.notes
-            : (sys.extraMelodies.find((x) => x.id === selTid)?.notes ?? [])
+            ? undefined
+            : sys.extraMelodies.find((x) => x.id === selTid)
+      const notes = em ? em.notes : sys.notes
       const n = notes.find((x) => x.bar === selection.bar && x.index === selection.index)
       if (!n) continue
-      const topY = Math.min(n.y - m.headRy, n.stemEndY ?? n.y) - G * 0.55
-      const belowIt = topY * s < 54
+      const staff = em ? em.staff : sys.staff
+      const aboveVirtualY = Math.min(staff.topY, n.y - m.headRy, n.stemEndY ?? n.y) - G * 0.75
+      const topClearancePx = SCROLL_TOP_PAD_PX + aboveVirtualY * s - scrollTop
+      const belowIt = topClearancePx < 56
+      const clampedLeft = Math.max(halfW + 12, Math.min(pxW - halfW - 12, n.x * s))
       handle = belowIt
         ? {
-            left: n.x * s,
-            top: (Math.max(n.y + m.headRy, n.stemEndY ?? n.y) + G * 0.65) * s,
+            left: clampedLeft,
+            top: (staff.solfegeY + G * 0.85) * s,
             below: true,
+            valuesBelow: true,
           }
-        : { left: n.x * s, top: topY * s, below: false }
+        : {
+            left: clampedLeft,
+            top: aboveVirtualY * s,
+            below: false,
+            valuesBelow: topClearancePx < 118,
+          }
     }
   }
 
@@ -894,9 +963,9 @@ export function ScoreView({
                 hidden={layout.melodyHidden}
                 activeMelodyId={activeMelodyId}
                 focusedTrackId={layout.focusedTrackId}
-                recording={false}
                 showNoteNames={score.showNoteNames}
                 isEmptyScore={false}
+                emptyExtraIds={emptyExtraIds}
               />
             ))}
             <div ref={fxRef} className="sv-fx" aria-hidden="true">
@@ -908,21 +977,20 @@ export function ScoreView({
     )
   }
 
-  // Default V5 Scrollable Spiral Notebook Stage
+  // Default V6 Scrollable Spiral Notebook Stage
   return (
     <div ref={stageRef} className="sv-stage sv-stage-scroll">
       <div className="notebook-sheet sv-paper">
         <SpiralBinding />
 
-        {/* Subtle corner florals (meadow & festival only; pointer-events: none) */}
-        <img className="sv-flora sv-flora-tl" src={ART.corners.tl} alt="" aria-hidden="true" />
-        <img className="sv-flora sv-flora-tr" src={ART.corners.tr} alt="" aria-hidden="true" />
+        {/* Subtle corner florals strictly at BOTTOM corners (never behind top header text!) */}
         <img className="sv-flora sv-flora-bl" src={ART.corners.bl} alt="" aria-hidden="true" />
         <img className="sv-flora sv-flora-br" src={ART.corners.br} alt="" aria-hidden="true" />
 
+        {/* ONE Opaque 58px Sticky Sheet Header + Always-In-Hand Note Ribbon */}
         <PaperHeader zoom={zoom} onZoom={setZoom} />
 
-        {/* Focus-mode instrument switcher strip (ONLY when Tập trung is active) */}
+        {/* Focus-mode instrument switcher strip (ONLY when Chỉ 1 dòng is active) */}
         {focusMode && score.extraMelodies.length > 0 && (
           <div className="sv-focus-strip" role="tablist" aria-label="Chọn nhạc cụ để viết">
             {allMelodies.map((tr) => {
@@ -943,7 +1011,7 @@ export function ScoreView({
               )
             })}
             <button type="button" className="sv-focus-all" onClick={() => setFocusMode(false)}>
-              Xem cả ban nhạc
+              Xem cả ban
             </button>
           </div>
         )}
@@ -951,7 +1019,8 @@ export function ScoreView({
         <div ref={scrollRef} className="notebook-scroll">
           {isEmptyScore && !playing && (
             <div className="sv-empty-banner" role="status">
-              Chạm vào khuông để đặt nốt · mở Đàn để ghi · hoặc chọn Mẫu ghép bên trái
+              <Icon name="not-nhac" size={16} />
+              <span>Chạm khuông đặt nốt</span>
             </div>
           )}
 
@@ -975,12 +1044,12 @@ export function ScoreView({
           <div
             className="sv-sheet-row"
             style={{
-              width: pxW + (showLaneColumn ? LANE_COL_W : 0),
+              width: pxW + (showLaneColumn ? size.laneColW : 0),
               minHeight: pxH,
             }}
           >
             {showLaneColumn && (
-              <div className="sv-lane-col" style={{ width: LANE_COL_W }}>
+              <div className="sv-lane-col" style={{ width: size.laneColW }}>
                 <LaneBadgesOverlay items={laneBadges} />
               </div>
             )}
@@ -1018,9 +1087,9 @@ export function ScoreView({
                     hidden={layout.melodyHidden}
                     activeMelodyId={activeMelodyId}
                     focusedTrackId={layout.focusedTrackId}
-                    recording={recording}
                     showNoteNames={score.showNoteNames}
                     isEmptyScore={isEmptyScore}
+                    emptyExtraIds={emptyExtraIds}
                   />
                 ))}
 
@@ -1037,6 +1106,9 @@ export function ScoreView({
                       x={handleX(pg?.systems, selection, layout.focusedTrackId)}
                       y={pitchDrag.y}
                       p={pitchDrag.p}
+                      staffTopY={pitchDrag.staffTopY}
+                      staffLeft={pitchDrag.staffLeft}
+                      staffRight={pitchDrag.staffRight}
                     />
                   )}
                   {ghost && <GhostView g={ghost} tool={tool} />}
@@ -1153,8 +1225,15 @@ export function ScoreView({
                 </div>
               )}
 
-              {/* Layer 5: Contextual Note Handle & Inline Lyric Input */}
-              {handle && <NoteHandle left={handle.left} top={handle.top} below={handle.below} />}
+              {/* Layer 5: Smart Contextual Note Handle & Inline Lyric Input */}
+              {handle && (
+                <NoteHandle
+                  left={handle.left}
+                  top={handle.top}
+                  below={handle.below}
+                  valuesBelow={handle.valuesBelow}
+                />
+              )}
               {lyric && lyricPos && (
                 <LyricInput
                   slot={lyric}
@@ -1195,9 +1274,9 @@ const PageView = memo(function PageView({
   hidden,
   activeMelodyId,
   focusedTrackId,
-  recording,
   showNoteNames,
   isEmptyScore,
+  emptyExtraIds,
 }: {
   page: ScorePageLayout
   pos: 'on' | 'before' | 'after'
@@ -1212,18 +1291,10 @@ const PageView = memo(function PageView({
   hidden: boolean
   activeMelodyId: string
   focusedTrackId: string | null
-  recording: boolean
   showNoteNames: boolean
   isEmptyScore: boolean
+  emptyExtraIds: ReadonlySet<string>
 }) {
-  const uniquePercs = useMemo(() => {
-    const set = new Set<PercId>()
-    for (const sys of page.systems) {
-      for (const rl of sys.rhythmRows) set.add(rl.instrument)
-    }
-    return [...set]
-  }, [page.systems])
-
   return (
     <div
       className="sv-page"
@@ -1232,15 +1303,6 @@ const PageView = memo(function PageView({
       data-active={pos === 'on' ? 'true' : undefined}
       data-live={live ? 'true' : undefined}
     >
-      {uniquePercs.length > 0 && (
-        <div className="sv-inst-templates" aria-hidden="true">
-          {uniquePercs.map((inst) => (
-            <span key={inst} data-inst-wrap={inst}>
-              <InstrumentArt id={inst} size={32} />
-            </span>
-          ))}
-        </div>
-      )}
       <svg
         className="score-svg"
         width={pxW}
@@ -1248,29 +1310,19 @@ const PageView = memo(function PageView({
         viewBox={`0 0 ${vw} ${vh}`}
         aria-hidden="true"
       >
-        {uniquePercs.length > 0 && (
-          <defs>
-            {uniquePercs.map((inst) => (
-              <g key={inst} id={`sv-perc-${page.index}-${inst}`}>
-                <InstrumentArt id={inst} size={64} />
-              </g>
-            ))}
-          </defs>
-        )}
         {page.systems.map((sys) => (
           <System
             key={sys.index}
             sys={sys}
-            pageIndex={page.index}
             metrics={metrics}
             selection={selection}
             dragging={dragging}
             hidden={hidden}
             activeMelodyId={activeMelodyId}
             focusedTrackId={focusedTrackId}
-            recording={recording}
             showNoteNames={showNoteNames}
             isEmptyScore={isEmptyScore}
+            emptyExtraIds={emptyExtraIds}
           />
         ))}
       </svg>
@@ -1305,7 +1357,21 @@ function sameGhost(a: Ghost, b: Ghost): boolean {
   return a.x === b.x && a.y === b.y
 }
 
-function PitchGhost({ x, y, p }: { x: number; y: number; p: number }) {
+function PitchGhost({
+  x,
+  y,
+  p,
+  staffTopY,
+  staffLeft,
+  staffRight,
+}: {
+  x: number
+  y: number
+  p: number
+  staffTopY: number
+  staffLeft: number
+  staffRight: number
+}) {
   return (
     <g className="ghost" pointerEvents="none">
       <ellipse
@@ -1317,26 +1383,61 @@ function PitchGhost({ x, y, p }: { x: number; y: number; p: number }) {
         style={{ fill: noteColor(p) ?? undefined }}
         className="ghost-head"
       />
-      <NameTag x={x} y={y} p={p} />
+      <NameTag
+        x={x}
+        y={y}
+        p={p}
+        staffTopY={staffTopY}
+        staffLeft={staffLeft}
+        staffRight={staffRight}
+      />
     </g>
   )
 }
 
-function NameTag({ x, y, p }: { x: number; y: number; p: number }) {
+/**
+ * Floating hover NameTag centered ABOVE the ghost notehead (y - 1.55*G) with a crisp 2px --paper halo,
+ * flipping cleanly below (y + 1.55*G) only near staff top, and clamped horizontally inside staff bounds.
+ */
+function NameTag({
+  x,
+  y,
+  p,
+  staffTopY,
+  staffLeft,
+  staffRight,
+}: {
+  x: number
+  y: number
+  p: number
+  staffTopY: number
+  staffLeft: number
+  staffRight: number
+}) {
   const name = noteName(p)
+  const w = Math.max(G * 1.9, G * 0.62 * name.length + G * 0.72)
+  const h = G * 1.24
+  const flipBelow = y <= staffTopY + G * 0.5
+  const cy = flipBelow ? y + G * 1.55 : y - G * 1.55
+  const minCx = staffLeft + w / 2 + 4
+  const maxCx = Math.max(minCx, staffRight - w / 2 - 4)
+  const cx = Math.max(minCx, Math.min(maxCx, x))
+
   return (
-    <g className="name-tag" transform={`translate(${x + G * 1.1} ${y})`}>
+    <g className="name-tag" transform={`translate(${cx} ${cy})`}>
       <rect
-        x={0}
-        y={-G * 0.62}
-        width={G * 0.62 * name.length + G * 0.6}
-        height={G * 1.24}
-        rx={G * 0.62}
+        className="name-tag-pill"
+        x={-w / 2}
+        y={-h / 2}
+        width={w}
+        height={h}
+        rx={h / 2}
         style={{ fill: noteColor(p) ?? undefined }}
       />
       <text
-        x={G * 0.3}
-        y={G * 0.36}
+        x={0}
+        y={G * 0.34}
+        textAnchor="middle"
         className="name-tag-text"
         data-light={p % 12 === 4 || p % 12 === 2 ? 'true' : 'false'}
       >
@@ -1372,7 +1473,14 @@ function GhostView({ g, tool }: { g: NonNullable<Ghost>; tool: { base: number; r
             stroke: noteColor(g.p) ?? undefined,
           }}
         />
-        <NameTag x={g.x} y={g.y} p={g.p} />
+        <NameTag
+          x={g.x}
+          y={g.y}
+          p={g.p}
+          staffTopY={g.staffTopY}
+          staffLeft={g.staffLeft}
+          staffRight={g.staffRight}
+        />
       </g>
     )
   }
@@ -1383,7 +1491,7 @@ function GhostView({ g, tool }: { g: NonNullable<Ghost>; tool: { base: number; r
         x={g.x}
         y={g.y}
         width={g.w}
-        height={G * 3.1}
+        height={G * 2.7}
         rx={G * 0.4}
         pointerEvents="none"
       />
@@ -1402,28 +1510,27 @@ function GhostView({ g, tool }: { g: NonNullable<Ghost>; tool: { base: number; r
   )
 }
 
-/** Pure engraved notes + smooth aligned solfège row BELOW the staff (NEVER inside noteheads!). */
+/** Pure engraved notes + dynamic-clearance pitch-colored solfège row BELOW the staff! */
 function MelodyNotesLayer({
   notes,
   trackId,
   bottomY,
+  solfegeY,
   metrics: m,
   selection,
   dragging,
   showNoteNames,
-  verse0Lyrics,
 }: {
   notes: readonly ScoreNoteLayout[]
   trackId: string
   bottomY: number
+  solfegeY: number
   metrics: Fit['layout']['metrics']
   selection: ReturnType<typeof getEditor>['selection']
   dragging: boolean
   showNoteNames: boolean
-  verse0Lyrics?: ReadonlyMap<string, string>
 }) {
   const midY = bottomY - 2 * G
-  const solfegeY = bottomY + G * 2.05
 
   return (
     <>
@@ -1438,10 +1545,6 @@ function MelodyNotesLayer({
         const color = n.p === null ? undefined : (noteColor(n.p) ?? undefined)
         const open = n.head === 'open' || n.head === 'whole'
         const solfegeInk = n.p !== null ? (SOLFEGE_INK[n.p % 12] ?? '#2b221c') : undefined
-        const redundantWithLyric =
-          n.p !== null &&
-          verse0Lyrics !== undefined &&
-          matchesNoteSolfege(verse0Lyrics.get(`${n.bar}:${n.index}`), n.p)
 
         return (
           <g
@@ -1504,8 +1607,8 @@ function MelodyNotesLayer({
                     />
                   )}
                 </g>
-                {/* Smooth, evenly aligned solfège label cleanly BELOW the staff (skipped if verse-0 lyric already shows the exact same solfège) */}
-                {showNoteNames && n.p !== null && !redundantWithLyric && (
+                {/* Dynamic-clearance harmonized pitch-colored solfège ALWAYS rendered when showNoteNames is on! */}
+                {showNoteNames && n.p !== null && (
                   <text className="solfege-below" x={n.x} y={solfegeY} style={{ fill: solfegeInk }}>
                     {noteName(n.p)}
                   </text>
@@ -1539,8 +1642,8 @@ function ExtraMelodyLane({
   selection,
   dragging,
   isActive,
-  recording,
   showNoteNames,
+  isEmptyTrack,
 }: {
   em: ExtraMelodySystemLayout
   sys: ScoreSystemLayout
@@ -1548,20 +1651,20 @@ function ExtraMelodyLane({
   selection: ReturnType<typeof getEditor>['selection']
   dragging: boolean
   isActive: boolean
-  recording: boolean
   showNoteNames: boolean
+  isEmptyTrack: boolean
 }) {
   const bottomY = em.staff.bottomY
   const topY = em.staff.topY
   const lines = [0, 1, 2, 3, 4].map((k) => bottomY - k * G)
-  const accent = melodyMeta(em.instrument).accent
+  const meta = melodyMeta(em.instrument)
+  const firstBar = em.bars[0]
 
   return (
     <g
       className="extra-melody-lane"
       data-track-lane={em.id}
       data-active={isActive ? 'true' : undefined}
-      data-recording={isActive && recording ? 'true' : undefined}
     >
       {isActive && (
         <rect
@@ -1579,7 +1682,7 @@ function ExtraMelodyLane({
         width={4}
         height={4 * G + 4}
         rx={2}
-        fill={accent}
+        fill={meta.accent}
         opacity={isActive ? 1 : 0.72}
       />
 
@@ -1636,6 +1739,13 @@ function ExtraMelodyLane({
         />
       ))}
 
+      {/* Quiet Vietnamese empty-track prompt in Bar 1–2 when this melodic track has 0 notes */}
+      {isEmptyTrack && sys.index === 0 && firstBar && (
+        <text className="sv-empty-track-hint" x={firstBar.innerX + G * 0.4} y={bottomY - 1.65 * G}>
+          Chạm để viết cho {meta.name}
+        </text>
+      )}
+
       {em.ties.map((t) => (
         <Tie key={`${t.from.bar}:${t.from.index}:${t.open ?? ''}`} t={t} />
       ))}
@@ -1646,6 +1756,7 @@ function ExtraMelodyLane({
         notes={em.notes}
         trackId={em.id}
         bottomY={bottomY}
+        solfegeY={em.staff.solfegeY}
         metrics={m}
         selection={selection}
         dragging={dragging}
@@ -1685,28 +1796,26 @@ const System = memo(SystemImpl)
 
 function SystemImpl({
   sys,
-  pageIndex,
   metrics: m,
   selection,
   dragging,
   hidden,
   activeMelodyId,
   focusedTrackId,
-  recording,
   showNoteNames,
   isEmptyScore,
+  emptyExtraIds,
 }: {
   sys: ScoreSystemLayout
-  pageIndex: number
   metrics: Fit['layout']['metrics']
   selection: ReturnType<typeof getEditor>['selection']
   dragging: boolean
   hidden: boolean
   activeMelodyId: string
   focusedTrackId: string | null
-  recording: boolean
   showNoteNames: boolean
   isEmptyScore: boolean
+  emptyExtraIds: ReadonlySet<string>
 }) {
   const score = useEditor((s) => s.score)
   const bottomY = sys.staff.bottomY
@@ -1739,15 +1848,23 @@ function SystemImpl({
       ? lastExtra.staff.bottomY
       : bottomY
 
-  // Build verse-0 lyric lookup so showNoteNames never stacks duplicate solfège over identical verse-0 lyrics
-  const verse0Lyrics = useMemo(() => {
-    if (!score.showLyrics || sys.lyrics.length === 0) return undefined
-    const map = new Map<string, string>()
-    for (const l of sys.lyrics) {
-      if (l.verse === 0) map.set(`${l.bar}:${l.index}`, l.text)
+  // Lookup note pitch by bar:index so redundant plain-black solfège lyrics are suppressed when showNoteNames is on
+  const notePitchByKey = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const n of sys.notes) {
+      if (n.p !== null) map.set(`${n.bar}:${n.index}`, n.p)
     }
-    return map.size > 0 ? map : undefined
-  }, [score.showLyrics, sys.lyrics])
+    return map
+  }, [sys.notes])
+
+  const visibleLyrics = useMemo(() => {
+    if (!showNoteNames) return sys.lyrics
+    return sys.lyrics.filter((l) => {
+      if (l.verse !== 0) return true
+      const p = notePitchByKey.get(`${l.bar}:${l.index}`)
+      return p === undefined || !matchesNoteSolfege(l.text, p)
+    })
+  }, [showNoteNames, sys.lyrics, notePitchByKey])
 
   return (
     <g className="system" data-system={sys.index}>
@@ -1793,7 +1910,6 @@ function SystemImpl({
           className="primary-melody-lane"
           data-track-lane={primaryTrackId}
           data-active={isPrimaryActive ? 'true' : undefined}
-          data-recording={isPrimaryActive && recording ? 'true' : undefined}
         >
           {isPrimaryActive && (
             <rect
@@ -1942,11 +2058,11 @@ function SystemImpl({
         notes={sys.notes}
         trackId={primaryTrackId}
         bottomY={bottomY}
+        solfegeY={sys.staff.solfegeY}
         metrics={m}
         selection={selection}
         dragging={dragging}
         showNoteNames={showNoteNames}
-        verse0Lyrics={verse0Lyrics}
       />
 
       {/* Quiet hollow note silhouette ONLY on empty score (Bar 1 Beat 1) */}
@@ -1961,10 +2077,10 @@ function SystemImpl({
         />
       )}
 
-      {/* Lyric lane hints ONLY when score.showLyrics === true (ZERO ghost "Lời 1" on blank score!) */}
+      {/* Lyric lane hints ONLY when score.showLyrics === true */}
       {score.showLyrics &&
         sys.lyricLanes
-          .filter((l) => !sys.lyrics.some((x) => x.verse === l.verse))
+          .filter((l) => !visibleLyrics.some((x) => x.verse === l.verse))
           .map((l) => (
             <text
               key={`hint${l.verse}`}
@@ -1977,8 +2093,8 @@ function SystemImpl({
             </text>
           ))}
 
-      {/* Sung lyrics */}
-      {sys.lyrics.map((l) => (
+      {/* Sung lyrics (redundant solfège verse-0 syllables auto-suppressed when showNoteNames is active) */}
+      {visibleLyrics.map((l) => (
         <text
           key={`${l.verse}:${l.bar}:${l.index}`}
           className="lyric"
@@ -2001,116 +2117,122 @@ function SystemImpl({
             selection={selection}
             dragging={dragging}
             isActive={activeMelodyId === em.id}
-            recording={recording}
             showNoteNames={showNoteNames}
+            isEmptyTrack={emptyExtraIds.has(em.id)}
           />
         ))}
 
-      {/* Percussion rhythm rows with realistic shaded InstrumentArt */}
+      {/* Clean 1-Line Textbook Percussion Notation (ZERO duplicate SVG icon, ZERO cluttered hit clipart!) */}
       {sys.rhythmRows.map((rl) => {
         const row = score.rhythm.find((r) => r.id === rl.rowId)
         if (!row) return null
-        const head = rl.top + rl.height * 0.44
-        const dy = head - rl.headY
-        const picY = rl.top + rl.height * 0.72
-        const sylY = rl.top + rl.height * 0.94
+        const accent = percMeta(row.instrument).accent
+        const head = rl.headY
+        const sylY = rl.top + rl.height * 0.93
         const hits = sys.hits.filter((h) => h.rowId === rl.rowId)
         const bandX = hidden ? sys.header.startX - G * 0.4 : sys.staff.left
         const bandRight = last ? last.x + last.width : sys.staff.right
-        const iconCenterX = hidden ? rl.iconX : sys.header.clefX + G * 0.75
+        const bandTop = rl.top + G * 0.14
+        const bandH = rl.height - G * 0.24
         return (
           <g key={rl.rowId} className="rrow" data-row={rl.rowId}>
             <rect
               className="rrow-band"
               x={bandX}
-              y={rl.top + G * 0.18}
+              y={bandTop}
               width={Math.max(0, bandRight - bandX)}
-              height={rl.height - G * 0.3}
-              rx={G * 0.5}
+              height={bandH}
+              rx={G * 0.45}
             />
-            <g
-              transform={`translate(${iconCenterX - G * 0.95} ${rl.top + rl.height * 0.5 - G * 0.95}) scale(${(G * 1.9) / 64})`}
-              className="rrow-icon"
-            >
-              <use href={`#sv-perc-${pageIndex}-${row.instrument}`} />
-            </g>
+            {/* Crisp 1-line percussion staff */}
+            <line
+              className="rrow-line"
+              x1={bandX + G * 0.35}
+              x2={Math.max(bandX + G * 0.35, bandRight - G * 0.25)}
+              y1={head}
+              y2={head}
+            />
+            {/* Clean barlines inside the percussion band */}
+            {sys.bars.map((b) => (
+              <line
+                key={`rb${b.index}`}
+                className="rrow-barline"
+                x1={b.end === 'final' ? b.x + b.width - 2.5 : b.x + b.width}
+                x2={b.end === 'final' ? b.x + b.width - 2.5 : b.x + b.width}
+                y1={bandTop + G * 0.28}
+                y2={bandTop + bandH - G * 0.28}
+              />
+            ))}
             {sys.bars.map((b) => (
               <BeatSlots key={b.index} bar={b} hits={row.bars[b.index] ?? []} y={head} m={m} />
             ))}
-            <g transform={`translate(0 ${dy})`}>
-              {sys.hitBeams
-                .filter((b) => b.items[0]?.rowId === rl.rowId)
-                .map((b) => (
-                  <Beam
-                    key={`${b.items[0]?.bar}:${b.items[0]?.index}`}
-                    b={b}
-                    thick={m.beamThickness * 0.85}
-                  />
-                ))}
-            </g>
-            {hits.map((h) => (
-              <g
-                key={`${h.bar}:${h.index}`}
-                data-h={`${rl.rowId}:${h.bar}:${h.index}`}
-                data-bar={h.bar}
-                data-inst={row.instrument}
-                className="hit"
-                data-px={h.x}
-                data-py={picY}
-              >
-                {h.rest ? (
-                  <g className="pop">
-                    <Rest base={h.restBase ?? 4} x={h.x} midY={head - G * 0.3} />
-                  </g>
-                ) : (
-                  <>
-                    <g transform={`translate(0 ${dy})`}>
+            {sys.hitBeams
+              .filter((b) => b.items[0]?.rowId === rl.rowId)
+              .map((b) => (
+                <Beam
+                  key={`${b.items[0]?.bar}:${b.items[0]?.index}`}
+                  b={b}
+                  thick={m.beamThickness * 0.85}
+                />
+              ))}
+            {hits.map((h) => {
+              const open = h.head !== 'filled'
+              return (
+                <g
+                  key={`${h.bar}:${h.index}`}
+                  data-h={`${rl.rowId}:${h.bar}:${h.index}`}
+                  data-bar={h.bar}
+                  data-inst={row.instrument}
+                  className="hit"
+                  data-px={h.x}
+                  data-py={head}
+                >
+                  {h.rest ? (
+                    <g className="pop">
+                      <Rest base={h.restBase ?? 4} x={h.x} midY={head - G * 0.15} />
+                    </g>
+                  ) : (
+                    <>
                       {h.stemEndY !== null && (
                         <line
                           className="stem"
                           x1={h.stemX}
                           x2={h.stemX}
-                          y1={h.y - 2}
+                          y1={head - 2}
                           y2={h.stemEndY}
                         />
                       )}
                       {!h.beamed && <Flags it={h} count={h.flags} />}
-                    </g>
-                    <g className="pop">
-                      <ellipse
-                        className="rhead"
-                        data-open={h.head !== 'filled' ? 'true' : 'false'}
-                        cx={h.x}
-                        cy={head}
-                        rx={m.headRx * 0.86}
-                        ry={m.headRy * 0.86}
-                        transform={`rotate(-20 ${h.x} ${head})`}
-                      />
-                    </g>
-                    <g className="pic">
-                      <g
-                        transform={`translate(${h.x - G * 0.62} ${picY - G * 0.62}) scale(${(G * 1.24) / 64})`}
-                      >
-                        <use href={`#sv-perc-${pageIndex}-${row.instrument}`} />
+                      <g className="pop">
+                        <ellipse
+                          className="rhead"
+                          data-open={open ? 'true' : 'false'}
+                          cx={h.x}
+                          cy={head}
+                          rx={m.headRx * 0.94}
+                          ry={m.headRy * 0.94}
+                          transform={`rotate(-20 ${h.x} ${head})`}
+                          style={open ? { stroke: accent } : { fill: accent }}
+                        />
                       </g>
-                    </g>
-                  </>
-                )}
-                {h.dots > 0 && (
-                  <circle
-                    className="ink-fill"
-                    cx={h.x + m.headRx + G * 0.45}
-                    cy={head - G * 0.2}
-                    r={G * 0.15}
-                  />
-                )}
-                {h.syllable && (
-                  <text className="syllable" x={h.x} y={sylY} fontSize={m.syllableFontPx}>
-                    {h.syllable}
-                  </text>
-                )}
-              </g>
-            ))}
+                    </>
+                  )}
+                  {h.dots > 0 && (
+                    <circle
+                      className="ink-fill"
+                      cx={h.x + m.headRx + G * 0.45}
+                      cy={head - G * 0.25}
+                      r={G * 0.15}
+                    />
+                  )}
+                  {h.syllable && (
+                    <text className="syllable" x={h.x} y={sylY} fontSize={m.syllableFontPx}>
+                      {h.syllable}
+                    </text>
+                  )}
+                </g>
+              )
+            })}
           </g>
         )
       })}
@@ -2142,7 +2264,7 @@ function BeatSlots({
         className="beat-slot"
         cx={bar.innerX + m.headInset + barTickX(bar, t)}
         cy={y}
-        r={G * 0.2}
+        r={4.5}
       />,
     )
   }

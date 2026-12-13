@@ -1,13 +1,34 @@
 import { setTitle } from '@vonhac/core'
 import { useEffect, useRef, useState } from 'react'
-import { commit, getEditor, redo, undo, useEditor } from '@/entities/score'
+import { commit, getEditor, redo, saveNow, undo, useEditor } from '@/entities/score'
 import { EXAMPLES, exportScore, importFile } from '@/features/library'
-import { ART } from '@/shared/assets/art'
 import logo128 from '@/shared/assets/brand/logo-128.webp'
 import { audio } from '@/shared/audio'
+import { showToast } from '@/shared/lib/toast'
 import { setPrefs, usePrefs } from '@/shared/settings/prefs'
 import { Dialog, Icon, type IconName, NoteGlyph } from '@/shared/ui'
 import './top-bar.css'
+
+/** Clean custom SVG Save glyph (zero OS emoji). */
+function SaveSvg() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={19}
+      height={19}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" />
+      <path d="M8 4v5h7V4" />
+      <path d="M8 20v-6h8v6" />
+    </svg>
+  )
+}
 
 export type StudioMode = 'compose' | 'piano' | 'library'
 
@@ -22,11 +43,11 @@ export interface TopBarProps {
 
 const MODES: { id: StudioMode; icon: IconName; label: string }[] = [
   { id: 'compose', icon: 'not-nhac', label: 'Sáng tác' },
-  { id: 'piano', icon: 'dan', label: 'Đàn lớn' },
+  { id: 'piano', icon: 'dan', label: 'Nhạc cụ' },
   { id: 'library', icon: 'kho-bai-hat', label: 'Thư viện' },
 ]
 
-/** Slim 56px warm cream top navigation ribbon for V5 Storybook Watercolour Studio. */
+/** Slim 56px warm cream top navigation ribbon for V6 Behavior-First Creative Studio. */
 export function TopBar({
   mode,
   onMode,
@@ -44,9 +65,25 @@ export function TopBar({
   const [titleDraft, setTitleDraft] = useState(title)
   const [menu, setMenu] = useState(false)
   const [dialog, setDialog] = useState<'help' | 'about' | null>(null)
+  const [justSaved, setJustSaved] = useState(false)
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const titleInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    }
+  }, [])
+
+  const handleSaveNow = () => {
+    saveNow()
+    setJustSaved(true)
+    showToast('Đã lưu bài nhạc!', 1800)
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = setTimeout(() => setJustSaved(false), 1800)
+  }
 
   useEffect(() => {
     if (!editingTitle) setTitleDraft(title)
@@ -108,17 +145,17 @@ export function TopBar({
             aria-expanded={mobileToolboxOpen}
             onClick={onToggleMobileToolbox}
           >
-            <Icon name="not-nhac" size={22} />
+            <Icon name="ghep" size={22} />
           </button>
         )}
         <button
           type="button"
           className="tb-mascot-btn"
           onClick={handleMascotClick}
-          aria-label="Vở nhạc sáng tạo"
-          title="Về trang sáng tác"
+          aria-label="Vở nhạc sáng tạo — Team cô Thúy, Trường Tiểu học Lê Chân"
+          title="Team cô Thúy — Trường Tiểu học Lê Chân"
         >
-          <img className="tb-mascot" src={ART.badge} alt="" width={40} height={40} />
+          <img className="tb-mascot" src={logo128} alt="" width={42} height={42} />
         </button>
 
         {editingTitle ? (
@@ -167,10 +204,11 @@ export function TopBar({
             aria-selected={mode === m.id}
             data-mode-tab={m.id}
             className="tb-mode-btn"
+            aria-label={m.label}
             onClick={() => onMode(m.id)}
           >
             <Icon name={m.icon} size={20} />
-            <span>{m.label}</span>
+            <span className="tb-mode-label">{m.label}</span>
           </button>
         ))}
       </div>
@@ -199,6 +237,20 @@ export function TopBar({
           </button>
         </div>
 
+        {mode === 'compose' && (
+          <button
+            type="button"
+            className="tb-action-btn tb-save-btn"
+            data-saved={justSaved ? 'true' : undefined}
+            aria-label={justSaved ? 'Đã lưu bài nhạc' : 'Lưu bài nhạc'}
+            title="Lưu bài nhạc vào máy"
+            onClick={handleSaveNow}
+          >
+            {justSaved ? <Icon name="xong" size={19} /> : <SaveSvg />}
+            <span className="tb-save-label">{justSaved ? 'Đã lưu' : 'Lưu'}</span>
+          </button>
+        )}
+
         <button
           type="button"
           className="tb-action-btn"
@@ -224,19 +276,6 @@ export function TopBar({
             <div className="tb-menu" role="menu">
               <button
                 type="button"
-                role="menuitemcheckbox"
-                aria-checked={prefs.highContrast}
-                className="menu-item"
-                onClick={() => setPrefs({ highContrast: !prefs.highContrast })}
-              >
-                <Icon name="phong-toi" size={22} />
-                <span>Tương phản cao</span>
-                <span className="menu-check" aria-hidden="true">
-                  {prefs.highContrast ? '✓' : ''}
-                </span>
-              </button>
-              <button
-                type="button"
                 role="menuitem"
                 className="menu-item"
                 onClick={() => {
@@ -245,31 +284,7 @@ export function TopBar({
                 }}
               >
                 <Icon name="tai-xuong" size={22} />
-                <span>Xuất ảnh (.png)</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="menu-item"
-                onClick={() => {
-                  setMenu(false)
-                  exportScore()
-                }}
-              >
-                <Icon name="tai-xuong" size={22} />
-                <span>Xuất tệp .vonhac.json</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="menu-item"
-                onClick={() => {
-                  setMenu(false)
-                  fileRef.current?.click()
-                }}
-              >
-                <Icon name="tai-len" size={22} />
-                <span>Mở tệp .vonhac.json</span>
+                <span>Lưu ảnh bài nhạc</span>
               </button>
               <button
                 type="button"
@@ -282,6 +297,19 @@ export function TopBar({
               >
                 <Icon name="in" size={22} />
                 <span>In giấy A4</span>
+              </button>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={prefs.highContrast}
+                className="menu-item"
+                onClick={() => setPrefs({ highContrast: !prefs.highContrast })}
+              >
+                <Icon name="phong-toi" size={22} />
+                <span>Tương phản cao</span>
+                <span className="menu-check" aria-hidden="true">
+                  {prefs.highContrast ? <Icon name="xong" size={18} /> : null}
+                </span>
               </button>
               <button
                 type="button"
@@ -306,6 +334,31 @@ export function TopBar({
               >
                 <Icon name="da-xem" size={22} />
                 <span>Thông tin</span>
+              </button>
+              <div className="menu-divider" role="separator" />
+              <button
+                type="button"
+                role="menuitem"
+                className="menu-item menu-item-quiet"
+                onClick={() => {
+                  setMenu(false)
+                  exportScore()
+                }}
+              >
+                <Icon name="tai-xuong" size={20} />
+                <span>Lưu bản sao</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="menu-item menu-item-quiet"
+                onClick={() => {
+                  setMenu(false)
+                  fileRef.current?.click()
+                }}
+              >
+                <Icon name="tai-len" size={20} />
+                <span>Mở bản sao</span>
               </button>
             </div>
           )}
@@ -338,8 +391,8 @@ export function TopBar({
           </div>
         </div>
         <p>
-          Chạy hoàn toàn trên máy, không cần mạng. Bài được lưu tự động trong trình duyệt; hãy “Xuất
-          tệp” để mang sang máy khác hoặc “Xuất ảnh” để chia sẻ.
+          Chạy hoàn toàn trên máy, không cần mạng. Bài được lưu tự động trong trình duyệt; hãy “Lưu
+          về máy” để mang sang máy khác hoặc “Lưu ảnh bài nhạc” để chia sẻ.
         </p>
         <p className="about-credits">
           Hình vẽ và âm thanh do dự án tự làm. Ký hiệu nhạc: phông Bravura (SIL OFL 1.1). Phông chữ
@@ -369,7 +422,6 @@ const KEYS: [string, string][] = [
   ['0', 'Dấu lặng'],
   ['.', 'Chấm dôi'],
   ['Delete', 'Xoá nốt'],
-  ['P', 'Mở / thu đàn cầu vồng'],
   ['F', 'Chế độ trình chiếu TV'],
   ['Esc', 'Bỏ chọn · đóng bảng'],
 ]
@@ -384,7 +436,7 @@ function Help() {
         </div>
         <div className="help-step">
           <Icon name="ghep" size={34} />
-          <span>Ghép nhạc cụ, mẫu nhịp &amp; mảnh nhạc</span>
+          <span>Ghép nhạc cụ, mẫu nhịp &amp; câu nhạc</span>
         </div>
         <div className="help-step">
           <Icon name="phat" size={34} />

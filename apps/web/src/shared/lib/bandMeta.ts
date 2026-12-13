@@ -17,6 +17,8 @@ export interface PercMeta {
   name: string
   shortName: string
   icon: IconName
+  /** Warm color-coded accent for 1-line percussion noteheads & left identity chip. */
+  accent: string
 }
 
 export const MELODY_INSTRUMENTS: readonly MelodyMeta[] = [
@@ -27,13 +29,37 @@ export const MELODY_INSTRUMENTS: readonly MelodyMeta[] = [
 ]
 
 export const PERC_INSTRUMENTS: readonly PercMeta[] = [
-  { id: 'trong', name: 'Trống', shortName: 'Trống', icon: 'trong' },
-  { id: 'thanh-phach', name: 'Thanh phách', shortName: 'Phách', icon: 'thanh-phach' },
-  { id: 'song-loan', name: 'Song loan', shortName: 'Song loan', icon: 'song-loan' },
-  { id: 'triangle', name: 'Tam giác', shortName: 'Tam giác', icon: 'triangle' },
-  { id: 'tambourine', name: 'Trống lắc', shortName: 'Trống lắc', icon: 'tambourine' },
-  { id: 'vo-tay', name: 'Vỗ tay', shortName: 'Vỗ tay', icon: 'vo-tay' },
-  { id: 'giam-chan', name: 'Giậm chân', shortName: 'Giậm chân', icon: 'giam-chan' },
+  { id: 'trong', name: 'Trống', shortName: 'Trống', icon: 'trong', accent: '#c85a32' },
+  {
+    id: 'thanh-phach',
+    name: 'Thanh phách',
+    shortName: 'Phách',
+    icon: 'thanh-phach',
+    accent: '#8b5a2b',
+  },
+  {
+    id: 'song-loan',
+    name: 'Song loan',
+    shortName: 'Song loan',
+    icon: 'song-loan',
+    accent: '#2e7d32',
+  },
+  { id: 'triangle', name: 'Tam giác', shortName: 'Tam giác', icon: 'triangle', accent: '#00838f' },
+  {
+    id: 'tambourine',
+    name: 'Trống lắc',
+    shortName: 'Trống lắc',
+    icon: 'tambourine',
+    accent: '#d48914',
+  },
+  { id: 'vo-tay', name: 'Vỗ tay', shortName: 'Vỗ tay', icon: 'vo-tay', accent: '#d85266' },
+  {
+    id: 'giam-chan',
+    name: 'Giậm chân',
+    shortName: 'Giậm chân',
+    icon: 'giam-chan',
+    accent: '#3f51b5',
+  },
 ]
 
 const MELODY_BY_ID = new Map(MELODY_INSTRUMENTS.map((m) => [m.id, m]))

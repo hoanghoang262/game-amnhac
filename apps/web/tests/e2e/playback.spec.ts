@@ -1,19 +1,19 @@
 import { clickStaff, demoSeed, expect, expectStored, playBtn, test } from './helpers'
 
 test.describe('playback', () => {
-  test('play lights notes, bar highlight & piano key, stops cleanly at the end', async ({
+  test('play lights notes, bar highlight, instrument chip & updates bar counter, stops cleanly at the end', async ({
     app: p,
   }) => {
     await p.keyboard.press('Shift+Digit2') // eighth
     await clickStaff(p, 0, 60, 0.1)
     await clickStaff(p, 0, 64, 0.9)
-    // Open the unified wooden piano drawer so keys also light up
-    await p.getByRole('button', { name: 'Mở đàn' }).click()
     await playBtn(p).click()
     await expect(playBtn(p)).toHaveAttribute('data-playing', 'true')
+    await expect(playBtn(p)).toBeVisible()
     await expect(p.locator('.note[data-on]').first()).toBeAttached({ timeout: 3000 })
-    await expect(p.locator('.ps-key[data-lit], .pkey[data-lit]').first()).toBeAttached()
+    await expect(p.locator('[data-track-badge][data-sounding="true"]').first()).toBeAttached()
     await expect(p.locator('.bar-hi[data-on]')).toHaveCount(1)
+    await expect(p.locator('.tbar-bar-counter')).toContainText('Ô 1 /')
     await expect(playBtn(p)).toHaveAttribute('data-playing', 'false', { timeout: 8000 })
     await expect(p.locator('.note[data-on]')).toHaveCount(0)
     await expect(p.locator('.bar-hi[data-on]')).toHaveCount(0)
@@ -22,12 +22,15 @@ test.describe('playback', () => {
   test.describe('with a song', () => {
     test.use({ seed: demoSeed() })
 
-    test('floating transport pill controls tempo, Space starts/stops playback', async ({
+    test('floating playback capsule controls tempo & metronome, Space starts/stops playback', async ({
       app: p,
     }) => {
       await p.locator('.tempo-slider').fill('180')
       await expect(p.locator('.bpm')).toHaveText('180')
       await p.locator('.tempo-slider').blur()
+      const metro = p.getByRole('button', { name: 'Nhịp máy' })
+      await metro.click()
+      await expect(metro).toHaveAttribute('aria-pressed', 'true')
       await p.keyboard.press('Space')
       await expect(playBtn(p)).toHaveAttribute('data-playing', 'true')
       await expect(p.locator('.bar-hi[data-on]')).toHaveCount(1, { timeout: 3000 })

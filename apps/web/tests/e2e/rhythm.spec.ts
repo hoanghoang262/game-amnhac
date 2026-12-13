@@ -8,16 +8,25 @@ type Rows = {
 const rows = (s: Record<string, unknown>) => s.rhythm as Rows
 
 test.describe('multi-instrument band and rhythm rows', () => {
-  test('add percussion & extra melodic instrument from + Thêm nhạc cụ and tap rhythm beats', async ({
+  test('add percussion & extra melodic instrument from Ban nhạc -> + Thêm and tap rhythm beats', async ({
     app: p,
   }) => {
-    // Blank V5 score starts clean with 0 percussion rows
+    // Blank V6 score starts clean with 0 percussion rows
     await expect(p.locator('.rrow')).toHaveCount(0)
 
-    // Add Trống via + Thêm nhạc cụ on paper header
-    await p.locator('.sv-add-band-btn').click()
-    await p.locator('.sv-add-pop').getByRole('button', { name: 'Trống', exact: true }).click()
+    // Open Sidebar Tab 1 ("Ban nhạc") -> "+ Thêm" sub-tab (the ONLY home for adding instruments!)
+    await p.locator('.tbx-rail-btn[data-tbx-tab="band"]').click()
+    await p.locator('.tbx-flyout').getByRole('tab', { name: '+ Thêm' }).click()
+    await p.locator('.tbx-flyout').getByRole('button', { name: 'Trống', exact: true }).click()
     await expect(p.locator('.rrow')).toHaveCount(await p.locator('.system').count())
+
+    // Add a simultaneous extra melodic track (Sáo) and verify stacked staves + empty-track prompt + focus mode toggle
+    await p.locator('.tbx-flyout').getByRole('button', { name: 'Sáo', exact: true }).click()
+    await p.keyboard.press('Escape')
+    await expect(p.locator('.extra-melody-lane').first()).toBeVisible()
+    await expect(p.locator('.sv-empty-track-hint')).toContainText('Chạm để viết cho Sáo trúc')
+    await expect(p.locator('.sv-focus-chip')).toBeVisible()
+    await expect(p.locator('.sv-focus-chip')).toHaveText('Chỉ 1 dòng')
 
     // Tap a beat slot on bar 0
     await clickRow(p, 'r1', 0, 0.12)
@@ -27,13 +36,7 @@ test.describe('multi-instrument band and rhythm rows', () => {
       (s) => rows(s)[0]?.bars[0]?.[0]?.d === 4 && !rows(s)[0]?.bars[0]?.[0]?.rest,
     )
 
-    // Add a simultaneous extra melodic track (Sáo) and verify stacked staves + focus mode toggle
-    await p.locator('.sv-add-band-btn').click()
-    await p.locator('.sv-add-pop').getByRole('button', { name: 'Sáo', exact: true }).click()
-    await expect(p.locator('.extra-melody-lane').first()).toBeVisible()
-    await expect(p.locator('.sv-focus-chip')).toBeVisible()
-
-    // Toggle focus mode (Tập trung) and back to Cả ban nhạc
+    // Toggle focus mode (Chỉ 1 dòng) and back to Xem cả ban
     await p.locator('.sv-focus-chip').click()
     await expect(p.locator('.sv-focus-strip')).toBeVisible()
     await expect(p.locator('.extra-melody-lane')).toHaveCount(0)

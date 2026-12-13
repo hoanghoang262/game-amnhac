@@ -12,6 +12,7 @@ import {
   openExample,
   openScore,
 } from '@/features/library'
+import { percMeta } from '@/shared/lib/bandMeta'
 import { Icon, InstrumentArt } from '@/shared/ui'
 import './library-view.css'
 
@@ -19,7 +20,7 @@ export interface LibraryViewProps {
   onOpened?: () => void
 }
 
-/** Mini rainbow pitch-dot contour preview SVG for a score card (pure, zero network). */
+/** Mini rainbow pitch-dot contour (or colorful rhythm beat-dot strip) preview SVG for a score card. */
 function MelodyContour({ score }: { score: Score | null }) {
   const dots = useMemo(() => {
     if (!score) return []
@@ -43,6 +44,64 @@ function MelodyContour({ score }: { score: Score | null }) {
       color: d.color,
     }))
   }, [score])
+
+  const rhythmRows = useMemo(() => {
+    if (!score || dots.length > 0 || score.rhythm.length === 0) return []
+    return score.rhythm.slice(0, 2).map((row) => {
+      const color = percMeta(row.instrument).accent
+      const hits: { rest: boolean; d: number }[] = []
+      for (const bar of row.bars.slice(0, 4)) {
+        for (const h of bar) {
+          hits.push({ rest: h.rest === true, d: h.d })
+          if (hits.length >= 12) break
+        }
+        if (hits.length >= 12) break
+      }
+      return { id: row.id, color, hits }
+    })
+  }, [score, dots.length])
+
+  if (dots.length === 0 && rhythmRows.length > 0) {
+    const laneYs = rhythmRows.length === 1 ? [22] : [14, 30]
+    return (
+      <svg className="lv-contour lv-rhythm-preview" viewBox="0 0 200 44" aria-hidden="true">
+        {rhythmRows.map((row, ri) => {
+          const y = laneYs[ri] ?? 22
+          const count = Math.max(1, row.hits.length)
+          return (
+            <g key={row.id}>
+              <line x1="12" x2="188" y1={y} y2={y} stroke="#dfd1b8" strokeWidth="1.4" />
+              {row.hits.map((h, hi) => {
+                const x = count === 1 ? 100 : 18 + (hi / (count - 1)) * 164
+                return h.rest ? (
+                  <circle
+                    // biome-ignore lint/suspicious/noArrayIndexKey: static preview beats
+                    key={hi}
+                    cx={x}
+                    cy={y}
+                    r={2.2}
+                    fill="#cbb692"
+                    opacity={0.75}
+                  />
+                ) : (
+                  <circle
+                    // biome-ignore lint/suspicious/noArrayIndexKey: static preview beats
+                    key={hi}
+                    cx={x}
+                    cy={y}
+                    r={h.d >= 8 ? 5.2 : h.d <= 2 ? 3.5 : 4.4}
+                    fill={h.d >= 8 ? '#fffdf6' : row.color}
+                    stroke={h.d >= 8 ? row.color : '#ffffff'}
+                    strokeWidth={h.d >= 8 ? 2 : 1.2}
+                  />
+                )
+              })}
+            </g>
+          )
+        })}
+      </svg>
+    )
+  }
 
   if (dots.length === 0) {
     return (
@@ -159,8 +218,8 @@ export function LibraryView({ onOpened }: LibraryViewProps) {
           </div>
         </header>
 
-        <section className="lv-sec" aria-label="Bài của em">
-          <h2 className="lv-sec-title">Bài của em ({items.length})</h2>
+        <section className="lv-sec" aria-label="Bài của bạn">
+          <h2 className="lv-sec-title">Bài của bạn ({items.length})</h2>
           <div className="lv-grid">
             {items.map((item) => {
               const score = peekScore(item.id)

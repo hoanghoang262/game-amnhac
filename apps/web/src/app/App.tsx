@@ -10,12 +10,12 @@ import type { StudioMode } from '@/widgets/top-bar'
 import { useShortcuts } from './shortcuts'
 
 /**
- * Vở Nhạc Sáng Tạo V5 Multi-Instrument Creative Studio (mounted at `/` in both offline single-file
- * and platform builds). Call `initLibrary()` before the first render so the last score is open.
+ * Vở Nhạc Sáng Tạo V6 Behavior-First Multi-Instrument Creative Studio
+ * (mounted at `/` in both offline single-file and platform builds).
+ * Call `initLibrary()` before the first render so the last score is open.
  */
 export function App() {
   const [mode, setMode] = useState<StudioMode>('compose')
-  const [pianoOpen, setPianoOpen] = useState(false)
   const [stageOpen, setStageOpen] = useState(false)
   const [openTab, setOpenTab] = useState<ToolboxTabId | null>(null)
   const [stagePage, setStagePage] = useState(0)
@@ -68,9 +68,6 @@ export function App() {
     () => ({
       enabled: !dialogOpen && mode !== 'piano',
       pageBy: (d: 1 | -1) => setStagePage((p) => Math.max(0, p + d)),
-      togglePiano: () => {
-        if (mode === 'compose') setPianoOpen((o) => !o)
-      },
       toggleStage: () => {
         setStageOpen((o) => !o)
       },
@@ -91,16 +88,10 @@ export function App() {
   useShortcuts(host)
 
   return (
-    <div
-      className="classroom-app studio-app"
-      data-theme={theme}
-      data-piano={pianoOpen ? 'open' : 'closed'}
-    >
+    <div className="classroom-app studio-app" data-theme={theme}>
       <Classroom
         mode={mode}
         onMode={setMode}
-        pianoOpen={pianoOpen}
-        onPianoOpen={setPianoOpen}
         stageOpen={stageOpen}
         onStageOpen={setStageOpen}
         openTab={openTab}

@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useId, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { Button } from './Button'
 import { registerOpenDialog } from './dialogState'
 
@@ -60,7 +61,7 @@ export function Dialog({ open, title, onClose, children, actions, wide }: Dialog
   }, [open])
 
   if (!open) return null
-  return (
+  const content = (
     <div
       className="dialog-backdrop"
       onPointerDown={(e) => {
@@ -86,6 +87,9 @@ export function Dialog({ open, title, onClose, children, actions, wide }: Dialog
       </div>
     </div>
   )
+  if (typeof document === 'undefined') return content
+  const portalHost = document.querySelector('.classroom-app') ?? document.body
+  return createPortal(content, portalHost)
 }
 
 interface ConfirmDialogProps {

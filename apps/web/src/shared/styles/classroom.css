@@ -629,11 +629,11 @@ body:has(.classroom-app) {
 .classroom-app .dialog-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 70;
+  z-index: var(--z-dialog, 1000);
   display: grid;
   place-items: center;
   padding: 24px;
-  background: #2b221c59;
+  background: rgba(43, 34, 28, 0.45);
   animation: fade-in 180ms ease-out both;
 }
 .classroom-app .dialog-panel {

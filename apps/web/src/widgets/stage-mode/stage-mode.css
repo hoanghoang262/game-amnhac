@@ -27,18 +27,18 @@
 }
 
 .stage-title {
-  font: 800 1.3rem var(--font-display);
+  font: 800 1.5rem var(--font-display);
   padding-left: 8px;
 }
 
 .stage-top-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 6px;
+  gap: 8px;
+  padding: 5px 8px;
   border-radius: 999px;
   background: var(--nav-bg);
-  border: 1px solid var(--nav-border);
+  border: 1.5px solid var(--nav-border);
   box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.35);
   color: var(--ink);
 }
@@ -46,14 +46,14 @@
 .stage-pill-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 12px;
+  gap: 7px;
+  height: 42px;
+  padding: 0 15px;
   border: 1px solid transparent;
   border-radius: 999px;
   background: transparent;
   color: var(--ink);
-  font: 700 0.85rem var(--font-display);
+  font: 700 0.96rem var(--font-display);
   cursor: pointer;
 }
 .stage-pill-btn:hover {
@@ -67,17 +67,17 @@
 .stage-pager {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 6px;
+  gap: 6px;
+  padding: 0 8px;
 }
 .stage-pill-icon {
-  width: 30px;
-  height: 30px;
-  border: 1px solid var(--nav-border);
+  width: 36px;
+  height: 36px;
+  border: 1.5px solid var(--nav-border);
   border-radius: 50%;
   background: var(--paper);
   color: var(--ink);
-  font: 800 0.78rem var(--font-display);
+  font: 800 0.92rem var(--font-display);
   cursor: pointer;
 }
 .stage-pill-icon:disabled {
@@ -85,8 +85,8 @@
   cursor: default;
 }
 .stage-page-num {
-  font: 700 0.84rem var(--font-display);
-  padding: 0 4px;
+  font: 800 1.06rem var(--font-display);
+  padding: 0 6px;
 }
 
 .stage-body {

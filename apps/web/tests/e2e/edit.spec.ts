@@ -10,7 +10,7 @@ import {
 } from './helpers'
 
 test.describe('placing and editing notes', () => {
-  test('a fresh start opens a clean 12-bar V5 score with 3 visible systems and zero ghost lyrics', async ({
+  test('a fresh start opens a clean 12-bar V6 score with 3 visible systems, zero ghost lyrics, and always-visible Note Ribbon', async ({
     app: p,
   }) => {
     await expect(p.locator('.tb-title-text')).toHaveText('Bài hát mới')
@@ -19,12 +19,14 @@ test.describe('placing and editing notes', () => {
     await expect(p.locator('[data-bar-zone]')).toHaveCount(12)
     await expect(p.locator('.hint-text')).toHaveCount(0)
     await expect(p.locator('.sv-empty-banner')).toBeVisible()
-    // Open the Nốt flyout from the 64px wooden rail
-    await p.locator('.tbx-rail-btn[data-tbx-tab="notes"]').click()
-    await expect(p.getByRole('radio', { name: 'Nốt đen' })).toHaveAttribute('aria-checked', 'true')
+    // V6: Note Ribbon is ALWAYS visible in the sticky sheet header even with sidebar collapsed!
+    await expect(p.locator('.tbx-flyout')).toHaveCount(0)
+    await expect(
+      p.locator('.sv-note-ribbon').getByRole('radio', { name: 'Nốt đen' }),
+    ).toHaveAttribute('aria-checked', 'true')
   })
 
-  test('click the staff: pure engraved notehead lands, solfège sits below staff, saved', async ({
+  test('click the staff: pure engraved notehead lands, pitch-colored solfège sits below staff, saved', async ({
     app: p,
   }) => {
     await clickStaff(p, 0, 67) // Son
@@ -32,9 +34,8 @@ test.describe('placing and editing notes', () => {
     await expect(p.locator('.sv-empty-banner')).toHaveCount(0)
     await expect(p.locator('[data-n="0:0"] .head')).toHaveCSS('fill', 'rgb(0, 172, 193)')
     await expect(p.locator('[data-n="0:0"] .solfege-below')).toHaveText('Son')
-    await p.locator('.tbx-rail-btn[data-tbx-tab="notes"]').click()
-    await p.getByRole('radio', { name: 'Móc đơn' }).click()
-    await p.keyboard.press('Escape')
+    // Switch to Móc đơn in 1 tap straight from the always-visible Note Ribbon!
+    await p.locator('.sv-note-ribbon').getByRole('radio', { name: 'Móc đơn' }).click()
     await clickStaff(p, 0, 60, 0.9) // Đô, appended after the quarter
     await clickStaff(p, 0, 64, 0.9) // Mi
     await expect(notes(p)).toHaveCount(3)
@@ -52,16 +53,18 @@ test.describe('placing and editing notes', () => {
     await expect(toast(p)).toHaveText('Ô nhịp đầy rồi')
   })
 
-  test('drag a value from the Nốt flyout onto the staff (touch-like pointer drag)', async ({
+  test('drag a value from the Note Ribbon onto the staff (touch-like pointer drag)', async ({
     app: p,
   }) => {
-    await p.locator('.tbx-rail-btn[data-tbx-tab="notes"]').click()
-    const chip = await p.getByRole('radio', { name: 'Nốt trắng' }).boundingBox()
+    const chip = await p
+      .locator('.sv-note-ribbon')
+      .getByRole('radio', { name: 'Nốt trắng' })
+      .boundingBox()
     if (!chip) throw new Error('no chip')
     const to = await staffPoint(p, 2, 72, 0.3)
     await p.mouse.move(chip.x + chip.width / 2, chip.y + chip.height / 2)
     await p.mouse.down()
-    await p.mouse.move(chip.x + 60, chip.y - 20, { steps: 4 })
+    await p.mouse.move(chip.x + 20, chip.y + 60, { steps: 4 })
     await expect(p.locator('.drag-ghost')).toBeVisible()
     await p.mouse.move(to.x, to.y, { steps: 8 })
     await p.mouse.up()
@@ -95,7 +98,6 @@ test.describe('placing and editing notes', () => {
   test('teacher keys: digits write Đô..Si after selection, Shift+digit picks value, 0 rest, Delete', async ({
     app: p,
   }) => {
-    // All 5 bases unlocked in V5: Shift+Digit2 = eighth (2), Shift+Digit3 = quarter (4)
     await p.keyboard.press('Shift+Digit2')
     for (const k of ['1', '2', '3', '4']) await p.keyboard.press(k)
     await p.keyboard.press('Shift+Digit3')
