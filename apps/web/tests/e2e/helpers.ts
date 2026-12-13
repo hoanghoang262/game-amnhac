@@ -79,8 +79,8 @@ export async function setTempo(p: Page, bpm: number) {
   await expect(p.locator('.sv-tune-pop')).toHaveCount(0)
 }
 
-/** Open a specific V8 Toolbox tab ('build' | 'notes' | 'decor'). */
-export async function openToolboxTab(p: Page, tab: 'build' | 'notes' | 'decor') {
+/** Open a specific V8 Option A Toolbox drawer ('build' | 'notes' | 'instruments' | 'decor'). */
+export async function openToolboxTab(p: Page, tab: 'build' | 'notes' | 'instruments' | 'decor') {
   const flyout = p.locator(`.tbx-flyout[data-flyout="${tab}"]`)
   if ((await flyout.count()) > 0 && (await flyout.isVisible())) return flyout
   await p.locator(`.tbx-rail-btn[data-tbx-tab="${tab}"]`).click()

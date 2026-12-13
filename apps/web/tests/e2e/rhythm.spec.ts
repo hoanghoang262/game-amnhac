@@ -23,16 +23,17 @@ test.describe('multi-instrument band and rhythm rows', () => {
     // Blank V8 score starts clean with 0 percussion rows
     await expect(p.locator('.rrow')).toHaveCount(0)
 
-    // Tab 1 ("Ghép") has draggable & 1-tap instruments
-    const buildTab = await openToolboxTab(p, 'build')
-    await buildTab.getByRole('button', { name: 'Thêm Trống', exact: true }).click()
+    // Dedicated Nhạc cụ drawer has draggable & 1-tap instruments
+    const instTab = await openToolboxTab(p, 'instruments')
+    await instTab.getByRole('button', { name: 'Thêm Trống', exact: true }).click()
     await expect(p.locator('.rrow')).toHaveCount(await p.locator('.system').count())
 
-    // Add a simultaneous extra melodic track (Sáo) and verify stacked staves + empty-track prompt + focus mode toggle
-    await buildTab.getByRole('button', { name: 'Thêm Sáo', exact: true }).click()
+    // Add a simultaneous extra melodic track (Sáo) and verify stacked staves + pastel lane + zero slashed hint text + focus mode toggle
+    await instTab.getByRole('button', { name: 'Thêm Sáo', exact: true }).click()
     await p.keyboard.press('Escape')
     await expect(p.locator('.extra-melody-lane').first()).toBeVisible()
-    await expect(p.locator('.sv-empty-track-hint')).toContainText('Chạm để viết cho Sáo trúc')
+    await expect(p.locator('.sv-empty-track-hint')).toHaveCount(0)
+    await expect(p.locator('.lane-band[data-lane-inst="sao"]').first()).toBeVisible()
     await expect(p.locator('.sv-focus-chip')).toBeVisible()
     await expect(p.locator('.sv-focus-chip')).toHaveText('Chỉ 1 dòng')
 

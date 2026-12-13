@@ -1,5 +1,5 @@
 import type { Score } from '@vonhac/contracts'
-import { layoutScore, type ScoreLayout, type ScoreMetrics } from '@vonhac/core'
+import { barCount, hasPickup, layoutScore, type ScoreLayout, type ScoreMetrics } from '@vonhac/core'
 
 /**
  * How the score fills its area. The layout is always computed at a virtual staff gap of 20 and the
@@ -29,18 +29,18 @@ export const METRICS: Partial<ScoreMetrics> = {
   bottomPad: G * 2.4,
 }
 
-/** Tall, joyful metrics for V8 scrollable notebook mode (balanced bars, tall stems, crisp solfège pills). */
+/** Tall, joyful metrics for V8 scrollable notebook mode (airy phrase cards, crisp solfège pills). */
 export const SCROLL_METRICS: Partial<ScoreMetrics> = {
-  sidePad: G * 1.15,
+  sidePad: G * 1.4,
   barPad: G * 1.3,
-  topPad: G * 2.1,
-  bottomPad: G * 2.85,
+  topPad: G * 2.5,
+  bottomPad: G * 2.95,
   lyricLaneH: G * 1.45,
   lyricFontPx: G * 1.05,
-  rhythmRowH: G * 3.55,
+  rhythmRowH: G * 3.85,
   rhythmStemLen: G * 2.65,
   syllableFontPx: G * 0.82,
-  systemGap: G * 1.15,
+  systemGap: G * 1.85,
 }
 
 export type ZoomPreset = 'fit' | 'medium' | 'large'
@@ -211,14 +211,20 @@ export function fitScrollableScore(
   const metrics: Partial<ScoreMetrics> = {
     ...SCROLL_METRICS,
     // Keep extra bottom room when solfège pills sit cleanly below downward stems & C4 ledgers
-    bottomPad: score.showNoteNames ? G * 2.85 : G * 2.0,
+    bottomPad: score.showNoteNames ? G * 2.95 : G * 2.15,
   }
 
-  const run = (s: number) =>
+  // Flexible bars on a single line: when a user adds 1–2 extra bars to a 4-bar phrase (5 or 6 bars
+  // total) on desktop width, keep them cleanly on ONE balanced line instead of an orphan bar!
+  // Songs with 8+ bars stay neatly grouped in 4-bar phrases (Câu 1, Câu 2...).
+  const normalBars = barCount(score) - (hasPickup(score) ? 1 : 0)
+  const targetBarsPerSystem = (normalBars === 5 || normalBars === 6) && w >= 760 ? normalBars : 4
+
+  const run = (s: number, maxBars = targetBarsPerSystem) =>
     layoutScore(score, {
       width: Math.max(520, w / s),
       gap: G,
-      barsPerSystem: 4,
+      barsPerSystem: maxBars,
       scrollable: true,
       metrics,
       textWidth: measureText,
@@ -229,19 +235,21 @@ export function fitScrollableScore(
   let s = targetScale
   let layout = run(s)
 
-  // If 4 bars didn't fit cleanly at targetScale on a narrower screen, gently step down so 4 bars fit
-  const isFull4 = (l: ScoreLayout) =>
-    l.systems.length <= 1 ||
-    l.systems.slice(0, -1).every((sy) => sy.bars.filter((b) => !b.isPickup).length >= 4)
+  // If bars didn't fit cleanly on targetBarsPerSystem at targetScale, gently step down so they fit
+  const isFullLine = (l: ScoreLayout) =>
+    targetBarsPerSystem > 4
+      ? l.systems.length === 1
+      : l.systems.length <= 1 ||
+        l.systems.slice(0, -1).every((sy) => sy.bars.filter((b) => !b.isPickup).length >= 4)
 
-  if (!isFull4(layout)) {
+  if (!isFullLine(layout)) {
     for (const k of [0.92, 0.84, 0.76]) {
       const tryS = Math.max(0.56, targetScale * k)
       const tryL = run(tryS)
-      if (isFull4(tryL) || tryL.systems.length < layout.systems.length) {
+      if (isFullLine(tryL) || tryL.systems.length < layout.systems.length) {
         s = tryS
         layout = tryL
-        if (isFull4(layout)) break
+        if (isFullLine(layout)) break
       }
     }
   }

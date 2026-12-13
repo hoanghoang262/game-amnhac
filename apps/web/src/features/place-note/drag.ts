@@ -24,8 +24,22 @@ export type DragKind =
   | { kind: 'piece'; piece: JigsawPieceKind; sig?: '2/4' | '3/4' | '4/4' }
   | { kind: 'melody'; instrument: 'piano' | 'sao' | 'xylophone' | 'dan-bau' }
   | { kind: 'perc'; id: string }
+  | { kind: 'modifier'; modifier: 'dot' | 'tie' }
 
 const targets = new Set<DropTarget>()
+const dragKindListeners = new Set<(kind: DragKind | null) => void>()
+let currentDragKind: DragKind | null = null
+
+function emitDragKind(kind: DragKind | null): void {
+  if (currentDragKind === kind) return
+  currentDragKind = kind
+  for (const fn of dragKindListeners) fn(kind)
+}
+
+export function subscribeDragKind(fn: (kind: DragKind | null) => void): () => void {
+  dragKindListeners.add(fn)
+  return () => dragKindListeners.delete(fn)
+}
 
 export function registerDropTarget(t: DropTarget): () => void {
   targets.add(t)
@@ -84,6 +98,7 @@ export function beginDockPress(
     el?.remove()
     el = null
     delete document.body.dataset.dragging
+    emitDragKind(null)
   }
 
   const move = (ev: PointerEvent) => {
@@ -92,6 +107,7 @@ export function beginDockPress(
       if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < THRESHOLD) return
       dragging = true
       onDragStart?.()
+      emitDragKind(kind)
       el = ghost()
       el.classList.add('drag-ghost')
       el.style.willChange = 'transform'

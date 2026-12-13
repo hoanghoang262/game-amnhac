@@ -21,6 +21,7 @@ import {
   melodyTrackBars,
   midiToStep,
   noteName,
+  removeBar,
   removeNoteOnTrack,
   type ScoreBarLayout,
   type ScoreHit,
@@ -28,9 +29,11 @@ import {
   type ScorePageLayout,
   type ScoreSystemLayout,
   setMelodyTrackInstrument,
+  setNoteDurationOnTrack,
   setTimeSig,
   startTicks,
   ticksUsed,
+  toggleTieOnTrack,
 } from '@vonhac/core'
 import {
   memo,
@@ -61,7 +64,13 @@ import {
 import { DecorLayer, useDecorTool } from '@/features/canvas-decor'
 import { hearSelected, NoteHandle, setPitch } from '@/features/edit-note'
 import { LyricInput, type LyricSlot } from '@/features/lyrics-edit'
-import { type DragKind, landingTick, placeAt, registerDropTarget } from '@/features/place-note'
+import {
+  type DragKind,
+  landingTick,
+  placeAt,
+  registerDropTarget,
+  subscribeDragKind,
+} from '@/features/place-note'
 import {
   getPlayback,
   play,
@@ -179,8 +188,45 @@ type DragDropZone =
   | { kind: 'timesig-slot'; sig?: ScoreTimeSig }
   | { kind: 'barline-edge' }
   | { kind: 'endbar-slot' }
-  | { kind: 'lane-badge'; trackId: string }
+  | { kind: 'melody-lane'; trackId: string; instrument: MelodyInstrument; label: string }
+  | { kind: 'perc-lane'; rowId: string; percId: PercId; label: string }
+  | {
+      kind: 'modifier-note'
+      modifier: 'dot' | 'tie'
+      bar: number
+      index: number
+      trackId: string
+      x: number
+      y: number
+      label: string
+    }
   | null
+
+const SHORT_SHAPE_LABEL: Record<number, string> = {
+  16: 'Tròn',
+  8: 'Trắng',
+  4: 'Đen',
+  2: 'Móc đơn',
+  1: 'Móc kép',
+}
+
+const REST_SHAPE_LABEL: Record<number, string> = {
+  16: 'Lặng tròn',
+  8: 'Lặng trắng',
+  4: 'Lặng đen',
+  2: 'Lặng đơn',
+  1: 'Lặng kép',
+}
+
+function toggleDottedDuration(d: number): number | null {
+  if (d === 4) return 6
+  if (d === 6) return 4
+  if (d === 8) return 12
+  if (d === 12) return 8
+  if (d === 2) return 3
+  if (d === 3) return 2
+  return null
+}
 
 interface SparkleBurst {
   id: number
@@ -279,6 +325,7 @@ export function ScoreView({
   const tool = useEditor((s) => s.tool)
   const activeMelodyId = useEditor((s) => s.activeMelodyId)
   const eraseMode = useEditor((s) => s.eraseMode)
+  const pointerMode = useEditor((s) => s.pointerMode)
   const focusMode = useEditor((s) => s.focusMode)
   const hideStaff = useEditor((s) => s.hideStaff)
   const playing = usePlayback((p) => p.playing)
@@ -287,6 +334,7 @@ export function ScoreView({
 
   const paperRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const appendDropRef = useRef<HTMLButtonElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
@@ -297,6 +345,8 @@ export function ScoreView({
   const [fontsTick, setFontsTick] = useState(0)
   const [ghost, setGhost] = useState<Ghost>(null)
   const [dragZone, setDragZone] = useState<DragDropZone>(null)
+  const [activeDragKind, setActiveDragKind] = useState<DragKind | null>(null)
+  const [panning, setPanning] = useState(false)
   const [sparkles, setSparkles] = useState<SparkleBurst[]>([])
   const [lyric, setLyric] = useState<LyricSlot | null>(null)
   const [barMenu, setBarMenu] = useState<{ bar: number; left: number; top: number } | null>(null)
@@ -311,6 +361,15 @@ export function ScoreView({
   const lastBar = useRef<number | null>(null)
   const lastSystem = useRef<number>(-1)
   const sparkleSeq = useRef(0)
+  const panRef = useRef<{
+    id: number
+    x: number
+    y: number
+    scrollLeft: number
+    scrollTop: number
+  } | null>(null)
+
+  useEffect(() => subscribeDragKind(setActiveDragKind), [])
 
   const effectiveAssembly: SheetAssembly = paginated ? FULL_ASSEMBLY : assembly
   const assemblyReady = isAssemblyReady(effectiveAssembly)
@@ -824,12 +883,73 @@ export function ScoreView({
     dragging: boolean
   } | null>(null)
 
+  const onScrollPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (paginated || pointerMode !== 'hand' || e.button !== 0) return
+    const target = e.target as Element | null
+    if (target?.closest('button, input, textarea, select')) return
+    const sc = scrollRef.current
+    if (!sc) return
+    panRef.current = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      scrollLeft: sc.scrollLeft,
+      scrollTop: sc.scrollTop,
+    }
+    setPanning(true)
+    sc.setPointerCapture?.(e.pointerId)
+    e.preventDefault()
+  }
+
+  const onScrollPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const pan = panRef.current
+    if (!pan || pan.id !== e.pointerId) return
+    const sc = scrollRef.current
+    if (!sc) return
+    sc.scrollLeft = pan.scrollLeft - (e.clientX - pan.x)
+    sc.scrollTop = pan.scrollTop - (e.clientY - pan.y)
+  }
+
+  const onScrollPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    const pan = panRef.current
+    if (!pan || pan.id !== e.pointerId) return
+    panRef.current = null
+    setPanning(false)
+    try {
+      const sc = scrollRef.current
+      if (sc?.hasPointerCapture?.(e.pointerId)) sc.releasePointerCapture(e.pointerId)
+    } catch {
+      /* ignore */
+    }
+  }
+
   const onPointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0 || playing || paginated) return
+    if (e.button !== 0 || playing || paginated || pointerMode === 'hand') return
     if (barMenu) setBarMenu(null)
     const h = hitAt(e.clientX, e.clientY)
-    if (!h) return
+    if (!h) {
+      if (pointerMode === 'select') select(null)
+      return
+    }
     if (lyric && h.kind !== 'lyric') setLyric(null)
+
+    if (pointerMode === 'select') {
+      if (h.kind === 'note') {
+        press.current = { id: e.pointerId, x: e.clientX, y: e.clientY, hit: h, dragging: false }
+        ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
+        const sel = h.trackId
+          ? { kind: 'note' as const, bar: h.bar, index: h.index, trackId: h.trackId }
+          : { kind: 'note' as const, bar: h.bar, index: h.index }
+        select(sel)
+        hearSelected()
+      } else if (h.kind === 'lyric') {
+        select(null)
+        setLyric({ verse: h.verse, bar: h.bar, index: h.index })
+      } else {
+        select(null)
+      }
+      return
+    }
 
     if (eraseMode) {
       if (h.kind === 'note') {
@@ -863,7 +983,7 @@ export function ScoreView({
   }
 
   const onPointerMove = (e: React.PointerEvent) => {
-    if (paginated) return
+    if (paginated || pointerMode === 'hand') return
     const pr = press.current
     if (pr && pr.id === e.pointerId) {
       if (pr.hit.kind === 'note') {
@@ -902,13 +1022,16 @@ export function ScoreView({
       }
       return
     }
-    if (e.pointerType === 'touch' || playing) return
+    if (e.pointerType === 'touch' || playing || pointerMode !== 'write') {
+      setGhost(null)
+      return
+    }
     const g = ghostFor(hitAt(e.clientX, e.clientY))
     setGhost((cur) => (sameGhost(cur, g) ? cur : g))
   }
 
   const onPointerUp = (e: React.PointerEvent) => {
-    if (paginated) return
+    if (paginated || pointerMode === 'hand') return
     const pr = press.current
     press.current = null
     if (!pr || pr.id !== e.pointerId) return
@@ -920,6 +1043,7 @@ export function ScoreView({
       }
       return
     }
+    if (pointerMode !== 'write') return
     if (Math.hypot(e.clientX - pr.x, e.clientY - pr.y) > 12) return
     if (h.kind === 'staff-position') {
       if (!isAssemblyReady(getEditor().assembly)) assembleAll()
@@ -950,11 +1074,94 @@ export function ScoreView({
     return null
   }, [])
 
-  // Silky drag-and-drop target for ALL DragKinds (jigsaw pieces, notes, melody & perc instruments!)
+  // Detect if client (x, y) is directly over any melody staff lane anywhere across its width
+  const findMelodyLaneAt = useCallback(
+    (clientX: number, clientY: number): string | null => {
+      const v = toVirtual(clientX, clientY)
+      if (!v?.inside || !layout || layout.melodyHidden) return null
+      const pageLayout = layout.pages[shown]
+      if (!pageLayout) return null
+      const primTid =
+        layout.focusedTrackId && layout.focusedTrackId !== 'melody'
+          ? layout.focusedTrackId
+          : 'melody'
+      for (const sys of pageLayout.systems) {
+        const lastB = sys.bars[sys.bars.length - 1]
+        const left = sys.staff.left - 14
+        const right = (lastB ? lastB.x + lastB.width : sys.staff.right) + 12
+        if (v.x < left || v.x > right) continue
+        if (v.y >= sys.staff.topY - G * 0.7 && v.y <= sys.staff.zoneBottom) {
+          return primTid
+        }
+        for (const em of sys.extraMelodies) {
+          if (v.y >= em.staff.topY - G * 1.65 && v.y <= em.staff.zoneBottom) {
+            return em.id
+          }
+        }
+      }
+      return null
+    },
+    [toVirtual, layout, shown],
+  )
+
+  // Detect if client (x, y) is directly over any existing percussion lane
+  const findPercLaneAt = useCallback(
+    (clientX: number, clientY: number): string | null => {
+      const v = toVirtual(clientX, clientY)
+      if (!v?.inside || !layout) return null
+      const pageLayout = layout.pages[shown]
+      if (!pageLayout) return null
+      for (const sys of pageLayout.systems) {
+        const lastB = sys.bars[sys.bars.length - 1]
+        const left = (layout.melodyHidden ? sys.header.startX - G * 0.4 : sys.staff.left) - 14
+        const right = (lastB ? lastB.x + lastB.width : sys.staff.right) + 12
+        if (v.x < left || v.x > right) continue
+        for (const rl of sys.rhythmRows) {
+          if (v.y >= rl.top && v.y <= rl.top + rl.height) {
+            return rl.rowId
+          }
+        }
+      }
+      return null
+    },
+    [toVirtual, layout, shown],
+  )
+
+  // Locate an existing melody note under client (x, y) for draggable modifiers (Chấm dôi / Dấu nối)
+  const findNoteAt = useCallback(
+    (
+      clientX: number,
+      clientY: number,
+    ): { bar: number; index: number; trackId: string; x: number; y: number } | null => {
+      const h = hitAt(clientX, clientY)
+      if (h?.kind !== 'note' || !layout) return null
+      const sys = layout.systems[h.system]
+      if (!sys) return null
+      const trackId = h.trackId ?? 'melody'
+      const em =
+        layout.focusedTrackId === trackId
+          ? undefined
+          : trackId === 'melody'
+            ? undefined
+            : sys.extraMelodies.find((x) => x.id === trackId)
+      const notes = em ? em.notes : sys.notes
+      const n = notes.find((x) => x.bar === h.bar && x.index === h.index)
+      if (!n) return null
+      return { bar: h.bar, index: h.index, trackId, x: n.x, y: n.y }
+    },
+    [hitAt, layout],
+  )
+
+  // Silky drag-and-drop target for ALL DragKinds (jigsaw pieces, notes, modifiers, melody & perc instruments!)
   useEffect(() => {
     if (paginated) return
     const insidePaper = (x: number, y: number) => {
       const r = paperRef.current?.getBoundingClientRect()
+      if (!r) return false
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
+    }
+    const insideAppendDrop = (x: number, y: number) => {
+      const r = appendDropRef.current?.getBoundingClientRect()
       if (!r) return false
       return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
     }
@@ -1013,6 +1220,30 @@ export function ScoreView({
           }
         }
 
+        if (kind.kind === 'modifier') {
+          setGhost(null)
+          if (!hasStaff) {
+            setDragZone(null)
+            return false
+          }
+          const found = findNoteAt(x, y)
+          if (!found) {
+            setDragZone(null)
+            return false
+          }
+          setDragZone({
+            kind: 'modifier-note',
+            modifier: kind.modifier,
+            bar: found.bar,
+            index: found.index,
+            trackId: found.trackId,
+            x: found.x,
+            y: found.y,
+            label: kind.modifier === 'dot' ? 'Thêm/bỏ chấm dôi •' : 'Dấu nối ⌒',
+          })
+          return true
+        }
+
         if (kind.kind === 'melody') {
           setGhost(null)
           const meta = melodyMeta(kind.instrument)
@@ -1020,31 +1251,47 @@ export function ScoreView({
             setDragZone({ kind: 'blank-sheet', label: `Thả để bắt đầu với ${meta.shortName}` })
             return true
           }
-          const badgeTrack = findMelodyBadgeAt(x, y)
-          if (badgeTrack) {
-            setDragZone({ kind: 'lane-badge', trackId: badgeTrack })
+          if (insideAppendDrop(x, y)) {
+            setDragZone({ kind: 'append-zone', label: `Thả để thêm dòng ${meta.shortName}` })
             return true
           }
-          setDragZone({ kind: 'append-zone', label: `Thả để thêm làn ${meta.shortName}` })
+          const targetTrack = findMelodyBadgeAt(x, y) ?? findMelodyLaneAt(x, y)
+          if (targetTrack) {
+            setDragZone({
+              kind: 'melody-lane',
+              trackId: targetTrack,
+              instrument: kind.instrument,
+              label: `Đổi dòng này thành ${meta.shortName}`,
+            })
+            return true
+          }
+          setDragZone({ kind: 'append-zone', label: `Thả để thêm dòng ${meta.shortName}` })
           return true
         }
 
         if (kind.kind === 'perc') {
-          const meta = percMeta(kind.id as PercId)
+          const percId = kind.id as PercId
+          const meta = percMeta(percId)
+          setGhost(null)
           if (!hasStaff) {
-            setGhost(null)
             setDragZone({ kind: 'blank-sheet', label: `Thả để thêm ${meta.shortName}` })
             return true
           }
-          const h = hitAt(x, y)
-          if (h?.kind === 'rhythm') {
-            setDragZone(null)
-            const g = ghostFor(h, kind)
-            setGhost((cur) => (sameGhost(cur, g) ? cur : g))
+          if (insideAppendDrop(x, y)) {
+            setDragZone({ kind: 'append-zone', label: `Thả để thêm dòng ${meta.shortName}` })
             return true
           }
-          setGhost(null)
-          setDragZone({ kind: 'append-zone', label: `Thả để thêm hàng ${meta.shortName}` })
+          const targetRow = findPercLaneAt(x, y)
+          if (targetRow) {
+            setDragZone({
+              kind: 'perc-lane',
+              rowId: targetRow,
+              percId,
+              label: `Đổi dòng này thành ${meta.shortName}`,
+            })
+            return true
+          }
+          setDragZone({ kind: 'append-zone', label: `Thả để thêm dòng ${meta.shortName}` })
           return true
         }
 
@@ -1119,6 +1366,57 @@ export function ScoreView({
           }
         }
 
+        if (kind.kind === 'modifier') {
+          const found = findNoteAt(x, y)
+          if (!found) return false
+          const bars = melodyTrackBars(ed.score, found.trackId)
+          const old = bars?.[found.bar]?.[found.index]
+          if (!old) return false
+          const sel =
+            found.trackId === 'melody'
+              ? { kind: 'note' as const, bar: found.bar, index: found.index }
+              : {
+                  kind: 'note' as const,
+                  bar: found.bar,
+                  index: found.index,
+                  trackId: found.trackId,
+                }
+          select(sel)
+          if (kind.modifier === 'dot') {
+            const nextD = toggleDottedDuration(old.d)
+            if (nextD === null) {
+              showToast('Nốt tròn và móc kép không dùng chấm dôi', 1800)
+              return false
+            }
+            if (
+              apply(
+                setNoteDurationOnTrack(ed.score, found.trackId, found.bar, found.index, nextD),
+                {
+                  bar: found.bar,
+                },
+              )
+            ) {
+              playSnapChime(74)
+              triggerSparkleAtClient(x, y)
+              const addedDot = nextD > old.d
+              showToast(addedDot ? 'Đã thêm chấm dôi •!' : 'Đã bỏ chấm dôi!', 1600)
+              return true
+            }
+            return false
+          }
+          if (
+            apply(toggleTieOnTrack(ed.score, found.trackId, found.bar, found.index), {
+              bar: found.bar,
+            })
+          ) {
+            playSnapChime(76)
+            triggerSparkleAtClient(x, y)
+            showToast(old.tie ? 'Đã bỏ dấu nối!' : 'Đã thêm dấu nối ⌒!', 1600)
+            return true
+          }
+          return false
+        }
+
         if (kind.kind === 'melody') {
           const meta = melodyMeta(kind.instrument)
           void audio.unlock()
@@ -1132,11 +1430,14 @@ export function ScoreView({
             showToast(`Đã dựng khung với ${meta.shortName}!`, 1800)
             return true
           }
-          const badgeTrack = findMelodyBadgeAt(x, y)
-          if (badgeTrack) {
-            if (apply(setMelodyTrackInstrument(ed.score, badgeTrack, kind.instrument))) {
-              setLiveTrack(badgeTrack, { instrument: kind.instrument })
-              showToast(`Đã đổi sang ${meta.shortName}!`, 1800)
+          const targetTrack = insideAppendDrop(x, y)
+            ? null
+            : (findMelodyBadgeAt(x, y) ?? findMelodyLaneAt(x, y))
+          if (targetTrack) {
+            if (apply(setMelodyTrackInstrument(ed.score, targetTrack, kind.instrument))) {
+              setLiveTrack(targetTrack, { instrument: kind.instrument })
+              playSnapChime(72)
+              showToast(`Đã đổi dòng này thành ${meta.shortName}!`, 1800)
             }
             return true
           }
@@ -1146,7 +1447,7 @@ export function ScoreView({
             showStaff()
             const added = res.score.extraMelodies.find((m) => !beforeIds.has(m.id))
             if (added) setActiveMelody(added.id)
-            showToast(`Đã thêm ${meta.shortName}!`, 1800)
+            showToast(`Đã thêm dòng ${meta.shortName}!`, 1800)
           }
           return true
         }
@@ -1161,14 +1462,15 @@ export function ScoreView({
             showToast(`Đã thêm ${percMeta(percId).shortName}!`, 1800)
             return true
           }
-          const h = hitAt(x, y)
-          if (h?.kind === 'rhythm') {
-            setInstrument(h.row, percId)
-            showToast(`Đã đổi sang ${percMeta(percId).shortName}!`, 1800)
+          const targetRow = insideAppendDrop(x, y) ? null : findPercLaneAt(x, y)
+          if (targetRow) {
+            setInstrument(targetRow, percId)
+            playSnapChime(69)
+            showToast(`Đã đổi dòng này thành ${percMeta(percId).shortName}!`, 1800)
             return true
           }
           if (addRow(percId)) {
-            showToast(`Đã thêm ${percMeta(percId).shortName}!`, 1800)
+            showToast(`Đã thêm dòng ${percMeta(percId).shortName}!`, 1800)
           }
           return true
         }
@@ -1199,7 +1501,17 @@ export function ScoreView({
         setDragZone(null)
       },
     })
-  }, [hitAt, ghostFor, paginated, findMelodyBadgeAt, handleAppendSystem, triggerSparkleAtClient])
+  }, [
+    hitAt,
+    ghostFor,
+    paginated,
+    findMelodyBadgeAt,
+    findMelodyLaneAt,
+    findPercLaneAt,
+    findNoteAt,
+    handleAppendSystem,
+    triggerSparkleAtClient,
+  ])
 
   const totalNotes = useMemo(() => {
     let n = 0
@@ -1213,14 +1525,6 @@ export function ScoreView({
     for (const r of score.rhythm) for (const b of r.bars) n += b.length
     return n
   }, [score.rhythm])
-
-  const emptyExtraIds = useMemo(() => {
-    const set = new Set<string>()
-    for (const em of score.extraMelodies) {
-      if (em.bars.every((b) => b.length === 0)) set.add(em.id)
-    }
-    return set
-  }, [score.extraMelodies])
 
   const isEmptyScore = totalNotes === 0 && totalHits === 0
   const normalBars = barCount(score) - (hasPickup(score) ? 1 : 0)
@@ -1384,9 +1688,10 @@ export function ScoreView({
                 focusedTrackId={layout.focusedTrackId}
                 showNoteNames={score.showNoteNames}
                 isEmptyScore={false}
-                emptyExtraIds={emptyExtraIds}
                 assembly={FULL_ASSEMBLY}
                 dragZone={null}
+                activeDragKind={null}
+                paginated={true}
               />
             ))}
             <div ref={fxRef} className="sv-fx" aria-hidden="true">
@@ -1448,12 +1753,21 @@ export function ScoreView({
               )
             })}
             <button type="button" className="sv-focus-all" onClick={() => setFocusMode(false)}>
-              Xem cả ban
+              Xem tất cả
             </button>
           </div>
         )}
 
-        <div ref={scrollRef} className="notebook-scroll">
+        <div
+          ref={scrollRef}
+          className="notebook-scroll"
+          data-pointer-mode={pointerMode}
+          data-panning={panning ? 'true' : undefined}
+          onPointerDown={onScrollPointerDown}
+          onPointerMove={onScrollPointerMove}
+          onPointerUp={onScrollPointerEnd}
+          onPointerCancel={onScrollPointerEnd}
+        >
           {/* Friendly blue guidance pill while sheet assembly is incomplete */}
           {!assemblyReady && !playing && (
             <div className="sv-guide-pill" role="status">
@@ -1469,6 +1783,14 @@ export function ScoreView({
                 type="button"
                 className="sv-blank-drop"
                 data-drag-over={dragZone?.kind === 'blank-sheet' ? 'true' : undefined}
+                data-drag-beacon={
+                  activeDragKind &&
+                  (activeDragKind.kind === 'piece' ||
+                    activeDragKind.kind === 'melody' ||
+                    activeDragKind.kind === 'perc')
+                    ? 'true'
+                    : undefined
+                }
                 onClick={() => {
                   setAssemblyPiece('hasStaff', true)
                   playSnapChime(67)
@@ -1483,7 +1805,7 @@ export function ScoreView({
                     : 'Kéo "Khuông nhạc (5 dòng)" vào đây để bắt đầu Câu 1'}
                 </span>
                 <span className="sv-blank-sub">
-                  Hoặc bấm &ldquo;Dựng khung sẵn&rdquo; ở khay gỗ bên trái để bắt đầu ngay
+                  Hoặc bấm &ldquo;Tạo khung nhanh&rdquo; ở khay bên trái để bắt đầu ngay
                 </span>
               </button>
             </div>
@@ -1524,7 +1846,7 @@ export function ScoreView({
                   <div className="sv-lane-col" style={{ width: size.laneColW }}>
                     <LaneBadgesOverlay
                       items={laneBadges}
-                      dropHoverTrackId={dragZone?.kind === 'lane-badge' ? dragZone.trackId : null}
+                      dropHoverTrackId={dragZone?.kind === 'melody-lane' ? dragZone.trackId : null}
                     />
                   </div>
                 )}
@@ -1536,9 +1858,120 @@ export function ScoreView({
                   data-page={0}
                   data-decor-active={decorActive ? 'true' : 'false'}
                   data-erase={eraseMode ? 'true' : 'false'}
+                  data-pointer-mode={pointerMode}
                   role="img"
                   aria-label={`Bản nhạc ${score.title || 'Trang chưa đặt tên'}`}
                 >
+                  {/* Static HTML Phrase Cards & Color-Tinted Instrument Lanes behind the notation SVG (0ms SVG repaint cost!) */}
+                  {pg && (
+                    <div className="sv-cards-bg" aria-hidden="true">
+                      {pg.systems.map((sys) => {
+                        const lastB = sys.bars[sys.bars.length - 1]
+                        const staffRightEdge = lastB ? lastB.x + lastB.width : sys.staff.right
+                        const cardX = Math.max(2, sys.staff.left - 22)
+                        const cardRight = Math.max(sys.staff.right, staffRightEdge) + 14
+                        const cardW = Math.max(0, cardRight - cardX)
+                        const cardY = sys.y + 2
+                        const cardH = Math.max(0, sys.height - m.systemGap + 4)
+
+                        const laneLeft = sys.staff.left - 10
+                        const laneRight = staffRightEdge + 8
+                        const laneW = Math.max(0, laneRight - laneLeft)
+                        const primBandTop = sys.staff.topY - G * 0.72
+                        const primBandBottom = Math.max(
+                          sys.staff.bottomY + G * 1.15,
+                          sys.staff.zoneBottom - 4,
+                        )
+                        const primBandH = Math.max(4 * G + G * 1.6, primBandBottom - primBandTop)
+
+                        const multiMelodies = sys.extraMelodies.length > 0
+                        const isPrimaryActive = multiMelodies && activeMelodyId === primaryTrackId
+                        const isPrimaryInactive = multiMelodies && activeMelodyId !== primaryTrackId
+                        const primaryInst: MelodyInstrument =
+                          primaryTrackId === 'melody'
+                            ? score.melody.instrument
+                            : (score.extraMelodies.find((em) => em.id === primaryTrackId)
+                                ?.instrument ?? score.melody.instrument)
+
+                        return (
+                          <div
+                            key={`card-${sys.index}`}
+                            className="phrase-card"
+                            style={{
+                              left: cardX * s,
+                              top: cardY * s,
+                              width: cardW * s,
+                              height: cardH * s,
+                            }}
+                          >
+                            {!layout.melodyHidden && (
+                              <div
+                                className="lane-band"
+                                data-lane-inst={primaryInst}
+                                data-active={isPrimaryActive ? 'true' : undefined}
+                                data-inactive={isPrimaryInactive ? 'true' : undefined}
+                                style={{
+                                  left: (laneLeft - cardX) * s,
+                                  top: (primBandTop - cardY) * s,
+                                  width: laneW * s,
+                                  height: primBandH * s,
+                                }}
+                              />
+                            )}
+                            {!layout.melodyHidden &&
+                              sys.extraMelodies.map((em) => {
+                                const isActive = activeMelodyId === em.id
+                                const emBandTop = em.staff.topY - G * 1.55
+                                const emBandBottom = Math.max(
+                                  em.staff.bottomY + G * 1.15,
+                                  em.staff.zoneBottom - 4,
+                                )
+                                const emBandH = Math.max(4 * G + G * 2, emBandBottom - emBandTop)
+                                return (
+                                  <div
+                                    key={`band-${em.id}`}
+                                    className="lane-band"
+                                    data-lane-inst={em.instrument}
+                                    data-active={isActive ? 'true' : undefined}
+                                    data-inactive={!isActive ? 'true' : undefined}
+                                    style={{
+                                      left: (laneLeft - cardX) * s,
+                                      top: (emBandTop - cardY) * s,
+                                      width: laneW * s,
+                                      height: emBandH * s,
+                                    }}
+                                  />
+                                )
+                              })}
+                            {sys.rhythmRows.map((rl) => {
+                              const bandX = layout.melodyHidden
+                                ? sys.header.startX - G * 0.4
+                                : laneLeft
+                              const bandW = layout.melodyHidden
+                                ? Math.max(0, staffRightEdge - bandX)
+                                : laneW
+                              const bandTop = rl.top + G * 0.2
+                              const bandH = rl.height - G * 0.38
+                              return (
+                                <div
+                                  key={`rband-${rl.rowId}`}
+                                  className="lane-band rrow-band"
+                                  data-lane-inst="perc"
+                                  style={{
+                                    left: (bandX - cardX) * s,
+                                    top: (bandTop - cardY) * s,
+                                    width: bandW * s,
+                                    height: bandH * s,
+                                  }}
+                                />
+                              )
+                            })}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+
                   {/* Layer 2 & 3: Watercolor strokes & real .webp stickers strictly BEHIND the staff */}
                   <div className="sv-decor-host">
                     <DecorLayer />
@@ -1564,9 +1997,10 @@ export function ScoreView({
                         focusedTrackId={layout.focusedTrackId}
                         showNoteNames={score.showNoteNames}
                         isEmptyScore={isEmptyScore && assemblyReady}
-                        emptyExtraIds={emptyExtraIds}
                         assembly={effectiveAssembly}
                         dragZone={dragZone}
+                        activeDragKind={activeDragKind}
+                        paginated={false}
                       />
                     ))}
 
@@ -1607,7 +2041,32 @@ export function ScoreView({
                           staffRight={pitchDrag.staffRight}
                         />
                       )}
-                      {ghost && <GhostView g={ghost} tool={tool} />}
+                      {ghost && <GhostView g={ghost} tool={tool} metrics={m} />}
+                      {dragZone?.kind === 'modifier-note' && (
+                        <g className="sv-mod-drop" pointerEvents="none">
+                          <circle
+                            className={`sv-mod-ring sv-mod-ring-${dragZone.modifier}`}
+                            cx={dragZone.x}
+                            cy={dragZone.y}
+                            r={G * 1.25}
+                          />
+                          <g
+                            transform={`translate(${dragZone.x} ${Math.max(18, dragZone.y - G * 1.9)})`}
+                          >
+                            <rect
+                              className={`sv-mod-pill sv-mod-pill-${dragZone.modifier}`}
+                              x={-68}
+                              y={-12}
+                              width={136}
+                              height={24}
+                              rx={12}
+                            />
+                            <text className="sv-mod-pill-txt" x={0} y={4.5} textAnchor="middle">
+                              {dragZone.label}
+                            </text>
+                          </g>
+                        </g>
+                      )}
                       <rect
                         className="sv-hit"
                         x={0}
@@ -1626,14 +2085,20 @@ export function ScoreView({
                     </svg>
                   </div>
 
-                  {/* Interactive clickable Mid-Assembly Jigsaw Slots (Khóa Son, Nhịp, Kết ||) */}
+                  {/* Interactive clickable Mid-Assembly Slots + ALWAYS-ON Active Drag Beacons */}
                   {!playing && !decorActive && !layout.melodyHidden && firstSys && (
                     <div className="sv-slot-layer">
-                      {!effectiveAssembly.hasClef && (
+                      {(!effectiveAssembly.hasClef ||
+                        (activeDragKind?.kind === 'piece' && activeDragKind.piece === 'clef')) && (
                         <button
                           type="button"
-                          className="sv-slot-btn"
+                          className="sv-slot-btn sv-slot-clef"
                           data-hot={dragZone?.kind === 'clef-slot' ? 'true' : undefined}
+                          data-beacon={
+                            activeDragKind?.kind === 'piece' && activeDragKind.piece === 'clef'
+                              ? 'true'
+                              : undefined
+                          }
                           style={{
                             left: (firstSys.header.clefX - 4) * s,
                             top: (firstSys.staff.topY - G * 0.65) * s,
@@ -1651,22 +2116,33 @@ export function ScoreView({
                             showToast('Đã đặt Khóa Son!', 1600)
                           }}
                         >
-                          <span className="sv-slot-pill">Khóa Son</span>
+                          <span className="sv-slot-pill sv-slot-pill-coral">
+                            {activeDragKind?.kind === 'piece' && activeDragKind.piece === 'clef'
+                              ? 'Thả Khóa Son'
+                              : 'Khóa Son'}
+                          </span>
                         </button>
                       )}
 
-                      {!effectiveAssembly.hasTimeSig && (
+                      {(!effectiveAssembly.hasTimeSig ||
+                        (activeDragKind?.kind === 'piece' &&
+                          activeDragKind.piece === 'timesig')) && (
                         <button
                           type="button"
                           className="sv-slot-btn sv-slot-timesig"
                           data-hot={dragZone?.kind === 'timesig-slot' ? 'true' : undefined}
+                          data-beacon={
+                            activeDragKind?.kind === 'piece' && activeDragKind.piece === 'timesig'
+                              ? 'true'
+                              : undefined
+                          }
                           style={{
                             left:
                               ((firstSys.header.sigX ?? firstSys.header.clefX + m.clefW) -
                                 m.sigW * 0.36) *
                               s,
                             top: (firstSys.staff.topY - G * 0.3) * s,
-                            width: m.sigW * 0.88 * s,
+                            width: m.sigW * 0.92 * s,
                             height: (4 * G + G * 0.6) * s,
                           }}
                           title="Kéo hoặc bấm để đặt Nhịp điệu"
@@ -1681,35 +2157,68 @@ export function ScoreView({
                           }}
                         >
                           <span className="sv-slot-pill sv-slot-pill-blue">
-                            {dragZone?.kind === 'timesig-slot'
-                              ? `Thả nhịp ${dragZone.sig ?? score.timeSig}`
-                              : 'Nhịp'}
+                            {activeDragKind?.kind === 'piece' && activeDragKind.piece === 'timesig'
+                              ? `Thả nhịp ${activeDragKind.sig ?? score.timeSig}`
+                              : dragZone?.kind === 'timesig-slot'
+                                ? `Thả nhịp ${dragZone.sig ?? score.timeSig}`
+                                : 'Nhịp'}
                           </span>
                         </button>
                       )}
 
-                      {!effectiveAssembly.hasEndBar && lastSys && lastBarOfSheet && (
-                        <button
-                          type="button"
-                          className="sv-slot-btn sv-slot-endbar"
-                          data-hot={dragZone?.kind === 'endbar-slot' ? 'true' : undefined}
-                          style={{
-                            left: (lastBarOfSheet.x + lastBarOfSheet.width - G * 0.85) * s,
-                            top: (lastSys.staff.topY - G * 0.35) * s,
-                            width: G * 1.25 * s,
-                            height: (4 * G + G * 0.7) * s,
-                          }}
-                          title="Kéo hoặc bấm để đặt Vạch kết ||"
-                          onClick={(e) => {
-                            setAssemblyPiece('hasEndBar', true)
-                            triggerSparkleAtClient(e.clientX, e.clientY)
-                            playSnapChime(72)
-                            showToast('Đã đặt Vạch kết ||!', 1600)
-                          }}
-                        >
-                          <span className="sv-slot-end-tag">Kết ||</span>
-                        </button>
-                      )}
+                      {activeDragKind?.kind === 'piece' &&
+                        activeDragKind.piece === 'barline' &&
+                        lastSys &&
+                        lastBarOfSheet && (
+                          <div
+                            className="sv-slot-btn sv-slot-barline"
+                            data-hot={dragZone?.kind === 'barline-edge' ? 'true' : undefined}
+                            data-beacon="true"
+                            style={{
+                              left: (lastBarOfSheet.x + lastBarOfSheet.width - G * 0.5) * s,
+                              top: (lastSys.staff.topY - G * 0.35) * s,
+                              width: G * 1.1 * s,
+                              height: (4 * G + G * 0.7) * s,
+                            }}
+                          >
+                            <span className="sv-slot-pill sv-slot-pill-blue">+ Thêm 1 Ô nhịp</span>
+                          </div>
+                        )}
+
+                      {(!effectiveAssembly.hasEndBar ||
+                        (activeDragKind?.kind === 'piece' && activeDragKind.piece === 'endbar')) &&
+                        lastSys &&
+                        lastBarOfSheet && (
+                          <button
+                            type="button"
+                            className="sv-slot-btn sv-slot-endbar"
+                            data-hot={dragZone?.kind === 'endbar-slot' ? 'true' : undefined}
+                            data-beacon={
+                              activeDragKind?.kind === 'piece' && activeDragKind.piece === 'endbar'
+                                ? 'true'
+                                : undefined
+                            }
+                            style={{
+                              left: (lastBarOfSheet.x + lastBarOfSheet.width - G * 0.85) * s,
+                              top: (lastSys.staff.topY - G * 0.35) * s,
+                              width: G * 1.25 * s,
+                              height: (4 * G + G * 0.7) * s,
+                            }}
+                            title="Kéo hoặc bấm để đặt Vạch kết thúc"
+                            onClick={(e) => {
+                              setAssemblyPiece('hasEndBar', true)
+                              triggerSparkleAtClient(e.clientX, e.clientY)
+                              playSnapChime(72)
+                              showToast('Đã đặt Vạch kết thúc!', 1600)
+                            }}
+                          >
+                            <span className="sv-slot-end-tag">
+                              {activeDragKind?.kind === 'piece' && activeDragKind.piece === 'endbar'
+                                ? 'Thả Vạch kết thúc'
+                                : 'Kết thúc'}
+                            </span>
+                          </button>
+                        )}
                     </div>
                   )}
 
@@ -1718,9 +2227,13 @@ export function ScoreView({
                     <div ref={playheadRef} className="band-playhead" />
                   </div>
 
-                  {/* Phrase badges (▶ Câu 1, Câu 2...) + Bar labels (Ô 1, Ô 2...) with beat fill dots */}
-                  {!playing && !decorActive && !layout.melodyHidden && (
-                    <div className="sv-bar-triggers">
+                  {/* Phrase badges (▶ Câu 1, Câu 2...) + Bar labels (Ô 1, Ô 2...) + Spatial +/− bar edge buttons */}
+                  {!decorActive && !layout.melodyHidden && (
+                    <div
+                      className="sv-bar-triggers"
+                      data-playing={playing ? 'true' : undefined}
+                      aria-hidden={playing || undefined}
+                    >
                       {pg?.systems.map((sys) => {
                         const firstB = sys.bars[0]?.index ?? 0
                         const lastB = sys.bars[sys.bars.length - 1]?.index ?? firstB
@@ -1729,9 +2242,10 @@ export function ScoreView({
                             key={`phrase-${sys.index}`}
                             type="button"
                             className="sv-phrase-btn"
+                            data-phrase-alt={sys.index % 2 === 1 ? 'true' : undefined}
                             style={{
-                              left: Math.max(0, sys.staff.left * s - 4),
-                              top: Math.max(0, (sys.staff.topY - G * 1.8) * s),
+                              left: Math.max(8, (sys.staff.left - 10) * s),
+                              top: Math.max(4, (sys.y + 9) * s),
                             }}
                             aria-label={`Nghe Câu ${sys.index + 1}`}
                             title={`Bấm để nghe riêng Câu ${sys.index + 1}`}
@@ -1747,7 +2261,7 @@ export function ScoreView({
                       })}
 
                       {pg?.systems.flatMap((sys) => {
-                        const phraseLeft = Math.max(0, sys.staff.left * s - 4)
+                        const phraseLeft = Math.max(8, (sys.staff.left - 10) * s)
                         const normalBarsInSys = sys.bars.filter((b) => !b.isPickup)
                         return normalBarsInSys.map((b, biInSys) => {
                           const displayNum = b.index + (score.pickupTicks > 0 ? 0 : 1)
@@ -1756,7 +2270,7 @@ export function ScoreView({
                           const used = ticksUsed(primaryBars[b.index] ?? [])
                           const filledBeats = Math.min(totalBeats, Math.floor(used / 4 + 0.001))
                           const barLeft =
-                            biInSys === 0 ? Math.max((b.x + 4) * s, phraseLeft + 74) : (b.x + 4) * s
+                            biInSys === 0 ? Math.max((b.x + 4) * s, phraseLeft + 78) : (b.x + 4) * s
                           return (
                             <button
                               key={b.index}
@@ -1764,7 +2278,7 @@ export function ScoreView({
                               className="sv-bar-num-btn"
                               style={{
                                 left: barLeft,
-                                top: Math.max(0, (sys.staff.topY - G * 1.45) * s),
+                                top: Math.max(5, (sys.y + 10) * s),
                               }}
                               aria-label={`Tùy chọn Ô ${displayNum}`}
                               title={`Ô ${displayNum} (${filledBeats}/${totalBeats} phách) — bấm để nghe, nhân đôi hoặc xoá ô`}
@@ -1776,7 +2290,7 @@ export function ScoreView({
                                     : {
                                         bar: b.index,
                                         left: (b.x + b.width / 2) * s,
-                                        top: Math.max(4, (sys.staff.topY - G * 1.75) * s),
+                                        top: Math.max(4, (sys.y + 6) * s),
                                       },
                                 )
                               }}
@@ -1796,6 +2310,83 @@ export function ScoreView({
                           )
                         })
                       })}
+
+                      {/* Spatial right-edge + / − measure controls beside the final staff line */}
+                      {lastSys && lastBarOfSheet && (
+                        <div
+                          className="sv-edge-bar-cluster"
+                          style={{
+                            left: (lastBarOfSheet.x + lastBarOfSheet.width + 18) * s,
+                            top: (lastSys.staff.topY + 2 * G) * s,
+                          }}
+                        >
+                          <button
+                            type="button"
+                            className="sv-edge-bar-btn sv-edge-add"
+                            disabled={normalBars >= MAX_SCORE_BARS}
+                            aria-label="Thêm 1 ô nhịp"
+                            title="Thêm 1 ô nhịp vào dòng này"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              const r = addBar(getEditor().score)
+                              if (apply(r)) {
+                                playSnapChime(69)
+                                triggerSparkleAtClient(e.clientX, e.clientY)
+                                showToast('Đã thêm 1 ô nhịp!', 1500)
+                              }
+                            }}
+                          >
+                            <svg
+                              width="16"
+                              height="16"
+                              viewBox="0 0 16 16"
+                              fill="none"
+                              aria-hidden="true"
+                            >
+                              <path
+                                d="M8 3.2v9.6M3.2 8h9.6"
+                                stroke="currentColor"
+                                strokeWidth="2.4"
+                                strokeLinecap="round"
+                              />
+                            </svg>
+                          </button>
+
+                          {barCount(score) > 1 && (
+                            <button
+                              type="button"
+                              className="sv-edge-bar-btn sv-edge-remove"
+                              aria-label="Bớt 1 ô nhịp"
+                              title="Bớt 1 ô nhịp"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                const cur = getEditor().score
+                                if (barCount(cur) <= 1) return
+                                const r = removeBar(cur, barCount(cur) - 1)
+                                if (apply(r)) {
+                                  playSnapChime(64)
+                                  showToast('Đã bớt 1 ô nhịp!', 1400)
+                                }
+                              }}
+                            >
+                              <svg
+                                width="13"
+                                height="13"
+                                viewBox="0 0 16 16"
+                                fill="none"
+                                aria-hidden="true"
+                              >
+                                <path
+                                  d="M3.5 8h9"
+                                  stroke="currentColor"
+                                  strokeWidth="2.4"
+                                  strokeLinecap="round"
+                                />
+                              </svg>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -1870,23 +2461,36 @@ export function ScoreView({
                 </div>
               </div>
 
-              {/* Airy dashed drop box below last system (+ Kéo Khuông nhạc hoặc Nhạc cụ vào đây) */}
-              {!playing && normalBars < MAX_SCORE_BARS && (
-                <div className="sv-footer-add">
+              {/* Airy dashed drop box directly below last Phrase Card (+ Thêm dòng / câu nhạc mới) */}
+              {normalBars < MAX_SCORE_BARS && (
+                <div
+                  className="sv-footer-add"
+                  data-playing={playing ? 'true' : undefined}
+                  aria-hidden={playing || undefined}
+                >
                   <button
+                    ref={appendDropRef}
                     type="button"
                     className="sv-append-drop"
                     data-drag-over={dragZone?.kind === 'append-zone' ? 'true' : undefined}
+                    data-drag-beacon={
+                      activeDragKind &&
+                      ((activeDragKind.kind === 'piece' && activeDragKind.piece === 'staff') ||
+                        activeDragKind.kind === 'melody' ||
+                        activeDragKind.kind === 'perc')
+                        ? 'true'
+                        : undefined
+                    }
                     onClick={handleAppendSystem}
                   >
                     <BlankStaffIllustration />
                     <span className="sv-append-title">
                       {dragZone?.kind === 'append-zone'
                         ? dragZone.label
-                        : '+ Kéo Khuông nhạc hoặc Nhạc cụ vào đây'}
+                        : '+ Thêm dòng / câu nhạc mới'}
                     </span>
                     <span className="sv-append-sub">
-                      Bấm để thêm Câu mới (+4 ô nhịp) hoặc kéo nhạc cụ từ khay bên trái
+                      Bấm để thêm Câu mới (+4 ô nhịp) hoặc kéo nhạc cụ từ khay bên trái để thêm dòng
                     </span>
                   </button>
                 </div>
@@ -1915,9 +2519,9 @@ const PageView = memo(function PageView({
   focusedTrackId,
   showNoteNames,
   isEmptyScore,
-  emptyExtraIds,
   assembly,
   dragZone,
+  activeDragKind,
 }: {
   page: ScorePageLayout
   pos: 'on' | 'before' | 'after'
@@ -1934,9 +2538,10 @@ const PageView = memo(function PageView({
   focusedTrackId: string | null
   showNoteNames: boolean
   isEmptyScore: boolean
-  emptyExtraIds: ReadonlySet<string>
   assembly: SheetAssembly
   dragZone: DragDropZone
+  activeDragKind: DragKind | null
+  paginated?: boolean
 }) {
   return (
     <div
@@ -1965,9 +2570,9 @@ const PageView = memo(function PageView({
             focusedTrackId={focusedTrackId}
             showNoteNames={showNoteNames}
             isEmptyScore={isEmptyScore}
-            emptyExtraIds={emptyExtraIds}
             assembly={assembly}
             dragZone={dragZone}
+            activeDragKind={activeDragKind}
           />
         ))}
       </svg>
@@ -2040,7 +2645,7 @@ function PitchGhost({
   )
 }
 
-/** Floating hover/drag pitch bubble (`La ♪`) above the ghost notehead. */
+/** Floating hover/drag pitch + shape bubble (`Son · Đen`, `La · Móc đơn`, `Lặng đen`) above the ghost. */
 function NameTag({
   x,
   y,
@@ -2048,6 +2653,8 @@ function NameTag({
   staffTopY,
   staffLeft,
   staffRight,
+  text,
+  fillOverride,
 }: {
   x: number
   y: number
@@ -2055,15 +2662,19 @@ function NameTag({
   staffTopY: number
   staffLeft: number
   staffRight: number
+  text?: string
+  fillOverride?: string
 }) {
-  const label = `${noteName(p)} ♪`
-  const w = Math.max(G * 2.25, G * 0.56 * label.length + G * 0.8)
-  const h = G * 1.28
+  const label = text ?? `${noteName(p)} ♪`
+  const w = Math.max(G * 2.4, G * 0.44 * label.length + G * 1.1)
+  const h = G * 1.3
   const flipBelow = y <= staffTopY + G * 0.5
-  const cy = flipBelow ? y + G * 1.65 : y - G * 1.65
+  const cy = flipBelow ? y + G * 1.75 : y - G * 1.75
   const minCx = staffLeft + w / 2 + 4
   const maxCx = Math.max(minCx, staffRight - w / 2 - 4)
   const cx = Math.max(minCx, Math.min(maxCx, x))
+  const fill = fillOverride ?? v8PitchColor(p)
+  const isLight = !fillOverride && ((p % 12) + 12) % 12 === 4
 
   return (
     <g className="name-tag" transform={`translate(${cx} ${cy})`}>
@@ -2074,14 +2685,14 @@ function NameTag({
         width={w}
         height={h}
         rx={h / 2}
-        style={{ fill: v8PitchColor(p) }}
+        style={{ fill }}
       />
       <text
         x={0}
         y={G * 0.34}
         textAnchor="middle"
         className="name-tag-text"
-        data-light={p % 12 === 4 ? 'true' : 'false'}
+        data-light={isLight ? 'true' : 'false'}
       >
         {label}
       </text>
@@ -2089,35 +2700,120 @@ function NameTag({
   )
 }
 
-function GhostView({ g, tool }: { g: NonNullable<Ghost>; tool: { base: number; rest: boolean } }) {
+function GhostView({
+  g,
+  tool,
+  metrics: m,
+}: {
+  g: NonNullable<Ghost>
+  tool: { base: number; dot: boolean; rest: boolean }
+  metrics: Fit['layout']['metrics']
+}) {
   if (g.kind === 'note') {
+    const showDot = tool.dot && tool.base !== 1 && tool.base !== 16
     if (g.rest) {
+      const restLabel = `${REST_SHAPE_LABEL[tool.base] ?? 'Dấu lặng'}${showDot ? ' •' : ''}`
       return (
         <g className="ghost" pointerEvents="none">
           <Rest base={tool.base} x={g.x} midY={g.y} />
+          {showDot && (
+            <circle
+              className="ink-fill"
+              cx={g.x + m.headRx + G * 0.55}
+              cy={g.y - G * 0.45}
+              r={G * 0.17}
+            />
+          )}
+          <NameTag
+            x={g.x}
+            y={g.y}
+            p={g.p}
+            staffTopY={g.staffTopY}
+            staffLeft={g.staffLeft}
+            staffRight={g.staffRight}
+            text={restLabel}
+            fillOverride="#7c3aed"
+          />
         </g>
       )
     }
     const col = v8PitchColor(g.p)
+    const step = midiToStep(g.p) ?? 0
+    const stemUp = step < 4
+    const stemX = g.x + (stemUp ? m.headRx - 1 : -(m.headRx - 1))
+    const stemEndY = tool.base < 16 ? g.y + (stemUp ? -G * 3.6 : G * 3.6) : null
+    const flags = tool.base === 2 ? 1 : tool.base === 1 ? 2 : 0
+    const open = tool.base >= 8
+    const shapeLabel = SHORT_SHAPE_LABEL[tool.base] ?? 'Đen'
+    const tagText = `${noteName(g.p)} · ${shapeLabel}${showDot ? ' •' : ''}`
+
     return (
       <g className="ghost" pointerEvents="none">
         {g.ledgers.map((ly) => (
           <line key={ly} x1={g.x - G} x2={g.x + G} y1={ly} y2={ly} className="ledger" />
         ))}
         <circle cx={g.x} cy={g.y} r={G * 0.98} className="ghost-ring" style={{ stroke: col }} />
-        <ellipse
-          cx={g.x}
-          cy={g.y}
-          rx={G * 0.65}
-          ry={G * 0.48}
-          transform={`rotate(-24 ${g.x} ${g.y})`}
-          className="ghost-head"
-          style={{
-            fill: tool.base >= 8 ? '#fffefb' : col,
-            stroke: tool.base >= 8 ? col : '#231914',
-            strokeWidth: tool.base >= 8 ? 3.8 : 1.6,
-          }}
-        />
+        {stemEndY !== null && (
+          <line className="stem" x1={stemX} x2={stemX} y1={g.y + (stemUp ? -2 : 2)} y2={stemEndY} />
+        )}
+        {flags > 0 && stemEndY !== null && <Flags it={{ stemX, stemEndY, stemUp }} count={flags} />}
+        {open ? (
+          <>
+            <ellipse
+              className="head-outer-dark"
+              cx={g.x}
+              cy={g.y}
+              rx={m.headRx * 1.08 + 1.4}
+              ry={m.headRy * 1.08 + 1.4}
+              transform={`rotate(-24 ${g.x} ${g.y})`}
+            />
+            <ellipse
+              cx={g.x}
+              cy={g.y}
+              rx={m.headRx * 1.04}
+              ry={m.headRy * 1.04}
+              transform={`rotate(-24 ${g.x} ${g.y})`}
+              className="ghost-head"
+              style={{
+                fill: '#fffefb',
+                stroke: col,
+                strokeWidth: 4.1,
+              }}
+            />
+          </>
+        ) : (
+          <>
+            <ellipse
+              cx={g.x}
+              cy={g.y}
+              rx={m.headRx}
+              ry={m.headRy}
+              transform={`rotate(-24 ${g.x} ${g.y})`}
+              className="ghost-head"
+              style={{
+                fill: col,
+                stroke: '#231914',
+                strokeWidth: 1.6,
+              }}
+            />
+            <ellipse
+              className="head-gloss"
+              cx={g.x - m.headRx * 0.24}
+              cy={g.y - m.headRy * 0.28}
+              rx={m.headRx * 0.42}
+              ry={m.headRy * 0.22}
+              transform={`rotate(-24 ${g.x - m.headRx * 0.24} ${g.y - m.headRy * 0.28})`}
+            />
+          </>
+        )}
+        {showDot && (
+          <circle
+            className="ink-fill"
+            cx={g.x + m.headRx + G * 0.48}
+            cy={step % 2 === 0 ? g.y - G / 2 : g.y}
+            r={G * 0.17}
+          />
+        )}
         <NameTag
           x={g.x}
           y={g.y}
@@ -2125,6 +2821,7 @@ function GhostView({ g, tool }: { g: NonNullable<Ghost>; tool: { base: number; r
           staffTopY={g.staffTopY}
           staffLeft={g.staffLeft}
           staffRight={g.staffRight}
+          text={tagText}
         />
       </g>
     )
@@ -2329,6 +3026,53 @@ function MelodyNotesLayer({
   )
 }
 
+/** Floating pill + dashed highlight when dragging an instrument over a staff/percussion lane. */
+function LaneDropOverlay({
+  x,
+  y,
+  w,
+  h,
+  hot,
+  label,
+}: {
+  x: number
+  y: number
+  w: number
+  h: number
+  hot: boolean
+  label?: string
+}) {
+  const pillW = label ? Math.max(150, label.length * 7.6 + 24) : 0
+  return (
+    <g className="lane-drop-overlay" pointerEvents="none">
+      <rect
+        className="lane-drop-highlight"
+        data-hot={hot ? 'true' : undefined}
+        x={x}
+        y={y}
+        width={w}
+        height={h}
+        rx={10}
+      />
+      {hot && label && (
+        <g transform={`translate(${x + w / 2} ${y + 16})`}>
+          <rect
+            className="lane-drop-pill"
+            x={-pillW / 2}
+            y={-12}
+            width={pillW}
+            height={24}
+            rx={12}
+          />
+          <text className="lane-drop-pill-txt" x={0} y={4.5} textAnchor="middle">
+            {label}
+          </text>
+        </g>
+      )}
+    </g>
+  )
+}
+
 /** Extra melodic staff inside a multi-instrument ensemble system. */
 function ExtraMelodyLane({
   em,
@@ -2338,8 +3082,12 @@ function ExtraMelodyLane({
   dragging,
   isActive,
   showNoteNames,
-  isEmptyTrack,
   assembly,
+  laneLeft,
+  laneW,
+  dropHot,
+  dropBeacon,
+  dropLabel,
 }: {
   em: ExtraMelodySystemLayout
   sys: ScoreSystemLayout
@@ -2348,41 +3096,28 @@ function ExtraMelodyLane({
   dragging: boolean
   isActive: boolean
   showNoteNames: boolean
-  isEmptyTrack: boolean
   assembly: SheetAssembly
+  laneLeft: number
+  laneW: number
+  dropHot: boolean
+  dropBeacon: boolean
+  dropLabel?: string
 }) {
   const bottomY = em.staff.bottomY
   const topY = em.staff.topY
   const lines = [0, 1, 2, 3, 4].map((k) => bottomY - k * G)
-  const meta = melodyMeta(em.instrument)
-  const firstBar = em.bars[0]
+  const bandTop = topY - G * 1.55
+  const bandBottom = Math.max(bottomY + G * 1.15, em.staff.zoneBottom - 4)
+  const bandH = Math.max(4 * G + G * 2, bandBottom - bandTop)
 
   return (
     <g
       className="extra-melody-lane"
       data-track-lane={em.id}
+      data-lane-inst={em.instrument}
       data-active={isActive ? 'true' : undefined}
+      data-inactive={!isActive ? 'true' : undefined}
     >
-      {isActive && (
-        <rect
-          className="lane-active-bg"
-          x={em.staff.left - 8}
-          y={topY - m.topPad * 0.55}
-          width={em.staff.right - em.staff.left + 14}
-          height={4 * G + m.topPad * 0.55 + m.bottomPad * 0.8}
-          rx={10}
-        />
-      )}
-      <rect
-        x={em.staff.left - 8}
-        y={topY - 2}
-        width={4}
-        height={4 * G + 4}
-        rx={2}
-        fill={meta.accent}
-        opacity={isActive ? 1 : 0.72}
-      />
-
       {lines.map((y) => (
         <line key={y} className="staff-line" x1={em.staff.left} x2={em.staff.right} y1={y} y2={y} />
       ))}
@@ -2437,12 +3172,6 @@ function ExtraMelodyLane({
         />
       ))}
 
-      {isEmptyTrack && sys.index === 0 && firstBar && (
-        <text className="sv-empty-track-hint" x={firstBar.innerX + G * 0.4} y={bottomY - 1.65 * G}>
-          Chạm để viết cho {meta.name}
-        </text>
-      )}
-
       {em.ties.map((t) => (
         <Tie key={`${t.from.bar}:${t.from.index}:${t.open ?? ''}`} t={t} />
       ))}
@@ -2459,6 +3188,17 @@ function ExtraMelodyLane({
         dragging={dragging}
         showNoteNames={showNoteNames}
       />
+
+      {(dropBeacon || dropHot) && (
+        <LaneDropOverlay
+          x={laneLeft}
+          y={bandTop}
+          w={laneW}
+          h={bandH}
+          hot={dropHot}
+          label={dropLabel}
+        />
+      )}
     </g>
   )
 }
@@ -2501,9 +3241,9 @@ function SystemImpl({
   focusedTrackId,
   showNoteNames,
   isEmptyScore,
-  emptyExtraIds,
   assembly,
   dragZone,
+  activeDragKind,
 }: {
   sys: ScoreSystemLayout
   metrics: Fit['layout']['metrics']
@@ -2514,9 +3254,9 @@ function SystemImpl({
   focusedTrackId: string | null
   showNoteNames: boolean
   isEmptyScore: boolean
-  emptyExtraIds: ReadonlySet<string>
   assembly: SheetAssembly
   dragZone: DragDropZone
+  activeDragKind: DragKind | null
 }) {
   const score = useEditor((s) => s.score)
   const bottomY = sys.staff.bottomY
@@ -2537,6 +3277,7 @@ function SystemImpl({
 
   const multiMelodies = sys.extraMelodies.length > 0
   const isPrimaryActive = multiMelodies && activeMelodyId === primaryTrackId
+  const isPrimaryInactive = multiMelodies && activeMelodyId !== primaryTrackId
   const totalLanes = (hidden ? 0 : 1) + sys.extraMelodies.length + sys.rhythmRows.length
 
   const lastRhythm = sys.rhythmRows[sys.rhythmRows.length - 1]
@@ -2547,6 +3288,20 @@ function SystemImpl({
     : lastExtra
       ? lastExtra.staff.bottomY
       : bottomY
+
+  // Shared horizontal lane alignment for drop overlays & rhythm bars
+  const staffRightEdge = last ? last.x + last.width : sys.staff.right
+  const laneLeft = sys.staff.left - 10
+  const laneRight = staffRightEdge + 8
+  const laneW = Math.max(0, laneRight - laneLeft)
+
+  const primBandTop = topY - G * 0.72
+  const primBandBottom = Math.max(bottomY + G * 1.15, sys.staff.zoneBottom - 4)
+  const primBandH = Math.max(4 * G + G * 1.6, primBandBottom - primBandTop)
+
+  const melodyBeacon = activeDragKind?.kind === 'melody'
+  const percBeacon = activeDragKind?.kind === 'perc'
+  const primaryDropHot = dragZone?.kind === 'melody-lane' && dragZone.trackId === primaryTrackId
 
   const notePitchByKey = useMemo(() => {
     const map = new Map<string, number>()
@@ -2582,57 +3337,23 @@ function SystemImpl({
         />
       ))}
 
-      {/* Warm walnut-gold Ensemble Bracket uniting >= 2 lanes */}
+      {/* Graceful curved walnut-gold Ensemble Bracket uniting >= 2 lanes (NO cross-gap vertical gridlines!) */}
       {totalLanes >= 2 && (
         <path
           className="ensemble-bracket"
-          d={`M ${sys.staff.left - 8} ${ensembleTopY - 4} Q ${sys.staff.left - 16} ${ensembleTopY - 4} ${sys.staff.left - 16} ${ensembleTopY + 6} L ${sys.staff.left - 16} ${ensembleBottomY - 6} Q ${sys.staff.left - 16} ${ensembleBottomY + 4} ${sys.staff.left - 8} ${ensembleBottomY + 4}`}
+          d={`M ${sys.staff.left - 11} ${ensembleTopY - 4} Q ${sys.staff.left - 17} ${ensembleTopY - 4} ${sys.staff.left - 17} ${ensembleTopY + 6} L ${sys.staff.left - 17} ${ensembleBottomY - 6} Q ${sys.staff.left - 17} ${ensembleBottomY + 4} ${sys.staff.left - 11} ${ensembleBottomY + 4}`}
         />
       )}
-
-      {/* Subtle continuous vertical barlines connecting multi-lane ensemble columns */}
-      {totalLanes >= 2 &&
-        !hidden &&
-        sys.bars.map((b) => (
-          <line
-            key={`cb${b.index}`}
-            className="ensemble-barline"
-            x1={b.end === 'final' && assembly.hasEndBar ? b.x + b.width - 2.5 : b.x + b.width}
-            x2={b.end === 'final' && assembly.hasEndBar ? b.x + b.width - 2.5 : b.x + b.width}
-            y1={topY}
-            y2={ensembleBottomY}
-          />
-        ))}
 
       {/* Primary melodic staff */}
       {!hidden && (
         <g
           className="primary-melody-lane"
           data-track-lane={primaryTrackId}
+          data-lane-inst={primaryInst}
           data-active={isPrimaryActive ? 'true' : undefined}
+          data-inactive={isPrimaryInactive ? 'true' : undefined}
         >
-          {isPrimaryActive && (
-            <rect
-              className="lane-active-bg"
-              x={sys.staff.left - 8}
-              y={topY - m.topPad * 0.55}
-              width={sys.staff.right - sys.staff.left + 14}
-              height={4 * G + m.topPad * 0.55 + m.bottomPad * 0.8}
-              rx={10}
-            />
-          )}
-          {multiMelodies && (
-            <rect
-              x={sys.staff.left - 8}
-              y={topY - 2}
-              width={4}
-              height={4 * G + 4}
-              rx={2}
-              fill={melodyMeta(primaryInst).accent}
-              opacity={isPrimaryActive ? 1 : 0.72}
-            />
-          )}
-
           {lines.map((y) => (
             <line
               key={y}
@@ -2784,6 +3505,18 @@ function SystemImpl({
         showNoteNames={showNoteNames}
       />
 
+      {/* Primary lane drop beacon & hover pill when dragging melodic instrument */}
+      {!hidden && (melodyBeacon || primaryDropHot) && (
+        <LaneDropOverlay
+          x={laneLeft}
+          y={primBandTop}
+          w={laneW}
+          h={primBandH}
+          hot={primaryDropHot}
+          label={primaryDropHot ? dragZone.label : undefined}
+        />
+      )}
+
       {/* Quiet hollow note silhouette ONLY when assembled & empty */}
       {!hidden && isEmptyScore && firstEmpty && sys.index === 0 && (
         <ellipse
@@ -2811,20 +3544,27 @@ function SystemImpl({
 
       {/* Extra simultaneous melodic lanes */}
       {!hidden &&
-        sys.extraMelodies.map((em) => (
-          <ExtraMelodyLane
-            key={em.id}
-            em={em}
-            sys={sys}
-            metrics={m}
-            selection={selection}
-            dragging={dragging}
-            isActive={activeMelodyId === em.id}
-            showNoteNames={showNoteNames}
-            isEmptyTrack={emptyExtraIds.has(em.id)}
-            assembly={assembly}
-          />
-        ))}
+        sys.extraMelodies.map((em) => {
+          const dropHot = dragZone?.kind === 'melody-lane' && dragZone.trackId === em.id
+          return (
+            <ExtraMelodyLane
+              key={em.id}
+              em={em}
+              sys={sys}
+              metrics={m}
+              selection={selection}
+              dragging={dragging}
+              isActive={activeMelodyId === em.id}
+              showNoteNames={showNoteNames}
+              assembly={assembly}
+              laneLeft={laneLeft}
+              laneW={laneW}
+              dropHot={dropHot}
+              dropBeacon={melodyBeacon}
+              dropLabel={dropHot ? dragZone.label : undefined}
+            />
+          )
+        })}
 
       {/* Clean 1-Line Textbook Percussion Notation */}
       {sys.rhythmRows.map((rl) => {
@@ -2834,24 +3574,18 @@ function SystemImpl({
         const head = rl.headY
         const sylY = rl.top + rl.height * 0.93
         const hits = sys.hits.filter((h) => h.rowId === rl.rowId)
-        const bandX = hidden ? sys.header.startX - G * 0.4 : sys.staff.left
-        const bandRight = last ? last.x + last.width : sys.staff.right
-        const bandTop = rl.top + G * 0.14
-        const bandH = rl.height - G * 0.24
+        const lineLeft = hidden ? sys.header.startX - G * 0.4 : sys.staff.left
+        const bandX = hidden ? sys.header.startX - G * 0.4 : laneLeft
+        const bandW = hidden ? Math.max(0, staffRightEdge - bandX) : laneW
+        const bandTop = rl.top + G * 0.2
+        const bandH = rl.height - G * 0.38
+        const percDropHot = dragZone?.kind === 'perc-lane' && dragZone.rowId === rl.rowId
         return (
           <g key={rl.rowId} className="rrow" data-row={rl.rowId}>
-            <rect
-              className="rrow-band"
-              x={bandX}
-              y={bandTop}
-              width={Math.max(0, bandRight - bandX)}
-              height={bandH}
-              rx={G * 0.45}
-            />
             <line
               className="rrow-line"
-              x1={bandX + G * 0.35}
-              x2={Math.max(bandX + G * 0.35, bandRight - G * 0.25)}
+              x1={lineLeft}
+              x2={Math.max(lineLeft, staffRightEdge)}
               y1={head}
               y2={head}
             />
@@ -2861,8 +3595,8 @@ function SystemImpl({
                 className="rrow-barline"
                 x1={b.end === 'final' ? b.x + b.width - 2.5 : b.x + b.width}
                 x2={b.end === 'final' ? b.x + b.width - 2.5 : b.x + b.width}
-                y1={bandTop + G * 0.28}
-                y2={bandTop + bandH - G * 0.28}
+                y1={bandTop + G * 0.3}
+                y2={bandTop + bandH - G * 0.3}
               />
             ))}
             {sys.bars.map((b) => (
@@ -2945,6 +3679,17 @@ function SystemImpl({
                 </g>
               )
             })}
+
+            {(percBeacon || percDropHot) && (
+              <LaneDropOverlay
+                x={bandX}
+                y={bandTop}
+                w={bandW}
+                h={bandH}
+                hot={percDropHot}
+                label={percDropHot ? dragZone.label : undefined}
+              />
+            )}
           </g>
         )
       })}

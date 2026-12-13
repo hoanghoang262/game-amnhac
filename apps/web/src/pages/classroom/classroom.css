@@ -98,13 +98,13 @@
   }
 }
 
-/* Honey-oak wooden tray column: 72px collapsed rail <-> 258px tray (+ 16px framing gutter) */
+/* Option A Canva/Figma Sidebar column: flush-left 64px 4-icon rail <-> 300px (64px rail + 236px drawer) */
 .classroom-app.studio-app .studio-shell[data-sidebar="collapsed"] .studio-workspace {
-  --sidebar-w: 84px;
+  --sidebar-w: 64px;
 }
 
 .classroom-app.studio-app .studio-shell[data-sidebar="open"] .studio-workspace {
-  --sidebar-w: 274px;
+  --sidebar-w: 300px;
 }
 
 /* Toaster sits cleanly at bottom-center (zero bottom capsule now, never covers TopBar or Play strip!) */

@@ -4,10 +4,11 @@ import { commit, getEditor, useEditor } from '@/entities/score'
 import { DecorPalette, setDecorTool } from '@/features/canvas-decor'
 import { VerseEditor } from '@/features/lyrics-edit'
 import { BuildTab } from './BuildTab'
+import { InstrumentsTab } from './InstrumentsTab'
 import { NotesTab } from './NotesTab'
 import './toolbox.css'
 
-export type ToolboxTabId = 'build' | 'notes' | 'decor'
+export type ToolboxTabId = 'build' | 'notes' | 'instruments' | 'decor'
 
 export interface ToolboxProps {
   openTab: ToolboxTabId | null
@@ -19,27 +20,168 @@ export interface ToolboxProps {
 interface TabMeta {
   id: ToolboxTabId
   label: string
+  drawerTitle: string
   title: string
 }
 
 const TAB_ITEMS: readonly TabMeta[] = [
-  { id: 'build', label: 'Ghép', title: 'Kéo thả ghép khung nhạc và nhạc cụ' },
-  { id: 'notes', label: 'Nốt', title: 'Chọn hình nốt nhạc và cao độ Đô Rê Mi' },
-  { id: 'decor', label: 'Vẽ', title: 'Bút màu nước, hình dán, phông nền và lời bài hát' },
+  {
+    id: 'build',
+    label: 'Khung',
+    drawerTitle: 'Khung nhạc',
+    title: 'Kéo thả ghép khuông nhạc, khóa Son và số chỉ nhịp',
+  },
+  {
+    id: 'notes',
+    label: 'Nốt',
+    drawerTitle: 'Nốt nhạc',
+    title: 'Chọn hình nốt nhạc, dấu lặng và ký hiệu',
+  },
+  {
+    id: 'instruments',
+    label: 'Nhạc cụ',
+    drawerTitle: 'Nhạc cụ',
+    title: 'Kéo thả nhạc cụ vào dòng nhạc hoặc thêm dòng mới',
+  },
+  {
+    id: 'decor',
+    label: 'Trang trí',
+    drawerTitle: 'Trang trí',
+    title: 'Bút màu nước, hình dán, phông nền và lời bài hát',
+  },
 ]
 
 function PuzzleTabSvg({ size }: { size: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M13.5 3a2.2 2.2 0 0 1 2.15 1.75h2.1A2.25 2.25 0 0 1 20 7v2.1a2.2 2.2 0 1 1 0 4.3V17a2.25 2.25 0 0 1-2.25 2.25h-3.6a2.2 2.2 0 1 0-4.3 0H6.25A2.25 2.25 0 0 1 4 17v-3.6a2.2 2.2 0 1 0 0-4.3V7a2.25 2.25 0 0 1 2.25-2.25h2.1A2.2 2.2 0 0 1 10.5 3h3z" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M13.5 3.1a2.15 2.15 0 0 1 2.1 1.7h2.15A2.25 2.25 0 0 1 20 7.05v2.05a2.15 2.15 0 1 1 0 4.2v3.65A2.25 2.25 0 0 1 17.75 19.2h-3.55a2.15 2.15 0 1 0-4.4 0H6.25A2.25 2.25 0 0 1 4 16.95v-3.55a2.15 2.15 0 1 0 0-4.4V7.05A2.25 2.25 0 0 1 6.25 4.8H8.4a2.15 2.15 0 0 1 2.1-1.7h3z"
+        fill="#0ea5e9"
+        stroke="#0369a1"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M6.8 7.6c.45-.85 1.35-1.2 2.45-1.2"
+        stroke="#ffffff"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        opacity="0.82"
+      />
+      <circle cx="12" cy="5.4" r="1.15" fill="#bae6fd" opacity="0.88" />
+      <circle cx="16.4" cy="14.9" r="1.35" fill="#38bdf8" opacity="0.72" />
     </svg>
   )
 }
 
 function NotesTabSvg({ size }: { size: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M18.5 4.2a1 1 0 0 0-1.15-.98l-8 1.4A1 1 0 0 0 8.5 5.6v9.56a3.2 3.2 0 1 0 1.8 2.88V9.4l6.4-1.12v5.38a3.2 3.2 0 1 0 1.8 2.88V4.2z" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M9.6 5.4L18.4 3.8v3.1L9.6 8.5V5.4z"
+        fill="#f59e0b"
+        stroke="#9a3412"
+        strokeWidth="1.35"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9.8 6.4v10.2M18.2 4.9v9.6"
+        stroke="#9a3412"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+      />
+      <ellipse
+        cx="7.3"
+        cy="17.2"
+        rx="3.35"
+        ry="2.55"
+        transform="rotate(-22 7.3 17.2)"
+        fill="#f97316"
+        stroke="#9a3412"
+        strokeWidth="1.45"
+      />
+      <ellipse
+        cx="6.4"
+        cy="16.35"
+        rx="1.15"
+        ry="0.6"
+        transform="rotate(-22 6.4 16.35)"
+        fill="#ffffff"
+        opacity="0.82"
+      />
+      <ellipse
+        cx="15.7"
+        cy="15.3"
+        rx="3.35"
+        ry="2.55"
+        transform="rotate(-22 15.7 15.3)"
+        fill="#ef4444"
+        stroke="#9a3412"
+        strokeWidth="1.45"
+      />
+      <ellipse
+        cx="14.8"
+        cy="14.45"
+        rx="1.15"
+        ry="0.6"
+        transform="rotate(-22 14.8 14.45)"
+        fill="#ffffff"
+        opacity="0.82"
+      />
+    </svg>
+  )
+}
+
+function InstrumentsTabSvg({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      {/* Wooden xylophone rails */}
+      <rect x="3" y="16.4" width="18" height="2.4" rx="1.2" fill="#d97706" />
+      <rect x="4" y="10.2" width="16" height="2.2" rx="1.1" fill="#b45309" opacity="0.65" />
+      {/* 4 colorful rainbow xylophone bars */}
+      <rect
+        x="4.2"
+        y="6.2"
+        width="3.2"
+        height="13.2"
+        rx="1.4"
+        fill="#ef4444"
+        stroke="#991b1b"
+        strokeWidth="1"
+      />
+      <rect
+        x="8.3"
+        y="7.4"
+        width="3.2"
+        height="11.4"
+        rx="1.4"
+        fill="#f59e0b"
+        stroke="#92400e"
+        strokeWidth="1"
+      />
+      <rect
+        x="12.4"
+        y="8.6"
+        width="3.2"
+        height="9.6"
+        rx="1.4"
+        fill="#10b981"
+        stroke="#065f46"
+        strokeWidth="1"
+      />
+      <rect
+        x="16.5"
+        y="9.8"
+        width="3.2"
+        height="7.8"
+        rx="1.4"
+        fill="#3b82f6"
+        stroke="#1e40af"
+        strokeWidth="1"
+      />
+      {/* Cute wooden mallet */}
+      <path d="M12.5 5.4l7-2.2" stroke="#78350f" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="11.6" cy="5.7" r="1.75" fill="#fbbf24" stroke="#92400e" strokeWidth="1" />
     </svg>
   )
 }
@@ -48,16 +190,44 @@ function DecorTabSvg({ size }: { size: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path
-        d="M12 3.2C7 3.2 3.2 7 3.2 12c0 4.8 3.6 8.4 8.2 8.4 1.6 0 2.7-.9 2.7-2.2 0-.6-.2-1.1-.5-1.5-.3-.4-.4-.7-.4-1.1 0-.8.6-1.4 1.5-1.4h1.9c2.5 0 4.2-1.7 4.2-4.2 0-3.9-3.9-6.8-8.8-6.8z"
-        fill="currentColor"
-        fillOpacity="0.2"
-        stroke="currentColor"
-        strokeWidth="1.9"
+        d="M11.6 3.1C6.7 3.1 2.9 6.9 2.9 11.8c0 4.6 3.5 8.1 8.1 8.1 1.55 0 2.6-.85 2.6-2.05 0-.55-.2-1-.5-1.35-.25-.35-.35-.65-.35-1 0-.75.55-1.3 1.4-1.3h1.85c2.45 0 4.15-1.65 4.15-4.1 0-3.95-3.8-7-8.55-7z"
+        fill="#f6d5a8"
+        stroke="#9333ea"
+        strokeWidth="1.55"
+        strokeLinejoin="round"
       />
-      <circle cx="8" cy="11" r="1.4" fill="#ef4444" />
-      <circle cx="10.8" cy="7.8" r="1.4" fill="#f59e0b" />
-      <circle cx="14.8" cy="8.2" r="1.4" fill="#10b981" />
-      <circle cx="16.6" cy="11.5" r="1.4" fill="#3b82f6" />
+      <path
+        d="M5.4 11.6c0-3.2 2.4-5.7 5.8-6"
+        stroke="#ffffff"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+        opacity="0.65"
+      />
+      <circle cx="6.8" cy="11.2" r="1.45" fill="#ef4444" />
+      <circle cx="8.9" cy="7.5" r="1.45" fill="#f59e0b" />
+      <circle cx="13.1" cy="6.9" r="1.45" fill="#22c55e" />
+      <circle cx="16.5" cy="9.4" r="1.45" fill="#3b82f6" />
+      <circle cx="8.5" cy="15.3" r="1.4" fill="#a855f7" />
+      <path d="M15.6 18.8l4.5-4.5" stroke="#b45309" strokeWidth="2.1" strokeLinecap="round" />
+      <path d="M19.8 14.6l1.3-1.3" stroke="#e2e8f0" strokeWidth="2.2" strokeLinecap="round" />
+      <path
+        d="M14.1 20.3c.45-1.2 1.25-1.9 2.35-1.8.1 1.1-.6 1.9-1.8 2.35-.45.15-.7-.1-.55-.55z"
+        fill="#ec4899"
+      />
+    </svg>
+  )
+}
+
+function CollapseChevronSvg() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <path
+        d="M12.5 5.5L8 10l4.5 4.5"
+        stroke="currentColor"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   )
 }
@@ -65,12 +235,14 @@ function DecorTabSvg({ size }: { size: number }) {
 function renderTabIcon(id: ToolboxTabId, size: number) {
   if (id === 'build') return <PuzzleTabSvg size={size} />
   if (id === 'notes') return <NotesTabSvg size={size} />
+  if (id === 'instruments') return <InstrumentsTabSvg size={size} />
   return <DecorTabSvg size={size} />
 }
 
 /**
- * V8 Left Honey-Oak Wooden Jigsaw Tray (`258px` expanded, collapsible to `72px` rail,
- * slide-over drawer `<=900px`) with 3 clean vibrant tabs: `Ghép` | `Nốt` | `Vẽ`.
+ * Option A Canva/Figma 4-Icon Vertical Rail (`64px`, always visible on desktop) +
+ * Crisp Pure-White Push Drawer (`236px`, total open `300px`, slide-over `<=900px`).
+ * 4 strictly separated groups: `Khung` | `Nốt` | `Nhạc cụ` | `Trang trí`.
  */
 export function Toolbox({ openTab, onOpenTab, mobileOpen = false, onMobileClose }: ToolboxProps) {
   const wrapRef = useRef<HTMLElement>(null)
@@ -90,78 +262,54 @@ export function Toolbox({ openTab, onOpenTab, mobileOpen = false, onMobileClose 
       className="tbx-wrap tbx-wood-tray"
       data-open={openTab ? 'true' : 'false'}
       data-mobile-open={mobileOpen ? 'true' : 'false'}
-      aria-label="Khay xếp hình nhạc"
+      aria-label="Thanh công cụ sáng tác"
     >
-      {openTab === null ? (
-        /* Collapsed 72px Honey-Oak Left Rail */
-        <nav className="tbx-rail-col" aria-label="Nhóm công cụ">
-          <button
-            type="button"
-            className="tbx-expand-btn"
-            aria-label="Mở khay xếp hình"
-            title="Mở khay xếp hình"
-            onClick={() => onOpenTab('build')}
-          >
-            <span aria-hidden="true">»</span>
-          </button>
-
-          <div className="tbx-rail-inner">
-            {TAB_ITEMS.map((item) => (
+      {/* Flush-left 64px Warm-Ivory Vertical Icon Rail */}
+      <nav className="tbx-rail-col" aria-label="Nhóm công cụ">
+        <div className="tbx-rail-inner">
+          {TAB_ITEMS.map((item) => {
+            const active = openTab === item.id
+            return (
               <button
                 key={item.id}
                 type="button"
                 className={`tbx-rail-btn tbx-tab-${item.id}`}
                 data-tbx-tab={item.id}
+                data-active={active ? 'true' : undefined}
                 aria-label={item.label}
-                aria-expanded={false}
+                aria-expanded={active}
                 title={item.title}
                 onClick={() => handleTabClick(item.id)}
               >
                 <span className="tbx-rail-icon" aria-hidden="true">
-                  {renderTabIcon(item.id, 22)}
+                  {renderTabIcon(item.id, 24)}
                 </span>
                 <span className="tbx-rail-label">{item.label}</span>
               </button>
-            ))}
-          </div>
-        </nav>
-      ) : (
-        /* Expanded 258px Honey-Oak Wooden Jigsaw Tray */
+            )
+          })}
+        </div>
+      </nav>
+
+      {/* Crisp Pure-White 236px Push Drawer */}
+      {openTab !== null && (
         <div
           className="tbx-flyout"
           data-flyout={openTab}
           role="region"
-          aria-label={activeMeta?.title ?? 'Khay xếp hình'}
+          aria-label={activeMeta?.title ?? 'Ngăn công cụ'}
         >
-          <div className="tbx-panel-top">
-            <nav className="tbx-head-tabs" aria-label="Nhóm công cụ">
-              {TAB_ITEMS.map((item) => {
-                const active = openTab === item.id
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`tbx-rail-btn tbx-head-tab tbx-tab-${item.id}`}
-                    data-tbx-tab={item.id}
-                    aria-label={item.label}
-                    aria-expanded={active}
-                    data-active={active ? 'true' : undefined}
-                    title={item.title}
-                    onClick={() => handleTabClick(item.id)}
-                  >
-                    <span className="tbx-head-icon" aria-hidden="true">
-                      {renderTabIcon(item.id, 18)}
-                    </span>
-                    <span className="tbx-head-label">{item.label}</span>
-                  </button>
-                )
-              })}
-            </nav>
-
+          <div className="tbx-drawer-head">
+            <span className="tbx-drawer-title">
+              <span className="tbx-drawer-icon" aria-hidden="true">
+                {renderTabIcon(openTab, 20)}
+              </span>
+              <span>{activeMeta?.drawerTitle}</span>
+            </span>
             <button
               type="button"
               className="tbx-collapse-btn"
-              aria-label="Thu gọn khay xếp hình"
+              aria-label="Thu gọn ngăn công cụ"
               title="Thu gọn"
               onClick={() => {
                 onOpenTab(null)
@@ -169,7 +317,7 @@ export function Toolbox({ openTab, onOpenTab, mobileOpen = false, onMobileClose 
                 onMobileClose?.()
               }}
             >
-              <span aria-hidden="true">‹</span>
+              <CollapseChevronSvg />
             </button>
           </div>
 
@@ -177,6 +325,8 @@ export function Toolbox({ openTab, onOpenTab, mobileOpen = false, onMobileClose 
             {openTab === 'build' && <BuildTab />}
 
             {openTab === 'notes' && <NotesTab />}
+
+            {openTab === 'instruments' && <InstrumentsTab />}
 
             {openTab === 'decor' && (
               <div className="tbx-stack">

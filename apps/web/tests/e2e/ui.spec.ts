@@ -36,38 +36,36 @@ test.describe('V8 responsive full-height shell, 3-tab wooden jigsaw tray & zero-
         app: p,
       }) => {
         await expectNoClipping(p)
-        // V8: Left wooden jigsaw tray defaults OPEN on desktop (`build` tab) and runs 66px -> 100dvh
+        // V8 Option A: Flush-left 64px 4-icon rail + 236px drawer defaults OPEN on desktop (`build` tab) and runs 66px -> 100dvh
         await expect(p.locator('.tbx-flyout[data-flyout="build"]')).toBeVisible()
-        await expect(p.locator('.tbx-rail-btn')).toHaveCount(3)
+        await expect(p.locator('.tbx-rail-btn')).toHaveCount(4)
 
-        // Each of the 3 tabs (`build`, `notes`, `decor`) opens cleanly IN-FLOW with ZERO overlap over the notebook
-        for (const tab of ['build', 'notes', 'decor'] as const) {
+        // Each of the 4 drawers (`build`, `notes`, `instruments`, `decor`) opens cleanly IN-FLOW with ZERO overlap over the notebook
+        for (const tab of ['build', 'notes', 'instruments', 'decor'] as const) {
           await openToolboxTab(p, tab)
           await expect(p.locator(`.tbx-flyout[data-flyout="${tab}"]`)).toBeVisible()
           await expectNoClipping(p)
           const sidebar = await p.locator('.tbx-wood-tray').boundingBox()
           const sheet = await p.locator('.notebook-sheet').boundingBox()
           if (sidebar && sheet) {
-            // Framed wooden tray uses an 8px top/bottom gutter inside the workspace row
-            expect(Math.abs(sidebar.y + sidebar.height - (h - 8))).toBeLessThanOrEqual(2)
+            // Option A flush-left rail + drawer runs edge-to-bottom of the workspace row
+            expect(Math.abs(sidebar.y + sidebar.height - h)).toBeLessThanOrEqual(2)
             expect(sheet.x).toBeGreaterThanOrEqual(sidebar.x + sidebar.width - 1)
           }
-          // Top sheet header left/right groups NEVER collide even with tray expanded
+          // Top sheet header left/right groups NEVER collide even with drawer expanded
           const leftBox = await p.locator('.sv-util-left').boundingBox()
           const rightBox = await p.locator('.sv-util-right').boundingBox()
           if (leftBox && rightBox) {
             expect(boxesOverlap(leftBox, rightBox, 0)).toBe(false)
           }
         }
-        // Escape collapses wooden tray cleanly to 72px rail
+        // Escape collapses drawer cleanly to flush-left 64px 4-icon rail
         await p.keyboard.press('Escape')
         await expect(p.locator('.tbx-flyout')).toHaveCount(0)
         const collapsedSidebar = await p.locator('.tbx-wood-tray').boundingBox()
         expect(collapsedSidebar).not.toBeNull()
         if (collapsedSidebar) {
-          expect(
-            Math.abs(collapsedSidebar.y + collapsedSidebar.height - (h - 8)),
-          ).toBeLessThanOrEqual(2)
+          expect(Math.abs(collapsedSidebar.y + collapsedSidebar.height - h)).toBeLessThanOrEqual(2)
         }
       })
     })
