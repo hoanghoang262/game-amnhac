@@ -18,8 +18,18 @@ export interface LiveStaffProps {
 }
 
 const STAFF: StaffGeometry = {
-  bottomLineY: 112,
+  bottomLineY: 104,
   lineGap: 15,
+}
+const SOLFEGE_Y = STAFF.bottomLineY + 52
+const SOLFEGE_INK: Record<number, string> = {
+  0: '#c62828', // Đô
+  2: '#d46b00', // Rê
+  4: '#946d00', // Mi
+  5: '#2e7d32', // Pha
+  7: '#007c91', // Son
+  9: '#1565c0', // La
+  11: '#7b1fa2', // Si
 }
 const LINE_STEPS = [0, 2, 4, 6, 8] as const
 const STAFF_LEFT = 22
@@ -65,7 +75,7 @@ export function LiveStaff({ activeMidis, lastNote, labelMode }: LiveStaffProps) 
       <div className="fp-staff-wrap">
         <svg
           className="fp-staff-svg"
-          viewBox="0 0 460 184"
+          viewBox="0 0 460 192"
           role="img"
           aria-label={
             bubbleMidi !== null
@@ -174,6 +184,7 @@ export function LiveStaff({ activeMidis, lastNote, labelMode }: LiveStaffProps) 
                   stroke={note.color}
                 />
 
+                {/* Pure engraved musical notehead — zero text inside the oval! */}
                 <ellipse
                   className="fp-head"
                   cx={x}
@@ -184,10 +195,17 @@ export function LiveStaff({ activeMidis, lastNote, labelMode }: LiveStaffProps) 
                   transform={`rotate(-18 ${x} ${y})`}
                 />
 
-                <text className="fp-head-label" x={x} y={y + 3.2} fill={note.ink}>
-                  {labelMode === 'letter'
-                    ? note.letter.replace('♯', '')
-                    : note.solfege.replace('♯', '')}
+                {/* Smooth color-coded solfège/letter label cleanly BELOW the staff */}
+                <text
+                  className="fp-solfege-below"
+                  x={x}
+                  y={Math.min(186, Math.max(SOLFEGE_Y, y + 22))}
+                  fill={
+                    SOLFEGE_INK[(isBlackKey(note.midi) ? note.midi - 1 : note.midi) % 12] ??
+                    '#2b221c'
+                  }
+                >
+                  {labelMode === 'letter' ? note.letter : note.solfege}
                 </text>
               </g>
             )

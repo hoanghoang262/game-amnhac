@@ -18,6 +18,7 @@ import {
   setLyric,
   setRhythmHit,
   setRowSyllables,
+  setShowLyrics,
   setTimeSig,
   setTitle,
 } from '@vonhac/core'
@@ -168,6 +169,8 @@ function build(src: Source): Score {
       }
     }
   })
+  // Keep solfège lyrics stored on notes while hiding the lyric lane by default so showNoteNames isn't duplicated
+  s = setShowLyrics(s, false)
   return s
 }
 

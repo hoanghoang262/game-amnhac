@@ -245,8 +245,8 @@
   font: 800 18px / 1 var(--font-display);
   text-anchor: middle;
 }
-.fp-head-label {
-  font: 800 8.5px / 1 var(--font-display);
+.fp-solfege-below {
+  font: 700 13px / 1 var(--font-body);
   text-anchor: middle;
   text-rendering: geometricPrecision;
   pointer-events: none;

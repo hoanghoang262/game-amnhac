@@ -190,7 +190,7 @@ export function ScoreView({
       if (paginated) {
         setSize({
           w: Math.max(320, r.width - 80 - laneReserve),
-          h: Math.max(180, r.height - 36),
+          h: Math.max(180, r.height - 64),
           vh: window.innerHeight,
         })
       } else {

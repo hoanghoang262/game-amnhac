@@ -43,17 +43,22 @@ export const SCROLL_METRICS: Partial<ScoreMetrics> = {
 
 export type ZoomPreset = 'fit' | 'medium' | 'large'
 
-/** Height (virtual px) of one system with this many verses and rhythm rows (mirrors layoutScore). */
-export function systemHeight(verses: number, rows: number, hidden = false): number {
+/** Height (virtual px) of one system with this many verses, extra melodic staves, and rhythm rows (mirrors layoutScore). */
+export function systemHeight(
+  verses: number,
+  rows: number,
+  hidden = false,
+  extraStaves = 0,
+): number {
   const m = METRICS as Required<
     Pick<ScoreMetrics, 'topPad' | 'bottomPad' | 'lyricLaneH' | 'rhythmRowH' | 'systemGap'>
   >
   if (hidden) return G * 1.2 + G * 0.4 + rows * m.rhythmRowH + m.systemGap
+  const staffZoneH = m.topPad + G * 4 + m.bottomPad
   return (
-    m.topPad +
-    G * 4 +
-    m.bottomPad +
+    staffZoneH +
     verses * m.lyricLaneH +
+    extraStaves * staffZoneH +
     (rows > 0 ? G * 0.4 : 0) +
     rows * m.rhythmRowH +
     m.systemGap
@@ -118,7 +123,13 @@ export function fitScore(
   const sMax = (34 * vh) / 1080 / G
   const hidden = hideMelody && score.rhythm.length > 0
   const sMin = minScale(score, vh, hidden)
-  const sys = systemHeight(score.showLyrics ? score.verses : 0, score.rhythm.length, hidden)
+  const extraStaves = hidden || focusTrackId ? 0 : score.extraMelodies.length
+  const sys = systemHeight(
+    score.showLyrics ? score.verses : 0,
+    score.rhythm.length,
+    hidden,
+    extraStaves,
+  )
   let perPage = 2
   let s0 = Math.min(h / (2 * sys), sMax)
   if (big || s0 < sMin * (1 - FLOOR_TOLERANCE)) {
@@ -148,8 +159,13 @@ export function fitScore(
     if (full(layout)) break
   }
   let { layout, s } = best as { layout: ScoreLayout; s: number }
+  const maxHScale = h / Math.max(1, perPage * layout.systemHeight)
+  if (s > maxHScale) {
+    s = Math.max(0.2, maxHScale)
+    layout = run(s)
+  }
   if (layout.width > w / s + 0.5) {
-    s = w / layout.width
+    s = Math.min(s, w / layout.width)
     layout = run(s)
   }
   return { layout, s, perPage, pageW: layout.width, pageH: perPage * layout.systemHeight }

@@ -69,4 +69,23 @@ describe('fitScore: legibility wins over density', () => {
     const { w, h, vh } = stage(1280, 720)
     expect(fitScore(LONG, w, h, vh, true).perPage).toBe(1)
   })
+
+  it('multi-instrument ensemble never clips vertically in Stage/TV paginated mode', () => {
+    const ensemble = load({
+      ...demo,
+      version: 4,
+      showLyrics: false,
+      extraMelodies: [
+        {
+          id: 'm1',
+          instrument: 'sao',
+          bars: demo.melody.bars,
+        },
+      ],
+      rhythm: [demo.rhythm[0]],
+    })
+    const f = fitScore(ensemble, 1280, 560, 768)
+    expect(f.pageH * f.s).toBeLessThanOrEqual(560 + 0.5)
+    expect(f.pageW * f.s).toBeLessThanOrEqual(1280 + 0.5)
+  })
 })
