@@ -304,12 +304,12 @@ test('menu: clean Vietnamese labels, explicit Save button + top toast, dialog Đ
   await expect(dialog).toBeVisible()
   await expect(dialog).toContainText('Đô Rê Mi Pha Son La Si')
 
-  // Verify Hướng dẫn nhanh close button ("Đóng") is strictly ABOVE TransportBar via elementFromPoint!
+  // Verify Hướng dẫn nhanh close button ("Đóng") is pinned inside the 640px viewport WITHOUT scrolling and strictly ABOVE TransportBar!
   const closeBtn = dialog.getByRole('button', { name: 'Đóng' })
-  await closeBtn.scrollIntoViewIfNeeded()
   const closeBox = await closeBtn.boundingBox()
   expect(closeBox).not.toBeNull()
   if (closeBox) {
+    expect(closeBox.y + closeBox.height).toBeLessThanOrEqual(640)
     const hitClose = await p.evaluate(
       ([x, y]) => {
         const el = document.elementFromPoint(x, y)

@@ -2,6 +2,8 @@ import type { DecorSticker, DecorStickerKind, DecorStroke, KeySig, Score } from 
 import { ART } from '@/shared/assets/art'
 import { type ExportRect, type ExportSheetLayout, themeExportPalette } from './layout'
 
+export const EXPORT_CREDIT_LINE = 'Trường Tiểu học Thị trấn An Lão · Giáo viên: Nguyễn Thị Thúy'
+
 const KEY_LABELS: Record<KeySig, string> = {
   C: 'Đô trưởng',
   G: 'Son trưởng',
@@ -108,6 +110,35 @@ export function drawSheetFrame(
   ctx.globalAlpha = 0.55
   ctx.lineWidth = 1
   ctx.stroke()
+  ctx.restore()
+}
+
+/** Draw the subtle school & teacher credit line at the bottom of the exported PNG sheet. */
+export function drawSheetFooter(
+  ctx: CanvasRenderingContext2D,
+  layout: ExportSheetLayout,
+  score: Score,
+): void {
+  const palette = themeExportPalette(score.decor.theme)
+  const { sheetRect, footerHeight } = layout
+  const footerTop = sheetRect.y + sheetRect.height - footerHeight
+  const centerX = sheetRect.x + sheetRect.width / 2
+
+  ctx.save()
+  ctx.beginPath()
+  ctx.moveTo(sheetRect.x + 28, footerTop + 4)
+  ctx.lineTo(sheetRect.x + sheetRect.width - 28, footerTop + 4)
+  ctx.strokeStyle = palette.paperBorder
+  ctx.globalAlpha = 0.45
+  ctx.lineWidth = 1
+  ctx.stroke()
+
+  ctx.globalAlpha = 0.85
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = palette.subtitleInk
+  ctx.font = '600 11.5px "Be Vietnam Pro", system-ui, sans-serif'
+  ctx.fillText(EXPORT_CREDIT_LINE, centerX, footerTop + footerHeight * 0.56, sheetRect.width - 56)
   ctx.restore()
 }
 

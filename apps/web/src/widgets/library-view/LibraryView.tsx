@@ -173,7 +173,10 @@ export function LibraryView({ onOpened }: LibraryViewProps) {
     <div className="lv-stage">
       <div className="lv-inner">
         <header className="lv-head">
-          <h1 className="lv-title">Thư viện Vở Nhạc</h1>
+          <div className="lv-head-brand">
+            <h1 className="lv-title">Thư viện Vở Nhạc</h1>
+            <p className="lv-school-pill">Trường Tiểu học Thị trấn An Lão · Cô Nguyễn Thị Thúy</p>
+          </div>
           <div className="lv-head-acts">
             <label className="lv-search">
               <Icon name="tim-kiem" size={18} />

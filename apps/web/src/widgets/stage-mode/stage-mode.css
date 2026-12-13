@@ -13,9 +13,79 @@
   gap: 10px;
 }
 
+/* Real Dark-Stage Projector / Chalkboard theme overriding the full sheet token set */
 .stage-overlay[data-dark="true"] {
-  background: #181d1b;
-  color: #f5efe3;
+  background: #121716;
+  color: #f4eee3;
+  --bg-canvas: #121716;
+  --paper: #1d2321;
+  --paper-edge: #36403c;
+  --paper-border: #36403c;
+  --paper-shadow: 0 22px 48px -18px #000000aa;
+  --paper-grain-opacity: 0;
+  --ink: #f4eee3;
+  --ink-soft: #c9bfb0;
+  --ink-faint: #8e8579;
+  --row-band: #272f2c;
+  --lane-active-wash: rgba(242, 183, 51, 0.14);
+  --band-bracket: #d8ad5a;
+  --band-barline: #4e5954;
+  --chrome: #242c29;
+  --nav-bg: #242c29;
+  --nav-border: #3e4a45;
+  --chrome-line: #3e4a45;
+  --chrome-hover: #313b37;
+  --accent: #f2b733;
+  --accent-soft: rgba(242, 183, 51, 0.22);
+  --hl: #f2b733;
+  --hl-soft: rgba(242, 183, 51, 0.22);
+}
+
+.stage-overlay[data-dark="true"] .sv-lane-badge {
+  background: rgba(36, 44, 41, 0.96);
+  border-color: var(--paper-border);
+  box-shadow: 0 3px 10px -4px rgba(0, 0, 0, 0.55);
+}
+
+.stage-overlay[data-dark="true"] .sv-flora {
+  opacity: 0.14;
+  filter: brightness(0.75) saturate(0.7);
+}
+
+/* Luminous pastel-bright Vietnamese solfège labels on dark chalkboard paper */
+.stage-overlay[data-dark="true"] .solfege-below {
+  filter: brightness(1.85) saturate(1.15);
+}
+
+/* Crisp glowing rainbow noteheads with warm ivory rim on dark paper */
+.stage-overlay[data-dark="true"] .head[data-open="false"] {
+  stroke: rgba(255, 250, 240, 0.65);
+  stroke-width: 1.4;
+  filter: brightness(1.12) saturate(1.1);
+}
+
+.stage-overlay[data-dark="true"] .head[data-open="true"] {
+  filter: brightness(1.22) saturate(1.15);
+}
+
+.stage-overlay[data-dark="true"] .head-rim {
+  stroke: rgba(255, 250, 240, 0.65);
+  opacity: 0.78;
+}
+
+.stage-overlay[data-dark="true"] .rhead[data-open="false"] {
+  stroke: rgba(255, 250, 240, 0.65);
+}
+
+.stage-overlay[data-dark="true"] .piano-slim {
+  box-shadow:
+    0 0 0 1px var(--nav-border),
+    0 8px 18px -8px rgba(0, 0, 0, 0.7);
+}
+
+.stage-overlay[data-dark="true"] .ps-key {
+  background: color-mix(in srgb, var(--key) 38%, #242c29);
+  border-right-color: rgba(0, 0, 0, 0.35);
 }
 
 .stage-top-bar {
@@ -26,9 +96,44 @@
   gap: 12px;
 }
 
+.stage-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding-left: 4px;
+}
+
+.stage-logo {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid var(--nav-border);
+  box-shadow: 0 2px 6px -2px rgba(0, 0, 0, 0.28);
+}
+
+.stage-title-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
 .stage-title {
-  font: 800 1.5rem var(--font-display);
-  padding-left: 8px;
+  font: 800 1.38rem / 1.15 var(--font-display);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stage-subtitle {
+  font: 600 0.78rem / 1.2 var(--font-body);
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .stage-top-pill {

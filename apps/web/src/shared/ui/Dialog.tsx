@@ -77,11 +77,16 @@ export function Dialog({ open, title, onClose, children, actions, wide }: Dialog
         tabIndex={-1}
         style={wide ? { width: 'min(820px, 100%)' } : undefined}
       >
-        <h2 id={titleId} className="m-0 mb-3 text-[1.5rem] font-bold text-(--topic-ink)">
+        <h2
+          id={titleId}
+          className="dialog-title m-0 mb-3 text-[1.5rem] font-bold text-(--topic-ink)"
+        >
           {title}
         </h2>
-        <div className="text-[1rem] leading-relaxed text-(--ink-secondary)">{children}</div>
-        <div className="mt-5 flex flex-wrap justify-end gap-3">
+        <div className="dialog-body text-[1rem] leading-relaxed text-(--ink-secondary)">
+          {children}
+        </div>
+        <div className="dialog-foot mt-4 flex flex-wrap justify-end gap-3">
           {actions ?? <Button onClick={onClose}>Đóng</Button>}
         </div>
       </div>

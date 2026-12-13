@@ -13,7 +13,7 @@ interface LogoProps {
   className?: string
 }
 
-/** Class logo: Trường Tiểu học Lê Chân, Lớp học Âm nhạc, Team cô Thúy. */
+/** Class logo: Trường Tiểu học Thị trấn An Lão · Cô Nguyễn Thị Thúy — Lớp học Âm nhạc. */
 export function Logo({ size, source = 128, wobble = false, className = '' }: LogoProps) {
   return (
     <span
@@ -24,7 +24,7 @@ export function Logo({ size, source = 128, wobble = false, className = '' }: Log
         src={SRC[source]}
         width={size}
         height={size}
-        alt="Logo Trường Tiểu học Lê Chân, Lớp học Âm nhạc, Team cô Thúy"
+        alt="Logo Trường Tiểu học Thị trấn An Lão · Cô Nguyễn Thị Thúy — Lớp học Âm nhạc"
         draggable={false}
       />
       {wobble && <span className="logo-shine" aria-hidden="true" />}

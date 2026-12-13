@@ -1,6 +1,12 @@
 import type { Score } from '@vonhac/contracts'
 import { showToast } from '@/shared/lib/toast'
-import { drawDecorStickers, drawDecorStrokes, drawSheetFrame, loadStickerImages } from './drawDecor'
+import {
+  drawDecorStickers,
+  drawDecorStrokes,
+  drawSheetFooter,
+  drawSheetFrame,
+  loadStickerImages,
+} from './drawDecor'
 import { computeExportLayout, exportFilename } from './layout'
 import { cloneSvgWithInlinedStyles } from './serializeSvg'
 
@@ -95,6 +101,8 @@ export async function exportScoreToPng(
       layout.scoreRect.width,
       layout.scoreRect.height,
     )
+    // 5. Subtle school & teacher credit footer
+    drawSheetFooter(ctx, layout, score)
 
     const { url, revoke } = await canvasToPngUrl(canvas)
     try {

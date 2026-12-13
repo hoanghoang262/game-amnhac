@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { commit, getEditor, redo, saveNow, undo, useEditor } from '@/entities/score'
 import { EXAMPLES, exportScore, importFile } from '@/features/library'
 import logo128 from '@/shared/assets/brand/logo-128.webp'
+import logo256 from '@/shared/assets/brand/logo-256.webp'
 import { audio } from '@/shared/audio'
 import { showToast } from '@/shared/lib/toast'
 import { setPrefs, usePrefs } from '@/shared/settings/prefs'
@@ -152,47 +153,56 @@ export function TopBar({
           type="button"
           className="tb-mascot-btn"
           onClick={handleMascotClick}
-          aria-label="Vở nhạc sáng tạo — Team cô Thúy, Trường Tiểu học Lê Chân"
-          title="Team cô Thúy — Trường Tiểu học Lê Chân"
+          aria-label="Trường Tiểu học Thị trấn An Lão · Cô Nguyễn Thị Thúy"
+          title="Trường Tiểu học Thị trấn An Lão · Cô Nguyễn Thị Thúy"
         >
           <img className="tb-mascot" src={logo128} alt="" width={42} height={42} />
         </button>
 
-        {editingTitle ? (
-          <input
-            ref={titleInputRef}
-            type="text"
-            className="tb-title-input"
-            aria-label="Tên bài"
-            maxLength={80}
-            value={titleDraft}
-            onChange={(e) => setTitleDraft(e.target.value)}
-            onBlur={commitTitle}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                commitTitle()
-              } else if (e.key === 'Escape') {
-                e.preventDefault()
-                setTitleDraft(title)
-                setEditingTitle(false)
-              }
-            }}
-          />
-        ) : (
-          <button
-            type="button"
-            className="tb-title"
-            onClick={() => setEditingTitle(true)}
-            aria-label={`Đổi tên bài: ${title || 'Bài hát mới'}`}
-            title="Bấm để đổi tên bài"
+        <div className="tb-brand-stack">
+          {editingTitle ? (
+            <input
+              ref={titleInputRef}
+              type="text"
+              className="tb-title-input"
+              aria-label="Tên bài"
+              maxLength={80}
+              value={titleDraft}
+              onChange={(e) => setTitleDraft(e.target.value)}
+              onBlur={commitTitle}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  commitTitle()
+                } else if (e.key === 'Escape') {
+                  e.preventDefault()
+                  setTitleDraft(title)
+                  setEditingTitle(false)
+                }
+              }}
+            />
+          ) : (
+            <button
+              type="button"
+              className="tb-title"
+              onClick={() => setEditingTitle(true)}
+              aria-label={`Đổi tên bài: ${title || 'Bài hát mới'}`}
+              title="Bấm để đổi tên bài"
+            >
+              <span className="tb-title-text">{title || 'Bài hát mới'}</span>
+              <span className="tb-title-edit" aria-hidden="true">
+                <Icon name="sua" size={16} />
+              </span>
+            </button>
+          )}
+          <span
+            className="tb-identity"
+            title="Trường Tiểu học Thị trấn An Lão · Giáo viên: Nguyễn Thị Thúy"
           >
-            <span className="tb-title-text">{title || 'Bài hát mới'}</span>
-            <span className="tb-title-edit" aria-hidden="true">
-              <Icon name="sua" size={16} />
-            </span>
-          </button>
-        )}
+            <span className="tb-identity-school">Trường TH Thị trấn An Lão · </span>
+            <span className="tb-identity-teacher">Cô Nguyễn Thị Thúy</span>
+          </span>
+        </div>
       </div>
 
       <div className="tb-modes" role="tablist" aria-label="Chế độ phòng nhạc">
@@ -380,16 +390,25 @@ export function TopBar({
       <Dialog open={dialog === 'help'} title="Hướng dẫn nhanh" onClose={() => setDialog(null)} wide>
         <Help />
       </Dialog>
-      <Dialog open={dialog === 'about'} title="Vở nhạc sáng tạo" onClose={() => setDialog(null)}>
+      <Dialog open={dialog === 'about'} title="Thông tin" onClose={() => setDialog(null)}>
         <div className="about-hero">
-          <img src={logo128} alt="" width={64} height={64} className="about-logo" />
-          <div>
-            <p>
-              Phòng sáng tác âm nhạc cho học sinh tiểu học: viết giai điệu, ghép ban nhạc nhiều nhạc
-              cụ, gõ tiết tấu, vẽ màu nước và trình chiếu cả lớp cùng hát.
-            </p>
+          <img
+            src={logo256}
+            alt="Logo Trường Tiểu học Thị trấn An Lão · Cô Nguyễn Thị Thúy"
+            width={68}
+            height={68}
+            className="about-logo"
+          />
+          <div className="about-brand">
+            <div className="about-app-name">Vở Nhạc Sáng Tạo</div>
+            <div className="about-school">Trường Tiểu học Thị trấn An Lão</div>
+            <div className="about-teacher">Giáo viên: Nguyễn Thị Thúy · Lớp học Âm nhạc</div>
           </div>
         </div>
+        <p>
+          Phòng sáng tác âm nhạc cho học sinh tiểu học: viết giai điệu, ghép ban nhạc nhiều nhạc cụ,
+          gõ tiết tấu, vẽ màu nước và trình chiếu cả lớp cùng hát.
+        </p>
         <p>
           Chạy hoàn toàn trên máy, không cần mạng. Bài được lưu tự động trong trình duyệt; hãy “Lưu
           về máy” để mang sang máy khác hoặc “Lưu ảnh bài nhạc” để chia sẻ.
@@ -443,18 +462,16 @@ function Help() {
           <span>Phát cả ban nhạc cùng chơi</span>
         </div>
       </div>
-      <table className="help-keys">
-        <tbody>
-          {KEYS.map(([k, v]) => (
-            <tr key={k}>
-              <th>
-                <kbd>{k}</kbd>
-              </th>
-              <td>{v}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <dl className="help-keys">
+        {KEYS.map(([k, v]) => (
+          <div className="help-key-row" key={k}>
+            <dt>
+              <kbd>{k}</kbd>
+            </dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   )
 }

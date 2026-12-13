@@ -1,5 +1,6 @@
 import { newCreativeScore } from '@vonhac/core'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { drawSheetFooter, EXPORT_CREDIT_LINE } from './drawDecor'
 import { exportScoreToPng } from './exportPng'
 import { computeExportLayout, exportFilename, sanitizeFilename, themeExportPalette } from './layout'
 
@@ -57,5 +58,33 @@ describe('export-png canvas layout math & themes', () => {
   it('handles null SVG or headless environments without throwing', async () => {
     const score = newCreativeScore({ title: 'Thử nghiệm' })
     await expect(exportScoreToPng(null, score)).resolves.toBeUndefined()
+  })
+
+  it('draws the school and teacher credit line in the sheet footer', () => {
+    const score = newCreativeScore({ title: 'Bài hát lớp em' })
+    const layout = computeExportLayout(900, 500, 2)
+    const fillText = vi.fn()
+    const ctx = {
+      save: vi.fn(),
+      restore: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      stroke: vi.fn(),
+      fillText,
+      strokeStyle: '',
+      fillStyle: '',
+      globalAlpha: 1,
+      lineWidth: 1,
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+      font: '',
+    } as unknown as CanvasRenderingContext2D
+
+    drawSheetFooter(ctx, layout, score)
+
+    expect(fillText).toHaveBeenCalledTimes(1)
+    expect(fillText.mock.calls[0]?.[0]).toBe(EXPORT_CREDIT_LINE)
+    expect(EXPORT_CREDIT_LINE).toBe('Trường Tiểu học Thị trấn An Lão · Giáo viên: Nguyễn Thị Thúy')
   })
 })

@@ -402,6 +402,34 @@ export function ScoreView({
       }
     }
 
+    let scrollRafId: number | null = null
+    let pendingScrollSys: { y: number; height: number } | null = null
+
+    const cancelPendingScroll = () => {
+      pendingScrollSys = null
+      if (scrollRafId !== null) {
+        cancelAnimationFrame(scrollRafId)
+        scrollRafId = null
+      }
+    }
+
+    const scheduleSystemScroll = (sysLayout: { y: number; height: number }) => {
+      pendingScrollSys = sysLayout
+      if (scrollRafId !== null) return
+      scrollRafId = requestAnimationFrame(() => {
+        scrollRafId = null
+        const target = pendingScrollSys
+        pendingScrollSys = null
+        const sc = scrollRef.current
+        if (!target || !sc || !fit) return
+        const top = Math.max(0, target.y * fit.s)
+        const bottom = SCROLL_TOP_PAD_PX + (target.y + target.height) * fit.s
+        if (top < sc.scrollTop || bottom > sc.scrollTop + sc.clientHeight - 72) {
+          sc.scrollTo({ top, behavior: reduced() ? 'auto' : 'smooth' })
+        }
+      })
+    }
+
     const unsub = subscribePlayhead((ev) => {
       const beam = playheadRef.current
       if (ev.kind === 'bar') {
@@ -412,19 +440,15 @@ export function ScoreView({
           onPage(barLayout.page)
         } else if (!paginated && barLayout && barLayout.system !== lastSystem.current) {
           lastSystem.current = barLayout.system
-          const sc = scrollRef.current
           const sysLayout = layout?.systems[barLayout.system]
-          if (sc && sysLayout && fit) {
-            const top = Math.max(0, sysLayout.y * fit.s)
-            const bottom = SCROLL_TOP_PAD_PX + (sysLayout.y + sysLayout.height) * fit.s
-            if (top < sc.scrollTop || bottom > sc.scrollTop + sc.clientHeight - 72) {
-              sc.scrollTo({ top, behavior: reduced() ? 'auto' : 'smooth' })
-            }
+          if (sysLayout && fit) {
+            scheduleSystemScroll(sysLayout)
           }
         }
         return
       }
       if (ev.kind === 'start' || ev.kind === 'stop') {
+        cancelPendingScroll()
         lastBar.current = null
         lastSystem.current = -1
         lastBeamH = -1
@@ -505,6 +529,7 @@ export function ScoreView({
     })
 
     return () => {
+      cancelPendingScroll()
       unsub()
       for (const d of pool) d.remove()
     }

@@ -83,7 +83,7 @@ export function computeExportLayout(
   const outerMargin = 28
   const innerPadX = 32
   const headerHeight = 84
-  const footerHeight = 32
+  const footerHeight = 36
 
   const sheetWidth = safeW + innerPadX * 2
   const sheetHeight = headerHeight + safeH + footerHeight
