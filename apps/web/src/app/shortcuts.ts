@@ -59,14 +59,20 @@ export interface ShortcutHost {
 export function useShortcuts(host: ShortcutHost): void {
   useEffect(() => {
     if (!host.enabled) return
-    // how the focused element got focus: right after a pointer press, or otherwise
+    // how the focused element got focus: right after a pointer press on that control, or otherwise
     let lastPointer = Number.NEGATIVE_INFINITY
+    let lastPointerTarget: EventTarget | null = null
     let pointerFocused: EventTarget | null = null
-    const onPointer = () => {
+    const onPointer = (e: PointerEvent) => {
       lastPointer = performance.now()
+      lastPointerTarget = e.target
     }
     const onFocus = (e: FocusEvent) => {
-      pointerFocused = performance.now() - lastPointer < 800 ? e.target : null
+      const target = e.target as Node | null
+      const ptr = lastPointerTarget as Node | null
+      const sameControl =
+        target !== null && ptr !== null && (target === ptr || target.contains(ptr))
+      pointerFocused = performance.now() - lastPointer < 800 && sameControl ? e.target : null
     }
     const onKey = (e: KeyboardEvent) => {
       if (typing(e.target) || e.altKey) return

@@ -3,6 +3,8 @@ import {
   demoSeed,
   expect,
   expectNoClipping,
+  openToolboxTab,
+  openTunePopover,
   playBtn,
   staffPoint,
   test,
@@ -21,7 +23,7 @@ function boxesOverlap(
   )
 }
 
-test.describe('V6 responsive full-height shell, 3-tab push sidebar & zero-clip stability', () => {
+test.describe('V8 responsive full-height shell, 3-tab wooden jigsaw tray & zero-clip stability', () => {
   for (const [w, h] of [
     [1920, 960],
     [1366, 660],
@@ -30,40 +32,43 @@ test.describe('V6 responsive full-height shell, 3-tab push sidebar & zero-clip s
   ] as const) {
     test.describe(`${w}x${h}`, () => {
       test.use({ viewport: { width: w, height: h }, seed: demoSeed() })
-      test('full-height sidebar touches viewport bottom, never overlaps score, zero overflow', async ({
+      test('full-height wooden tray touches viewport bottom, never overlaps score, zero overflow', async ({
         app: p,
       }) => {
         await expectNoClipping(p)
-        // Full-height sidebar runs 56px -> 100dvh with ZERO bottom cut-off!
-        const collapsedSidebar = await p.locator('.tbx-rail-wood').boundingBox()
-        expect(collapsedSidebar).not.toBeNull()
-        if (collapsedSidebar) {
-          expect(Math.abs(collapsedSidebar.y + collapsedSidebar.height - h)).toBeLessThanOrEqual(2)
-        }
-
-        // Only 3 sidebar tabs exist (`Ban nhạc`, `Ghép mẫu`, `Lời & Vẽ`) — ZERO `Nốt` or `Bài nhạc` tabs!
+        // V8: Left wooden jigsaw tray defaults OPEN on desktop (`build` tab) and runs 66px -> 100dvh
+        await expect(p.locator('.tbx-flyout[data-flyout="build"]')).toBeVisible()
         await expect(p.locator('.tbx-rail-btn')).toHaveCount(3)
 
-        // Each of the 3 push sidebar tabs opens cleanly IN-FLOW with ZERO overlap over the notebook
-        for (const tab of ['band', 'patterns', 'decor']) {
-          await p.locator(`.tbx-rail-btn[data-tbx-tab="${tab}"]`).click()
+        // Each of the 3 tabs (`build`, `notes`, `decor`) opens cleanly IN-FLOW with ZERO overlap over the notebook
+        for (const tab of ['build', 'notes', 'decor'] as const) {
+          await openToolboxTab(p, tab)
           await expect(p.locator(`.tbx-flyout[data-flyout="${tab}"]`)).toBeVisible()
           await expectNoClipping(p)
-          const sidebar = await p.locator('.tbx-rail-wood').boundingBox()
+          const sidebar = await p.locator('.tbx-wood-tray').boundingBox()
           const sheet = await p.locator('.notebook-sheet').boundingBox()
           if (sidebar && sheet) {
-            expect(Math.abs(sidebar.y + sidebar.height - h)).toBeLessThanOrEqual(2)
+            // Framed wooden tray uses an 8px top/bottom gutter inside the workspace row
+            expect(Math.abs(sidebar.y + sidebar.height - (h - 8))).toBeLessThanOrEqual(2)
             expect(sheet.x).toBeGreaterThanOrEqual(sidebar.x + sidebar.width - 1)
           }
-          // Sticky sheet header controls NEVER collide even with sidebar expanded!
-          const metaBox = await p.locator('.sv-meta-chip').boundingBox()
-          const ribbonBox = await p.locator('.sv-note-ribbon').boundingBox()
-          if (metaBox && ribbonBox) {
-            expect(boxesOverlap(metaBox, ribbonBox, 0)).toBe(false)
+          // Top sheet header left/right groups NEVER collide even with tray expanded
+          const leftBox = await p.locator('.sv-util-left').boundingBox()
+          const rightBox = await p.locator('.sv-util-right').boundingBox()
+          if (leftBox && rightBox) {
+            expect(boxesOverlap(leftBox, rightBox, 0)).toBe(false)
           }
         }
+        // Escape collapses wooden tray cleanly to 72px rail
         await p.keyboard.press('Escape')
         await expect(p.locator('.tbx-flyout')).toHaveCount(0)
+        const collapsedSidebar = await p.locator('.tbx-wood-tray').boundingBox()
+        expect(collapsedSidebar).not.toBeNull()
+        if (collapsedSidebar) {
+          expect(
+            Math.abs(collapsedSidebar.y + collapsedSidebar.height - (h - 8)),
+          ).toBeLessThanOrEqual(2)
+        }
       })
     })
   }
@@ -77,32 +82,38 @@ test.describe('V6 responsive full-height shell, 3-tab push sidebar & zero-clip s
         () => document.documentElement.scrollWidth > window.innerWidth + 1,
       )
       expect(overflow).toBe(false)
+      // TopBar mode switcher and right actions NEVER overlap at 820px tablet width
+      const modesBox = await p.locator('.tb-modes').boundingBox()
+      const rightBox = await p.locator('.tb-right').boundingBox()
+      if (modesBox && rightBox) {
+        expect(boxesOverlap(modesBox, rightBox, 0)).toBe(false)
+      }
       await p.getByRole('button', { name: 'Mở hộp công cụ' }).click()
-      await expect(p.locator('.tbx-flyout[data-flyout="band"]')).toBeVisible()
+      await expect(p.locator('.tbx-flyout[data-flyout="build"]')).toBeVisible()
       await p.locator('.tbx-collapse-btn').click()
       await expect(p.locator('.tbx-flyout')).toHaveCount(0)
     })
   })
 })
 
-test.describe('V6 1-feature-1-home, always-visible playback capsule & scroll bleed guard', () => {
+test.describe('V8 clean top sheet Play strip, zero floating bottom bar & scroll bleed guard', () => {
   test.use({ viewport: { width: 1280, height: 640 }, seed: demoSeed() })
 
-  test('zero duplicate controls, zero bottom piano in Sáng tác, Stop button stays clickable during Play', async ({
+  test('zero floating bottom bar, zero bloated settings popover, Stop button stays clickable during Play', async ({
     app: p,
   }) => {
-    // Zero bottom piano / wooden slab in Sáng tác
+    // Zero bottom piano, zero floating bottom TransportBar, zero bloated meta chip or duplicate Note Ribbon
     await expect(p.locator('.studio-bottom')).toHaveCount(0)
     await expect(p.locator('.piano-case')).toHaveCount(0)
+    await expect(p.locator('.tbar-pill')).toHaveCount(0)
+    await expect(p.locator('.sv-meta-chip')).toHaveCount(0)
+    await expect(p.locator('.sv-note-ribbon')).toHaveCount(0)
     await expect(p.getByRole('button', { name: 'Mở đàn' })).toHaveCount(0)
 
-    // Zero duplicate + Thêm nhạc cụ on paper header
-    await expect(p.locator('.sv-add-band-btn')).toHaveCount(0)
-
-    // Single Nhịp máy control in the floating playback capsule (NOT in PaperHeader popover!)
-    await expect(p.getByRole('button', { name: 'Nhịp máy' })).toHaveCount(1)
-    await p.locator('.sv-meta-chip').click()
-    await expect(p.locator('.sv-meta-pop')).not.toContainText('Gõ nhịp máy')
+    // Compact Tốc độ popover is the single home for Nhịp máy, Lặp lại & Điệu nền
+    const pop = await openTunePopover(p)
+    await expect(pop.getByRole('button', { name: 'Nhịp máy' })).toHaveCount(1)
+    await expect(pop.getByRole('button', { name: 'Lặp lại' })).toHaveCount(1)
     await p.keyboard.press('Escape')
 
     // Click Phát -> Dừng remains visible, opacity=1, inside viewport, unoccluded, and stops cleanly
@@ -150,7 +161,7 @@ test.describe('V6 1-feature-1-home, always-visible playback capsule & scroll ble
   })
 })
 
-test.describe('V6 zero-collision engraving & every-system instrument chips', () => {
+test.describe('V8 zero-collision engraving & every-system instrument chips', () => {
   test.use({ viewport: { width: 1280, height: 640 } })
 
   test('beamed G4–E5 downward stems clear solfège cleanly, bar widths stay steady, AND Chú cừu nhỏ renders pitch-colored solfège', async ({
@@ -160,7 +171,8 @@ test.describe('V6 zero-collision engraving & every-system instrument chips', () 
     const bar0Before = await p.locator('[data-bar-zone="0"]').boundingBox()
 
     // Place beamed G4–E5 eighths + low C4 on a fresh score
-    await p.locator('.sv-note-ribbon').getByRole('radio', { name: 'Móc đơn' }).click()
+    const notesFlyout = await openToolboxTab(p, 'notes')
+    await notesFlyout.getByRole('radio', { name: /^Móc đơn/ }).click()
     await clickStaff(p, 0, 67, 0.15) // G4
     await clickStaff(p, 0, 76, 0.45) // E5
     await clickStaff(p, 1, 60, 0.2) // C4
@@ -170,7 +182,6 @@ test.describe('V6 zero-collision engraving & every-system instrument chips', () 
       expect(Math.abs(bar0After.width - bar0Before.width)).toBeLessThanOrEqual(2)
     }
 
-    // Wait for beamed downward stems on bar 0 (if 76 isn't in staffPoint STEP, let's check via direct click above top line)
     await expect(p.locator('[data-n="0:0"] .solfege-below')).toBeVisible()
     const solfColor = await p
       .locator('[data-n="0:0"] .solfege-below')
@@ -221,7 +232,7 @@ test.describe('V6 zero-collision engraving & every-system instrument chips', () 
   test('zero overlap for hover NameTag and smart NoteHandle across System 1 bars', async ({
     app: p,
   }) => {
-    // Hover Bar 5 (0-indexed bar 5 = Bar 6) C4 and Bar 3 (Bar 4) D5 -> NameTag never overlaps ghost head
+    // Hover Bar 3 (Bar 4) D5 -> NameTag never overlaps ghost head
     const pt = await staffPoint(p, 3, 74, 0.85)
     await p.mouse.move(pt.x, pt.y)
     await expect(p.locator('.name-tag')).toBeVisible()
@@ -255,9 +266,13 @@ test.describe('V6 zero-collision engraving & every-system instrument chips', () 
   })
 })
 
-test('modes: Nhạc cụ playground, Thư viện gallery, Trình chiếu Stage/TV mode', async ({
+test('modes: Trang chủ, Nhạc cụ playground, Thư viện gallery, Trình chiếu Stage/TV mode', async ({
   app: p,
 }) => {
+  await expect(p.locator('[data-mode-tab="home"]')).toContainText('Trang chủ')
+  await p.locator('[data-mode-tab="home"]').click()
+  await expect(p.locator('[data-home-hub="true"]')).toBeVisible()
+
   await expect(p.locator('[data-mode-tab="piano"]')).toContainText('Nhạc cụ')
   await p.locator('[data-mode-tab="piano"]').click()
   await expect(p.locator('.full-piano')).toBeVisible()
@@ -274,19 +289,20 @@ test('modes: Nhạc cụ playground, Thư viện gallery, Trình chiếu Stage/T
   await expect(p.locator('.stage-overlay')).toHaveCount(0)
 })
 
-test('menu: clean Vietnamese labels, explicit Save button + top toast, dialog Đóng button unoccluded above TransportBar', async ({
+test('menu: clean Vietnamese labels, explicit Save button + top toast, dialog Đóng button unoccluded', async ({
   app: p,
 }) => {
   await p.setViewportSize({ width: 1280, height: 640 })
 
-  // Explicit Lưu button in TopBar saves immediately and displays top-center toast above sheet (never over TransportBar!)
+  // Explicit Lưu button in TopBar saves immediately and displays top-center toast
   await p.locator('.tb-save-btn').click()
   const toastEl = p.locator('.toast')
   await expect(toastEl).toHaveText('Đã lưu bài nhạc!')
   const toastBox = await toastEl.boundingBox()
-  const tbarBox = await p.locator('.tbar-pill').boundingBox()
-  if (toastBox && tbarBox) {
-    expect(toastBox.y + toastBox.height).toBeLessThan(tbarBox.y)
+  expect(toastBox).not.toBeNull()
+  if (toastBox) {
+    expect(toastBox.y).toBeGreaterThanOrEqual(0)
+    expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(640)
   }
 
   await p.getByRole('button', { name: 'Menu' }).click()
@@ -304,7 +320,7 @@ test('menu: clean Vietnamese labels, explicit Save button + top toast, dialog Đ
   await expect(dialog).toBeVisible()
   await expect(dialog).toContainText('Đô Rê Mi Pha Son La Si')
 
-  // Verify Hướng dẫn nhanh close button ("Đóng") is pinned inside the 640px viewport WITHOUT scrolling and strictly ABOVE TransportBar!
+  // Verify Hướng dẫn nhanh close button ("Đóng") is pinned inside the 640px viewport WITHOUT scrolling
   const closeBtn = dialog.getByRole('button', { name: 'Đóng' })
   const closeBox = await closeBtn.boundingBox()
   expect(closeBox).not.toBeNull()
@@ -323,7 +339,7 @@ test('menu: clean Vietnamese labels, explicit Save button + top toast, dialog Đ
   await closeBtn.click()
   await expect(dialog).toHaveCount(0)
   await p.reload()
-  await p.waitForSelector('.score-svg')
+  await p.waitForSelector('.topbar')
   await expect(p.locator('html')).toHaveAttribute('data-contrast', 'high')
 })
 
@@ -331,7 +347,6 @@ test.describe('reduced motion', () => {
   test.use({ reducedMotion: 'reduce' })
   test('no flyout or hint animations', async ({ app: p }) => {
     await expect(p.locator('.hint-head')).toHaveCSS('animation-name', 'none')
-    await p.locator('.tbx-rail-btn[data-tbx-tab="band"]').click()
     await expect(p.locator('.tbx-flyout')).toHaveCSS('animation-name', 'none')
   })
 })

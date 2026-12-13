@@ -258,6 +258,13 @@ export function MusicPet({ mode }: MusicPetProps) {
     })
   }, [])
 
+  // Clear stale speech bubbles when switching modes; tuck cleanly into pill in Nhạc cụ so keys stay unobstructed
+  useEffect(() => {
+    setBubble(null)
+    if (bubbleTimerRef.current) clearTimeout(bubbleTimerRef.current)
+    setCollapsed(mode === 'piano')
+  }, [mode])
+
   // Cleanup timers on unmount
   useEffect(() => {
     return () => {

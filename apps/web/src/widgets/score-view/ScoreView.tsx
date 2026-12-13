@@ -1730,7 +1730,7 @@ export function ScoreView({
                             type="button"
                             className="sv-phrase-btn"
                             style={{
-                              left: sys.staff.left * s,
+                              left: Math.max(0, sys.staff.left * s - 4),
                               top: Math.max(0, (sys.staff.topY - G * 1.8) * s),
                             }}
                             aria-label={`Nghe Câu ${sys.index + 1}`}
@@ -1746,54 +1746,56 @@ export function ScoreView({
                         )
                       })}
 
-                      {pg?.systems.flatMap((sys) =>
-                        sys.bars
-                          .filter((b) => !b.isPickup)
-                          .map((b) => {
-                            const displayNum = b.index + (score.pickupTicks > 0 ? 0 : 1)
-                            const cap = capacityOf(score, b.index)
-                            const totalBeats = Math.max(1, Math.round(cap / 4))
-                            const used = ticksUsed(primaryBars[b.index] ?? [])
-                            const filledBeats = Math.min(totalBeats, Math.floor(used / 4 + 0.001))
-                            return (
-                              <button
-                                key={b.index}
-                                type="button"
-                                className="sv-bar-num-btn"
-                                style={{
-                                  left: (b.x + 4) * s,
-                                  top: Math.max(0, (sys.staff.topY - G * 1.45) * s),
-                                }}
-                                aria-label={`Tùy chọn Ô ${displayNum}`}
-                                title={`Ô ${displayNum} (${filledBeats}/${totalBeats} phách) — bấm để nghe, nhân đôi hoặc xoá ô`}
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  setBarMenu((cur) =>
-                                    cur?.bar === b.index
-                                      ? null
-                                      : {
-                                          bar: b.index,
-                                          left: (b.x + b.width / 2) * s,
-                                          top: Math.max(4, (sys.staff.topY - G * 1.75) * s),
-                                        },
-                                  )
-                                }}
-                              >
-                                <span className="sv-bar-tag">Ô {displayNum}</span>
-                                <span className="sv-beat-dots" aria-hidden="true">
-                                  {Array.from({ length: totalBeats }, (_, bi) => (
-                                    <span
-                                      // biome-ignore lint/suspicious/noArrayIndexKey: beat index within bar
-                                      key={bi}
-                                      className="sv-beat-dot-mini"
-                                      data-filled={bi < filledBeats ? 'true' : undefined}
-                                    />
-                                  ))}
-                                </span>
-                              </button>
-                            )
-                          }),
-                      )}
+                      {pg?.systems.flatMap((sys) => {
+                        const phraseLeft = Math.max(0, sys.staff.left * s - 4)
+                        const normalBarsInSys = sys.bars.filter((b) => !b.isPickup)
+                        return normalBarsInSys.map((b, biInSys) => {
+                          const displayNum = b.index + (score.pickupTicks > 0 ? 0 : 1)
+                          const cap = capacityOf(score, b.index)
+                          const totalBeats = Math.max(1, Math.round(cap / 4))
+                          const used = ticksUsed(primaryBars[b.index] ?? [])
+                          const filledBeats = Math.min(totalBeats, Math.floor(used / 4 + 0.001))
+                          const barLeft =
+                            biInSys === 0 ? Math.max((b.x + 4) * s, phraseLeft + 74) : (b.x + 4) * s
+                          return (
+                            <button
+                              key={b.index}
+                              type="button"
+                              className="sv-bar-num-btn"
+                              style={{
+                                left: barLeft,
+                                top: Math.max(0, (sys.staff.topY - G * 1.45) * s),
+                              }}
+                              aria-label={`Tùy chọn Ô ${displayNum}`}
+                              title={`Ô ${displayNum} (${filledBeats}/${totalBeats} phách) — bấm để nghe, nhân đôi hoặc xoá ô`}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setBarMenu((cur) =>
+                                  cur?.bar === b.index
+                                    ? null
+                                    : {
+                                        bar: b.index,
+                                        left: (b.x + b.width / 2) * s,
+                                        top: Math.max(4, (sys.staff.topY - G * 1.75) * s),
+                                      },
+                                )
+                              }}
+                            >
+                              <span className="sv-bar-tag">Ô {displayNum}</span>
+                              <span className="sv-beat-dots" aria-hidden="true">
+                                {Array.from({ length: totalBeats }, (_, bi) => (
+                                  <span
+                                    // biome-ignore lint/suspicious/noArrayIndexKey: beat index within bar
+                                    key={bi}
+                                    className="sv-beat-dot-mini"
+                                    data-filled={bi < filledBeats ? 'true' : undefined}
+                                  />
+                                ))}
+                              </span>
+                            </button>
+                          )
+                        })
+                      })}
                     </div>
                   )}
 

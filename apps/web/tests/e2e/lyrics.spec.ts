@@ -14,12 +14,19 @@ test.describe('lyrics', () => {
     await expect(p.locator('[data-lane]')).toHaveCount(0)
 
     await p.keyboard.press('Shift+Digit2') // eighth
-    for (const [i, m] of [60, 62, 64, 65].entries()) await clickStaff(p, 0, m, 0.2 + i * 0.2)
+    for (const [i, m] of [60, 62, 64, 65].entries()) {
+      await clickStaff(p, 0, m, i === 0 ? 0.2 : 0.9)
+    }
+    await expect(p.locator('.score-svg .note')).toHaveCount(4)
 
     // Enable Hiện lời bài hát in Lời & Vẽ sidebar tab (Lời hát sub-tab is default)
     await p.locator('.tbx-rail-btn[data-tbx-tab="decor"]').click()
     await p.getByRole('switch', { name: 'Hiện lời bài hát' }).click()
     await p.keyboard.press('Escape')
+    await expect(p.locator('.tbx-flyout')).toHaveCount(0)
+    await p.evaluate(
+      () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+    )
 
     const head = await p.locator('[data-n="0:0"] .head').boundingBox()
     const lane = await p.locator('[data-lane="0"]').first().boundingBox()

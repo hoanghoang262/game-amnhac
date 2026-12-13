@@ -9,6 +9,9 @@ test('the single file runs straight from file:// with no network at all', async 
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(FILE_URL)
+  await page.waitForSelector('[data-home-hub="true"]')
+  await page.locator('[data-mode-tab="compose"]').click()
+  await page.locator('.jigsaw-assemble-btn').click()
   await page.waitForSelector('.score-svg')
   await page.locator('[data-bar-zone="0"]').first().waitFor({ state: 'attached' })
   await page.locator('[data-mode-tab="piano"]').click()

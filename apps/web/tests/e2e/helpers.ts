@@ -26,12 +26,74 @@ interface Fixtures {
   app: Page
   /** localStorage content to start with (key -> value), written before the first load only. */
   seed: Record<string, string> | null
+  /** Initial studio tab to open in the fixture ('compose' by default for editor tests; 'home' for HomeHub). */
+  initialMode: 'home' | 'compose'
+  /** Whether to auto-assemble a blank sheet when entering compose mode with no seed (default true). */
+  autoAssemble: boolean
+}
+
+/** Enter Sáng tác mode from Trang chủ (and optionally assemble a fresh blank sheet). */
+export async function openCompose(p: Page, opts: { assemble?: boolean } = {}) {
+  const { assemble = true } = opts
+  const composeTab = p.locator('[data-mode-tab="compose"]')
+  if ((await composeTab.getAttribute('aria-selected')) !== 'true') {
+    await composeTab.click()
+  }
+  await p.locator('.notebook-sheet').waitFor({ state: 'visible' })
+  if (assemble && (await p.locator('.sv-blank-drop').count()) > 0) {
+    const assembleBtn = p.locator('.jigsaw-assemble-btn')
+    if (await assembleBtn.isVisible()) {
+      await assembleBtn.click()
+    } else {
+      const mobileOpen = p.getByRole('button', { name: 'Mở hộp công cụ' })
+      if (await mobileOpen.isVisible()) {
+        await mobileOpen.click()
+        await p.locator('.jigsaw-assemble-btn').click()
+        await p.locator('.tbx-collapse-btn').click()
+      } else {
+        await p.locator('.sv-blank-drop').click()
+      }
+    }
+    await p.waitForSelector('.score-svg')
+  } else if (assemble) {
+    await p.waitForSelector('.score-svg')
+  }
+}
+
+/** Open the V8 PaperHeader "Tốc độ ▾" popover if not already open. */
+export async function openTunePopover(p: Page) {
+  const pop = p.locator('.sv-tune-pop')
+  if ((await pop.count()) === 0) {
+    await p.locator('.sv-tune-btn').click()
+    await pop.waitFor({ state: 'visible' })
+  }
+  return pop
+}
+
+/** Set BPM via the V8 PaperHeader "Tốc độ ▾" popover and close it cleanly. */
+export async function setTempo(p: Page, bpm: number) {
+  await openTunePopover(p)
+  await p.locator('.tempo-slider').fill(String(bpm))
+  await p.locator('.tempo-slider').blur()
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.sv-tune-pop')).toHaveCount(0)
+}
+
+/** Open a specific V8 Toolbox tab ('build' | 'notes' | 'decor'). */
+export async function openToolboxTab(p: Page, tab: 'build' | 'notes' | 'decor') {
+  const flyout = p.locator(`.tbx-flyout[data-flyout="${tab}"]`)
+  if ((await flyout.count()) > 0 && (await flyout.isVisible())) return flyout
+  await p.locator(`.tbx-rail-btn[data-tbx-tab="${tab}"]`).click()
+  await flyout.waitFor({ state: 'visible' })
+  return flyout
 }
 
 /** Every test also asserts: no console errors, no page errors, no external requests. */
 export const test = base.extend<Fixtures>({
   seed: [null, { option: true }],
-  app: async ({ page, seed }, use) => {
+  initialMode: ['compose', { option: true }],
+  autoAssemble: [true, { option: true }],
+  app: async ({ page, seed, initialMode, autoAssemble }, use) => {
     const problems: string[] = []
     page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`))
     page.on('console', (m) => {
@@ -51,7 +113,12 @@ export const test = base.extend<Fixtures>({
       if (s) for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v)
     }, seed)
     await page.goto(APP_URL)
-    await page.waitForSelector('.score-svg')
+    await page.waitForSelector('.topbar')
+    if (initialMode === 'compose') {
+      await openCompose(page, { assemble: autoAssemble })
+    } else {
+      await page.waitForSelector('[data-home-hub="true"]')
+    }
     await use(page)
     expect(problems).toEqual([])
   },
@@ -140,7 +207,7 @@ export const melodyBars = (s: Record<string, unknown>) =>
 export async function expectNoClipping(p: Page) {
   const vp = p.viewportSize()
   if (!vp) throw new Error('no viewport')
-  for (const s of ['.topbar', '.tbx-rail-wood', '.notebook-sheet', '.play-btn']) {
+  for (const s of ['.topbar', '.tbx-wood-tray', '.notebook-sheet', '.play-btn']) {
     const b = await p.locator(s).first().boundingBox()
     expect(b, s).not.toBeNull()
     if (!b) continue

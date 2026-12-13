@@ -4,26 +4,28 @@ import {
   expectStored,
   melodyBars,
   notes,
+  openToolboxTab,
   staffPoint,
   test,
   toast,
 } from './helpers'
 
 test.describe('placing and editing notes', () => {
-  test('a fresh start opens a clean 12-bar V6 score with 3 visible systems, zero ghost lyrics, and always-visible Note Ribbon', async ({
+  test('a fresh start opens a clean 4-bar V8 score (Câu 1), zero ghost lyrics, and Nốt tab has Nốt đen active', async ({
     app: p,
   }) => {
     await expect(p.locator('.tb-title-text')).toHaveText('Bài hát mới')
     await expect(notes(p)).toHaveCount(0)
-    await expect(p.locator('.system')).toHaveCount(3)
-    await expect(p.locator('[data-bar-zone]')).toHaveCount(12)
+    await expect(p.locator('.system')).toHaveCount(1)
+    await expect(p.locator('[data-bar-zone]')).toHaveCount(4)
     await expect(p.locator('.hint-text')).toHaveCount(0)
     await expect(p.locator('.sv-empty-banner')).toBeVisible()
-    // V6: Note Ribbon is ALWAYS visible in the sticky sheet header even with sidebar collapsed!
-    await expect(p.locator('.tbx-flyout')).toHaveCount(0)
-    await expect(
-      p.locator('.sv-note-ribbon').getByRole('radio', { name: 'Nốt đen' }),
-    ).toHaveAttribute('aria-checked', 'true')
+    // V8: Left wooden jigsaw tray defaults open on desktop; switching to Nốt tab shows Nốt đen active
+    const notesFlyout = await openToolboxTab(p, 'notes')
+    await expect(notesFlyout.getByRole('radio', { name: /^Nốt đen/ })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
   })
 
   test('click the staff: pure engraved notehead lands, pitch-colored solfège sits below staff, saved', async ({
@@ -32,10 +34,11 @@ test.describe('placing and editing notes', () => {
     await clickStaff(p, 0, 67) // Son
     await expect(notes(p)).toHaveCount(1)
     await expect(p.locator('.sv-empty-banner')).toHaveCount(0)
-    await expect(p.locator('[data-n="0:0"] .head')).toHaveCSS('fill', 'rgb(0, 172, 193)')
+    await expect(p.locator('[data-n="0:0"] .head')).toHaveCSS('fill', 'rgb(0, 168, 181)')
     await expect(p.locator('[data-n="0:0"] .solfege-below')).toHaveText('Son')
-    // Switch to Móc đơn in 1 tap straight from the always-visible Note Ribbon!
-    await p.locator('.sv-note-ribbon').getByRole('radio', { name: 'Móc đơn' }).click()
+    // Switch to Móc đơn from the Nốt toolbox tab
+    const notesFlyout = await openToolboxTab(p, 'notes')
+    await notesFlyout.getByRole('radio', { name: /^Móc đơn/ }).click()
     await clickStaff(p, 0, 60, 0.9) // Đô, appended after the quarter
     await clickStaff(p, 0, 64, 0.9) // Mi
     await expect(notes(p)).toHaveCount(3)
@@ -53,18 +56,16 @@ test.describe('placing and editing notes', () => {
     await expect(toast(p)).toHaveText('Ô nhịp đầy rồi')
   })
 
-  test('drag a value from the Note Ribbon onto the staff (touch-like pointer drag)', async ({
+  test('drag a value from the Nốt tab onto the staff (touch-like pointer drag)', async ({
     app: p,
   }) => {
-    const chip = await p
-      .locator('.sv-note-ribbon')
-      .getByRole('radio', { name: 'Nốt trắng' })
-      .boundingBox()
+    const notesFlyout = await openToolboxTab(p, 'notes')
+    const chip = await notesFlyout.getByRole('radio', { name: /^Nốt trắng/ }).boundingBox()
     if (!chip) throw new Error('no chip')
     const to = await staffPoint(p, 2, 72, 0.3)
     await p.mouse.move(chip.x + chip.width / 2, chip.y + chip.height / 2)
     await p.mouse.down()
-    await p.mouse.move(chip.x + 20, chip.y + 60, { steps: 4 })
+    await p.mouse.move(chip.x + 80, chip.y + 40, { steps: 4 })
     await expect(p.locator('.drag-ghost')).toBeVisible()
     await p.mouse.move(to.x, to.y, { steps: 8 })
     await p.mouse.up()

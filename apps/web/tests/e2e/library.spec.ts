@@ -9,7 +9,9 @@ import {
   melodyBars,
   notes,
   OLD_LIB_KEY,
+  openCompose,
   playBtn,
+  setTempo,
   stored,
   test,
   toast,
@@ -31,7 +33,7 @@ test.describe('library', () => {
     await expect(p.locator('.tb-title-text')).toHaveText('Con chim non')
     await expectStored(p, (s) => s.title === 'Con chim non' && melodyBars(s)[1]?.length === 1)
     await p.reload()
-    await p.waitForSelector('.score-svg')
+    await openCompose(p)
     await expect(p.locator('.tb-title-text')).toHaveText('Con chim non')
     await expect(notes(p)).toHaveCount(2)
   })
@@ -78,8 +80,7 @@ test.describe('library', () => {
     expect(before).toBeGreaterThan(20)
 
     // It plays smoothly
-    await p.locator('.tempo-slider').fill('180')
-    await p.locator('.tempo-slider').blur()
+    await setTempo(p, 180)
     await playBtn(p).click()
     await expect(playBtn(p)).toHaveAttribute('data-playing', 'true')
     await expect(p.locator('.note[data-on]').first()).toBeAttached({ timeout: 3000 })
@@ -181,7 +182,7 @@ test.describe('library', () => {
       expect(melodyBars(s)[1]?.[0]?.d).toBe(8)
       expect(await p.evaluate((k) => localStorage.getItem(k) !== null, OLD_LIB_KEY)).toBe(true)
       await p.reload()
-      await p.waitForSelector('.score-svg')
+      await openCompose(p)
       expect((await lib(p)).items).toHaveLength(1)
     })
   })

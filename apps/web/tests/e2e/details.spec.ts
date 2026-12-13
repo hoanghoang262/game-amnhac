@@ -5,6 +5,8 @@ import {
   expect,
   expectStored,
   LIB_KEY,
+  openToolboxTab,
+  openTunePopover,
   playBtn,
   SCORE_PREFIX,
   test,
@@ -35,8 +37,9 @@ test.describe('with the demo song', () => {
   test('a tap on a rhythm rest writes a hit there, even with the rest tool picked', async ({
     app: p,
   }) => {
-    await p.locator('.sv-note-ribbon').getByRole('radio', { name: 'Móc đơn' }).click()
-    await p.locator('.sv-note-ribbon').getByRole('button', { name: 'Dấu lặng' }).click()
+    const notesFlyout = await openToolboxTab(p, 'notes')
+    await notesFlyout.getByRole('radio', { name: /^Móc đơn/ }).click()
+    await notesFlyout.getByRole('button', { name: /^Dấu lặng/ }).click()
     await clickRow(p, 'r2', 0, 0.06)
     await expectStored(p, (s) => {
       const first = (s.rhythm as Rows).find((r) => r.id === 'r2')?.bars[0]?.[0]
@@ -57,17 +60,20 @@ test.describe('with the demo song', () => {
   test('Space and arrows belong to a control reached by keyboard, not to playback', async ({
     app: p,
   }) => {
-    const loop = p.getByRole('button', { name: 'Lặp lại' })
+    const pop = await openTunePopover(p)
+    const loop = pop.getByRole('button', { name: 'Lặp lại' })
     await loop.focus()
     await p.keyboard.press('Space')
     await expect(loop).toHaveAttribute('aria-pressed', 'true')
     await expect(playBtn(p)).toHaveAttribute('data-playing', 'false')
-    const bpm = await p.locator('.bpm').textContent()
-    await p.locator('.tempo-slider').focus()
+    const bpmText = await pop.locator('.sv-bpm-badge').textContent()
+    const bpmNum = Number(bpmText?.match(/\d+/)?.[0] ?? '0')
+    await pop.locator('.tempo-slider').focus()
     await p.keyboard.press('ArrowRight')
-    await expect(p.locator('.bpm')).toHaveText(String(Number(bpm) + 2))
+    await expect(pop.locator('.sv-bpm-badge')).toHaveText(`${bpmNum + 2} BPM`)
     await loop.click()
     await expect(loop).toHaveAttribute('aria-pressed', 'false')
+    await p.keyboard.press('Escape')
     await p.keyboard.press('Space')
     await expect(playBtn(p)).toHaveAttribute('data-playing', 'true')
     await p.keyboard.press('Space')
@@ -75,19 +81,16 @@ test.describe('with the demo song', () => {
   })
 })
 
-test('all creative tools (Móc kép, Chấm dôi in Khác popover; Tẩy tranh & 3 themes in Lời & Vẽ -> Vẽ & Nền) are unlocked on blank score', async ({
+test('all creative tools (Nốt tròn, Chấm dôi in Nốt tab; Tẩy tranh & 3 themes in Vẽ tab) are unlocked on blank score', async ({
   app: p,
 }) => {
-  await p.locator('.sv-nr-more-btn').click()
-  await expect(p.getByRole('radio', { name: 'Móc kép' })).toBeVisible()
-  await expect(p.getByRole('radio', { name: 'Nốt tròn' })).toBeVisible()
-  await expect(p.getByRole('button', { name: /^Chấm dôi/ })).toBeVisible()
-  await p.keyboard.press('Escape')
+  const notesFlyout = await openToolboxTab(p, 'notes')
+  await expect(notesFlyout.getByRole('radio', { name: /^Nốt tròn/ })).toBeVisible()
+  await expect(notesFlyout.getByRole('button', { name: /^Chấm dôi/ })).toBeVisible()
 
-  await p.locator('.tbx-rail-btn[data-tbx-tab="decor"]').click()
-  await p.locator('.tbx-flyout').getByRole('tab', { name: 'Vẽ & Nền' }).click()
-  await expect(p.locator('.tbx-flyout').getByRole('button', { name: 'Tẩy tranh' })).toBeVisible()
-  await p.locator('[data-theme-card="festival"]').click()
+  const decorFlyout = await openToolboxTab(p, 'decor')
+  await expect(decorFlyout.getByRole('button', { name: 'Tẩy tranh' })).toBeVisible()
+  await decorFlyout.locator('[data-theme-card="festival"]').click()
   await expect(p.locator('.studio-app')).toHaveAttribute('data-theme', 'festival')
 })
 

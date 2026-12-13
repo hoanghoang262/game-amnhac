@@ -1,4 +1,13 @@
-import { clickRow, clickStaff, demoSeed, expect, expectStored, test } from './helpers'
+import {
+  clickRow,
+  clickStaff,
+  demoSeed,
+  expect,
+  expectStored,
+  openToolboxTab,
+  openTunePopover,
+  test,
+} from './helpers'
 
 type Rows = {
   id: string
@@ -8,20 +17,19 @@ type Rows = {
 const rows = (s: Record<string, unknown>) => s.rhythm as Rows
 
 test.describe('multi-instrument band and rhythm rows', () => {
-  test('add percussion & extra melodic instrument from Ban nhạc -> + Thêm and tap rhythm beats', async ({
+  test('add percussion & extra melodic instrument from Ghép tray and tap rhythm beats', async ({
     app: p,
   }) => {
-    // Blank V6 score starts clean with 0 percussion rows
+    // Blank V8 score starts clean with 0 percussion rows
     await expect(p.locator('.rrow')).toHaveCount(0)
 
-    // Open Sidebar Tab 1 ("Ban nhạc") -> "+ Thêm" sub-tab (the ONLY home for adding instruments!)
-    await p.locator('.tbx-rail-btn[data-tbx-tab="band"]').click()
-    await p.locator('.tbx-flyout').getByRole('tab', { name: '+ Thêm' }).click()
-    await p.locator('.tbx-flyout').getByRole('button', { name: 'Trống', exact: true }).click()
+    // Tab 1 ("Ghép") has draggable & 1-tap instruments
+    const buildTab = await openToolboxTab(p, 'build')
+    await buildTab.getByRole('button', { name: 'Thêm Trống', exact: true }).click()
     await expect(p.locator('.rrow')).toHaveCount(await p.locator('.system').count())
 
     // Add a simultaneous extra melodic track (Sáo) and verify stacked staves + empty-track prompt + focus mode toggle
-    await p.locator('.tbx-flyout').getByRole('button', { name: 'Sáo', exact: true }).click()
+    await buildTab.getByRole('button', { name: 'Thêm Sáo', exact: true }).click()
     await p.keyboard.press('Escape')
     await expect(p.locator('.extra-melody-lane').first()).toBeVisible()
     await expect(p.locator('.sv-empty-track-hint')).toContainText('Chạm để viết cho Sáo trúc')
@@ -53,37 +61,29 @@ test.describe('multi-instrument band and rhythm rows', () => {
     )
   })
 
-  test('apply a 1-tap Beat Preset and Motif Lego from the Ghép mẫu sidebar tab', async ({
+  test('apply a 1-tap Beat Preset from the top sheet Tốc độ · Điệu nền popover', async ({
     app: p,
   }) => {
-    await p.locator('.tbx-rail-btn[data-tbx-tab="patterns"]').click()
-    await p
-      .locator('.tbx-flyout')
-      .getByRole('button', { name: /Vui tươi/ })
-      .click()
+    const pop = await openTunePopover(p)
+    await pop.getByRole('radio', { name: 'Vui tươi' }).click()
     await expectStored(p, (s) => rows(s).length === 2)
+    await expect(p.locator('.sv-tune-btn')).toContainText('Vui tươi')
 
-    await p
-      .locator('.tbx-flyout')
-      .getByRole('tab', { name: /Câu nhạc/ })
-      .click()
-    await p.locator('.tbx-flyout').locator('.cb-motif-card').first().click()
-    await expectStored(p, (s) => ((s.melody as { bars: unknown[][] }).bars[0]?.length ?? 0) > 0)
+    await pop.getByRole('radio', { name: 'Tắt' }).click()
+    await expectStored(p, (s) => rows(s).length === 0)
   })
 
   test.describe('with a song', () => {
     test.use({ seed: demoSeed() })
-    test('"ta ti" syllables can be switched on and off per row in Ban nhạc flyout', async ({
+    test('"ta ti" syllables render on rhythm rows and lane badges toggle mute cleanly', async ({
       app: p,
     }) => {
       await expect(p.locator('.rrow[data-row="r1"] .syllable').first()).toHaveText('ta')
-      await p.locator('.tbx-rail-btn[data-tbx-tab="band"]').click()
-      const toggles = p.locator('.tbx-flyout').getByRole('button', { name: 'ta ti' })
-      await expect(toggles.first()).toHaveAttribute('aria-pressed', 'true')
-      await toggles.first().click()
-      await expect(p.locator('.rrow[data-row="r1"] .syllable')).toHaveCount(0)
-      await toggles.nth(1).click()
-      await expect(p.locator('.rrow[data-row="r2"] .syllable').first()).toHaveText('um')
+      const drumMute = p.locator('[data-track-badge="r1"] .sv-lane-mute').first()
+      await drumMute.click()
+      await expect(drumMute).toHaveAttribute('aria-pressed', 'true')
+      await drumMute.click()
+      await expect(drumMute).toHaveAttribute('aria-pressed', 'false')
     })
   })
 })

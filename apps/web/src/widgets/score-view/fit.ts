@@ -186,6 +186,7 @@ export function fitScrollableScore(
   const isEnsemble = !opts.focusTrackId && score.extraMelodies.length > 0
   const xwide = w >= 1320
   const wide = w >= 1120
+  const medium = w >= 940
   const targetScale =
     zoom === 'fit'
       ? 0.8
@@ -196,12 +197,16 @@ export function fitScrollableScore(
             ? 1.04
             : wide
               ? 0.98
-              : 0.94
+              : medium
+                ? 0.94
+                : 0.88
           : xwide
             ? 1.16
             : wide
               ? 1.08
-              : 1.04
+              : medium
+                ? 1.04
+                : 0.92
 
   const metrics: Partial<ScoreMetrics> = {
     ...SCROLL_METRICS,
@@ -233,7 +238,7 @@ export function fitScrollableScore(
     for (const k of [0.92, 0.84, 0.76]) {
       const tryS = Math.max(0.56, targetScale * k)
       const tryL = run(tryS)
-      if (tryL.systems.length < layout.systems.length) {
+      if (isFull4(tryL) || tryL.systems.length < layout.systems.length) {
         s = tryS
         layout = tryL
         if (isFull4(layout)) break

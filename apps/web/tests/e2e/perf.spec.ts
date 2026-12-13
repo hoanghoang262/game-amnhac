@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { demoSeed, expect, playBtn, test } from './helpers'
+import { demoSeed, expect, openCompose, playBtn, setTempo, test } from './helpers'
 
 test.use({ seed: demoSeed() })
 
@@ -30,8 +30,7 @@ interface Run {
 /** One full performance (from the Play click to the last note) under CPU throttling. */
 async function perform(p: Page, base: number): Promise<Run> {
   // fast tempo, so the 16 bars (4 systems, 2 rhythm rows, 2 verses) play in ~22 s
-  await p.locator('.tempo-slider').fill('180')
-  await p.locator('.tempo-slider').blur()
+  await setTempo(p, 180)
   // let the score settle (re-layout after the tempo change)
   await p.waitForTimeout(1500)
   const slowBefore = (await probe(p)) / base / RATE
@@ -109,7 +108,7 @@ test('no long tasks and no late notes from the Play click to the end @perf', asy
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt > 0) {
       await p.reload()
-      await p.waitForSelector('.score-svg')
+      await openCompose(p)
     }
     const r = await perform(p, base)
     runs.push(r)
