@@ -325,21 +325,30 @@ describe('FullPiano 5-surface rendering & zero-emoji contract', () => {
       expect(html).toContain('Đàn bầu')
       expect(html).toContain('Bộ gõ')
 
+      expect(html).toContain('data-instrument-score-stage="true"')
+      expect(html).toContain('Đưa vào Vở Sáng Tác')
+      expect(html).toContain('Ghi nốt')
+      expect(html).toContain('Thu theo tay')
+      expect(html).toContain('Dạo tự do')
+      expect(html).toContain('fp-score-svg')
+      expect(/\p{Emoji_Presentation}|\uFE0F/u.test(html)).toBe(false)
+
       if (surface === 'percussion') {
-        // Octave/sustain/label controls hidden cleanly when Bộ gõ is active
+        // Octave/sustain/label controls hidden cleanly when Bộ gõ is active; Rhythm Staff renders
         expect(html).not.toContain('fp-controls')
-        expect(html).toContain('fp-beat-stage')
+        expect(html).toContain('data-draft-rrow=')
         expect(html).toContain('fp-perc-grid')
         for (const pad of PERCUSSION_PADS) {
           expect(html).toContain(`data-perc="${pad.id}"`)
           expect(html).toContain(pad.label)
         }
       } else {
-        // Melodic controls & LiveStaff shown for all 4 melodic surfaces
+        // Melodic controls & engraved 5-line staff shown for all 4 melodic surfaces
         expect(html).toContain('fp-controls')
         expect(html).toContain('Phím tắt')
         expect(html).toContain('Phím máy tính: Đô 4 – Pha 5 (Z / X đổi quãng)')
         expect(html).toContain('fp-staff-svg')
+        expect(html).toContain('fp-staff-line')
         expect(html).toContain('data-midi="60"')
       }
     }

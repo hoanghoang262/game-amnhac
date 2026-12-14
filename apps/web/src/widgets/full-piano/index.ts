@@ -1,5 +1,11 @@
 export { FullPiano, type FullPianoProps } from './FullPiano'
 export {
+  InstrumentScoreStage,
+  type InstrumentScoreStageProps,
+  type PaletteDragPreview,
+} from './InstrumentScoreStage'
+export { InstrumentToolbar, type InstrumentToolbarProps } from './InstrumentToolbar'
+export {
   computeWheelSlot,
   InstrumentWheel,
   type InstrumentWheelProps,

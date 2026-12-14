@@ -176,6 +176,25 @@ module.exports = {
     publicApiRule,
     publicApiSliceRule,
     testingHelperRule,
+    {
+      name: 'instrument-no-editor-score',
+      severity: 'error',
+      comment:
+        'Instrument draft entity and FullPiano widget must never import entities/score directly',
+      from: { path: `^${root}/(?:entities/instrument-draft|widgets/full-piano)/` },
+      to: { path: `^${root}/entities/score(?:/|$)` },
+    },
+    {
+      name: 'instrument-features-allowlist',
+      severity: 'error',
+      comment:
+        'Instrument draft entity and FullPiano widget may import from features/ ONLY features/score-bridge (prevents transitive clobbering of entities/score)',
+      from: { path: `^${root}/(?:entities/instrument-draft|widgets/full-piano)/` },
+      to: {
+        path: `^${root}/features/`,
+        pathNot: `^${root}/features/score-bridge(?:/|$)`,
+      },
+    },
   ],
   options: {
     tsPreCompilationDeps: true,
