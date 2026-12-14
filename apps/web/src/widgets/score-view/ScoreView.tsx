@@ -118,17 +118,77 @@ export interface ScoreViewProps {
 }
 
 const PAD = 14
-const LANE_COL_W_DESKTOP = 104
-const LANE_COL_W_COMPACT = 68
-const LANE_GAP_DESKTOP = 14
-const LANE_GAP_COMPACT = 8
+const LANE_COL_W_DESKTOP = 116
+const LANE_COL_W_COMPACT = 76
+const CARD_PAD_X_DESKTOP = 12
+const CARD_PAD_X_COMPACT = 8
+const LANE_GAP_DESKTOP = 0
+const LANE_GAP_COMPACT = 0
 const SCROLL_TOP_PAD_PX = 40
 
-/** Shared airy left margins for Phrase Card & tinted Instrument Lane (clears Treble Clef cleanly). */
+/** Shared airy left margins for fallback Phrase Card & tinted Instrument Lane when lane column is hidden. */
 function laneGeometry(staffLeft: number): { cardX: number; laneLeft: number } {
   const cardX = Math.max(2, staffLeft - 42)
   const laneLeft = Math.max(cardX + 8, staffLeft - 34)
   return { cardX, laneLeft }
+}
+
+/** Real sheet-music staff lead-in left of Treble Clef (`|══ 𝄞`). */
+function staffDrawStart(staffLeft: number, paginated: boolean): number {
+  return !paginated && staffLeft >= G * 2 ? staffLeft - G * 0.65 : staffLeft
+}
+
+interface TrackRowBounds {
+  primary: { top: number; bottom: number } | null
+  extras: { id: string; instrument: MelodyInstrument; top: number; bottom: number }[]
+  rhythms: { rowId: string; instrument: PercId; top: number; bottom: number }[]
+  lastRowBottom: number
+}
+
+/**
+ * Single source of truth for vertical track row bounds `[top, bottom]` (virtual px) shared by
+ * Left Instrument Header Cells (`.sv-lane-badge`), Right Staff/Rhythm Track Bands (`.lane-band`),
+ * Phrase Card framing, and drag-drop hit detection — guaranteeing 0.00px vertical alignment.
+ */
+function computeTrackBounds(
+  sys: ScoreSystemLayout,
+  m: Fit['layout']['metrics'],
+  showLyrics: boolean,
+  hidden: boolean,
+): TrackRowBounds {
+  let primary: { top: number; bottom: number } | null = null
+  let lastRowBottom = sys.y + sys.height - m.systemGap
+
+  if (!hidden) {
+    const top = sys.staff.topY - G * 2.15
+    const lastLyric =
+      showLyrics && sys.lyricLanes.length > 0
+        ? sys.lyricLanes[sys.lyricLanes.length - 1]
+        : undefined
+    const bottom = lastLyric
+      ? lastLyric.y + m.lyricLaneH / 2 + G * 0.35
+      : Math.max(sys.staff.bottomY + G * 1.25, sys.staff.zoneBottom + G * 0.2)
+    primary = { top, bottom }
+    lastRowBottom = bottom
+  }
+
+  const extras = hidden
+    ? []
+    : sys.extraMelodies.map((em) => {
+        const top = em.staff.topY - G * 2.0
+        const bottom = Math.max(em.staff.bottomY + G * 1.25, em.staff.zoneBottom + G * 0.2)
+        lastRowBottom = Math.max(lastRowBottom, bottom)
+        return { id: em.id, instrument: em.instrument, top, bottom }
+      })
+
+  const rhythms = sys.rhythmRows.map((rl) => {
+    const top = rl.top + G * 0.55
+    const bottom = rl.top + rl.height
+    lastRowBottom = Math.max(lastRowBottom, bottom)
+    return { rowId: rl.rowId, instrument: rl.instrument, top, bottom }
+  })
+
+  return { primary, extras, rhythms, lastRowBottom }
 }
 
 /** Saturated elementary rainbow notehead palette (C..B). */
@@ -719,7 +779,7 @@ export function ScoreView({
           const pxX = Math.round(vx * fit.s)
           const bandTop = layout.melodyHidden
             ? sysLayout.y + G * 0.5
-            : Math.max(sysLayout.y + G * 1.5, sysLayout.staff.topY - G * 1.65)
+            : Math.max(sysLayout.y + G * 1.5, sysLayout.staff.topY - G * 2.15)
           const pxY = Math.round(bandTop * fit.s)
           const pxH = Math.round(
             Math.max(40, sysLayout.y + sysLayout.height - layout.metrics.systemGap - bandTop) *
@@ -1155,23 +1215,25 @@ export function ScoreView({
         layout.focusedTrackId && layout.focusedTrackId !== 'melody'
           ? layout.focusedTrackId
           : 'melody'
+      const showLyrics = getEditor().score.showLyrics
       for (const sys of pageLayout.systems) {
         const lastB = sys.bars[sys.bars.length - 1]
-        const left = laneGeometry(sys.staff.left).laneLeft
+        const left = showLaneColumn ? 0 : laneGeometry(sys.staff.left).laneLeft
         const right = (lastB ? lastB.x + lastB.width : sys.staff.right) + 12
         if (v.x < left || v.x > right) continue
-        if (v.y >= sys.staff.topY - G * 1.65 && v.y <= sys.staff.zoneBottom) {
+        const bounds = computeTrackBounds(sys, layout.metrics, showLyrics, layout.melodyHidden)
+        if (bounds.primary && v.y >= bounds.primary.top && v.y <= bounds.primary.bottom) {
           return primTid
         }
-        for (const em of sys.extraMelodies) {
-          if (v.y >= em.staff.topY - G * 1.65 && v.y <= em.staff.zoneBottom) {
+        for (const em of bounds.extras) {
+          if (v.y >= em.top && v.y <= em.bottom) {
             return em.id
           }
         }
       }
       return null
     },
-    [toVirtual, layout, shown],
+    [toVirtual, layout, shown, showLaneColumn],
   )
 
   // Detect if client (x, y) is directly over any existing percussion lane
@@ -1185,7 +1247,9 @@ export function ScoreView({
         const lastB = sys.bars[sys.bars.length - 1]
         const left = layout.melodyHidden
           ? sys.header.startX - G * 0.4 - 10
-          : laneGeometry(sys.staff.left).laneLeft
+          : showLaneColumn
+            ? 0
+            : laneGeometry(sys.staff.left).laneLeft
         const right = (lastB ? lastB.x + lastB.width : sys.staff.right) + 12
         if (v.x < left || v.x > right) continue
         for (const rl of sys.rhythmRows) {
@@ -1196,7 +1260,7 @@ export function ScoreView({
       }
       return null
     },
-    [toVirtual, layout, shown],
+    [toVirtual, layout, shown, showLaneColumn],
   )
 
   // Locate an existing melody note under client (x, y) for draggable modifiers (Chấm dôi / Dấu nối)
@@ -1604,6 +1668,8 @@ export function ScoreView({
   const pgForAnchors = layout?.pages[shown]
   const scaleForAnchors = fit?.s ?? 1
 
+  const cardPadX = size.laneColW <= LANE_COL_W_COMPACT ? CARD_PAD_X_COMPACT : CARD_PAD_X_DESKTOP
+
   // Map phraseRanges (A4) onto exact bar & system coordinates in the dedicated top header shelf!
   const phraseAnchors = useMemo(() => {
     if (!layout || !pgForAnchors) return []
@@ -1615,9 +1681,11 @@ export function ScoreView({
       const isFirstInSys = sys.bars[0]?.index === startBar.index
       const { laneLeft } = laneGeometry(sys.staff.left)
       const leftPx = isFirstInSys
-        ? Math.max(12, laneLeft * scaleForAnchors)
+        ? showLaneColumn
+          ? -(size.laneColW - cardPadX)
+          : Math.max(12, laneLeft * scaleForAnchors)
         : (startBar.x + 8) * scaleForAnchors
-      const topPx = sys.y * scaleForAnchors + 6
+      const topPx = Math.round(sys.y * scaleForAnchors) + 8
       const clearancePx = idx + 1 >= 10 ? 142 : 132
       return [
         {
@@ -1632,7 +1700,7 @@ export function ScoreView({
         },
       ]
     })
-  }, [layout, pgForAnchors, phrases, scaleForAnchors])
+  }, [layout, pgForAnchors, phrases, scaleForAnchors, showLaneColumn, size.laneColW, cardPadX])
 
   const phraseAnchorByBar = useMemo(() => {
     const map = new Map<number, { leftPx: number; clearancePx: number }>()
@@ -1658,60 +1726,55 @@ export function ScoreView({
     layout.focusedTrackId && layout.focusedTrackId !== 'melody' ? layout.focusedTrackId : 'melody'
   const primaryBars = melodyTrackBars(score, primaryTrackId) ?? score.melody.bars
 
-  // Left instrument identity cards for EVERY system with guaranteed >= 14px vertical clearance
+  // Unified Integrated Track Row Header Cells sharing exact [topPx, heightPx] with Right Track Bands
   const laneBadges: LaneBadgeItem[] = []
   if (showLaneColumn && pg) {
-    const MEL_HALF_H = 34
-    const PERC_HALF_H = 26
-    const MIN_BADGE_GAP = 14
-    const pushBadge = (item: LaneBadgeItem) => {
-      const prev = laneBadges[laneBadges.length - 1]
-      if (prev) {
-        const prevHalf = prev.kind === 'melody' ? MEL_HALF_H : PERC_HALF_H
-        const curHalf = item.kind === 'melody' ? MEL_HALF_H : PERC_HALF_H
-        const minTop = prev.topPx + prevHalf + curHalf + MIN_BADGE_GAP
-        if (item.topPx < minTop) {
-          laneBadges.push({ ...item, topPx: minTop })
-          return
-        }
-      }
-      laneBadges.push(item)
-    }
-
     const primaryInst =
       primaryTrackId === 'melody'
         ? score.melody.instrument
         : (score.extraMelodies.find((em) => em.id === primaryTrackId)?.instrument ??
           score.melody.instrument)
     for (const sys of pg.systems) {
-      pushBadge({
-        key: `${sys.index}:${primaryTrackId}`,
-        sysIndex: sys.index,
-        id: primaryTrackId,
-        kind: 'melody',
-        instrument: primaryInst,
-        topPx: (sys.staff.topY + 2 * G) * s,
-        isPrimary: primaryTrackId === 'melody',
-      })
-      for (const em of sys.extraMelodies) {
-        pushBadge({
+      const bounds = computeTrackBounds(sys, m, score.showLyrics, layout.melodyHidden)
+      if (bounds.primary) {
+        const topPx = Math.round(bounds.primary.top * s)
+        const heightPx = Math.max(32, Math.round(bounds.primary.bottom * s) - topPx)
+        laneBadges.push({
+          key: `${sys.index}:${primaryTrackId}`,
+          sysIndex: sys.index,
+          id: primaryTrackId,
+          kind: 'melody',
+          instrument: primaryInst,
+          topPx,
+          heightPx,
+          isPrimary: primaryTrackId === 'melody',
+        })
+      }
+      for (const em of bounds.extras) {
+        const topPx = Math.round(em.top * s)
+        const heightPx = Math.max(32, Math.round(em.bottom * s) - topPx)
+        laneBadges.push({
           key: `${sys.index}:${em.id}`,
           sysIndex: sys.index,
           id: em.id,
           kind: 'melody',
           instrument: em.instrument,
-          topPx: (em.staff.topY + 2 * G) * s,
+          topPx,
+          heightPx,
           isPrimary: false,
         })
       }
-      for (const rl of sys.rhythmRows) {
-        pushBadge({
+      for (const rl of bounds.rhythms) {
+        const topPx = Math.round(rl.top * s)
+        const heightPx = Math.max(32, Math.round(rl.bottom * s) - topPx)
+        laneBadges.push({
           key: `${sys.index}:${rl.rowId}`,
           sysIndex: sys.index,
           id: rl.rowId,
           kind: 'rhythm',
           instrument: rl.instrument,
-          topPx: (rl.top + rl.height * 0.5) * s,
+          topPx,
+          heightPx,
           isPrimary: false,
         })
       }
@@ -1993,26 +2056,41 @@ export function ScoreView({
                   role="img"
                   aria-label={`Bản nhạc ${score.title || 'Trang chưa đặt tên'}`}
                 >
-                  {/* Static HTML Phrase Cards & Color-Tinted Instrument Lanes behind the notation SVG (0ms SVG repaint cost!) */}
+                  {/* Static HTML Phrase Cards & Unified Integrated Track Bands behind the notation SVG (0ms SVG repaint cost!) */}
                   {pg && (
                     <div className="sv-cards-bg" aria-hidden="true">
                       {pg.systems.map((sys) => {
                         const lastB = sys.bars[sys.bars.length - 1]
                         const staffRightEdge = lastB ? lastB.x + lastB.width : sys.staff.right
-                        const { cardX, laneLeft } = laneGeometry(sys.staff.left)
-                        const cardRight = Math.max(sys.staff.right, staffRightEdge) + 18
-                        const cardW = Math.max(0, cardRight - cardX)
-                        const cardY = sys.y + 2
-                        const cardH = Math.max(0, sys.height - m.systemGap + 4)
-
-                        const laneRight = staffRightEdge + 10
-                        const laneW = Math.max(0, laneRight - laneLeft)
-                        const primBandTop = sys.staff.topY - G * 1.65
-                        const primBandBottom = Math.max(
-                          sys.staff.bottomY + G * 1.15,
-                          sys.staff.zoneBottom - 4,
+                        const bounds = computeTrackBounds(
+                          sys,
+                          m,
+                          score.showLyrics,
+                          layout.melodyHidden,
                         )
-                        const primBandH = Math.max(4 * G + G * 2.2, primBandBottom - primBandTop)
+                        const fallbackGeom = laneGeometry(sys.staff.left)
+                        const cardLeftPx = showLaneColumn
+                          ? -size.laneColW
+                          : Math.round(fallbackGeom.cardX * s)
+                        const laneLeftPx = showLaneColumn
+                          ? 0
+                          : Math.round(
+                              (layout.melodyHidden
+                                ? sys.header.startX - G * 0.4
+                                : fallbackGeom.laneLeft) * s,
+                            )
+                        const laneRightPx = Math.round((staffRightEdge + 12) * s)
+                        const cardRightPx = laneRightPx + cardPadX
+                        const cardW = Math.max(0, cardRightPx - cardLeftPx)
+                        const cardTopPx = Math.round(sys.y * s)
+                        const cardBottomPx = Math.round(
+                          Math.max(
+                            sys.y + sys.height - m.systemGap + 12,
+                            bounds.lastRowBottom + 12,
+                          ) * s,
+                        )
+                        const cardH = Math.max(0, cardBottomPx - cardTopPx)
+                        const laneW = Math.max(0, laneRightPx - laneLeftPx)
 
                         const multiMelodies = sys.extraMelodies.length > 0
                         const isPrimaryActive = multiMelodies && activeMelodyId === primaryTrackId
@@ -2027,71 +2105,78 @@ export function ScoreView({
                           <div
                             key={`card-${sys.index}`}
                             className="phrase-card"
+                            data-sys-card={sys.index}
                             style={{
-                              left: cardX * s,
-                              top: cardY * s,
-                              width: cardW * s,
-                              height: cardH * s,
+                              left: cardLeftPx,
+                              top: cardTopPx,
+                              width: cardW,
+                              height: cardH,
                             }}
                           >
-                            {!layout.melodyHidden && (
-                              <div
-                                className="lane-band"
-                                data-lane-inst={primaryInst}
-                                data-active={isPrimaryActive ? 'true' : undefined}
-                                data-inactive={isPrimaryInactive ? 'true' : undefined}
-                                style={{
-                                  left: (laneLeft - cardX) * s,
-                                  top: (primBandTop - cardY) * s,
-                                  width: laneW * s,
-                                  height: primBandH * s,
-                                }}
-                              />
-                            )}
-                            {!layout.melodyHidden &&
-                              sys.extraMelodies.map((em) => {
-                                const isActive = activeMelodyId === em.id
-                                const emBandTop = em.staff.topY - G * 1.55
-                                const emBandBottom = Math.max(
-                                  em.staff.bottomY + G * 1.15,
-                                  em.staff.zoneBottom - 4,
+                            {bounds.primary &&
+                              (() => {
+                                const topPx = Math.round(bounds.primary.top * s)
+                                const heightPx = Math.max(
+                                  32,
+                                  Math.round(bounds.primary.bottom * s) - topPx,
                                 )
-                                const emBandH = Math.max(4 * G + G * 2, emBandBottom - emBandTop)
                                 return (
                                   <div
-                                    key={`band-${em.id}`}
                                     className="lane-band"
-                                    data-lane-inst={em.instrument}
-                                    data-active={isActive ? 'true' : undefined}
-                                    data-inactive={!isActive ? 'true' : undefined}
+                                    data-lane-inst={primaryInst}
+                                    data-band-track={primaryTrackId}
+                                    data-band-sys={sys.index}
+                                    data-connected={showLaneColumn ? 'true' : undefined}
+                                    data-active={isPrimaryActive ? 'true' : undefined}
+                                    data-inactive={isPrimaryInactive ? 'true' : undefined}
                                     style={{
-                                      left: (laneLeft - cardX) * s,
-                                      top: (emBandTop - cardY) * s,
-                                      width: laneW * s,
-                                      height: emBandH * s,
+                                      left: laneLeftPx - cardLeftPx,
+                                      top: topPx - cardTopPx,
+                                      width: laneW,
+                                      height: heightPx,
                                     }}
                                   />
                                 )
-                              })}
-                            {sys.rhythmRows.map((rl) => {
-                              const bandX = layout.melodyHidden
-                                ? sys.header.startX - G * 0.4
-                                : laneLeft
-                              const bandW = layout.melodyHidden
-                                ? Math.max(0, staffRightEdge - bandX)
-                                : laneW
-                              const bandTop = rl.top + G * 0.2
-                              const bandH = rl.height - G * 0.38
+                              })()}
+                            {bounds.extras.map((em) => {
+                              const isActive = activeMelodyId === em.id
+                              const topPx = Math.round(em.top * s)
+                              const heightPx = Math.max(32, Math.round(em.bottom * s) - topPx)
+                              return (
+                                <div
+                                  key={`band-${em.id}`}
+                                  className="lane-band"
+                                  data-lane-inst={em.instrument}
+                                  data-band-track={em.id}
+                                  data-band-sys={sys.index}
+                                  data-connected={showLaneColumn ? 'true' : undefined}
+                                  data-active={isActive ? 'true' : undefined}
+                                  data-inactive={!isActive ? 'true' : undefined}
+                                  style={{
+                                    left: laneLeftPx - cardLeftPx,
+                                    top: topPx - cardTopPx,
+                                    width: laneW,
+                                    height: heightPx,
+                                  }}
+                                />
+                              )
+                            })}
+                            {bounds.rhythms.map((rl) => {
+                              const topPx = Math.round(rl.top * s)
+                              const heightPx = Math.max(32, Math.round(rl.bottom * s) - topPx)
                               return (
                                 <div
                                   key={`rband-${rl.rowId}`}
                                   className="lane-band rrow-band"
                                   data-lane-inst="perc"
+                                  data-band-track={rl.rowId}
+                                  data-band-sys={sys.index}
+                                  data-connected={showLaneColumn ? 'true' : undefined}
                                   style={{
-                                    left: (bandX - cardX) * s,
-                                    top: (bandTop - cardY) * s,
-                                    width: bandW * s,
-                                    height: bandH * s,
+                                    left: laneLeftPx - cardLeftPx,
+                                    top: topPx - cardTopPx,
+                                    width: laneW,
+                                    height: heightPx,
                                   }}
                                 />
                               )
@@ -2495,7 +2580,7 @@ export function ScoreView({
                               data-sys-index={sys.index}
                               style={{
                                 left: barLeft,
-                                top: sys.y * s + 6,
+                                top: Math.round(sys.y * s) + 9,
                               }}
                               aria-label={`Tùy chọn Ô ${displayNum}`}
                               title={`Ô ${displayNum} (${filledBeats}/${totalBeats} phách) — bấm để nghe, nhân đôi hoặc xoá ô`}
@@ -2533,7 +2618,10 @@ export function ScoreView({
                         <div
                           className="sv-edge-bar-cluster"
                           style={{
-                            left: (lastBarOfSheet.x + lastBarOfSheet.width + 18) * s,
+                            left:
+                              Math.round((lastBarOfSheet.x + lastBarOfSheet.width + 12) * s) +
+                              cardPadX +
+                              10,
                             top: (lastSys.staff.topY + 2 * G) * s,
                           }}
                         >
@@ -2739,6 +2827,7 @@ const PageView = memo(function PageView({
   assembly,
   dragZone,
   activeDragKind,
+  paginated = false,
 }: {
   page: ScorePageLayout
   pos: 'on' | 'before' | 'after'
@@ -2790,6 +2879,7 @@ const PageView = memo(function PageView({
             assembly={assembly}
             dragZone={dragZone}
             activeDragKind={activeDragKind}
+            paginated={paginated}
           />
         ))}
       </svg>
@@ -3308,6 +3398,7 @@ function ExtraMelodyLane({
   dropHot,
   dropBeacon,
   dropLabel,
+  paginated,
 }: {
   em: ExtraMelodySystemLayout
   sys: ScoreSystemLayout
@@ -3322,12 +3413,14 @@ function ExtraMelodyLane({
   dropHot: boolean
   dropBeacon: boolean
   dropLabel?: string
+  paginated: boolean
 }) {
   const bottomY = em.staff.bottomY
   const topY = em.staff.topY
   const lines = [0, 1, 2, 3, 4].map((k) => bottomY - k * G)
-  const bandTop = topY - G * 1.55
-  const bandBottom = Math.max(bottomY + G * 1.15, em.staff.zoneBottom - 4)
+  const staffLeftDraw = staffDrawStart(em.staff.left, paginated)
+  const bandTop = topY - G * 2.0
+  const bandBottom = Math.max(bottomY + G * 1.25, em.staff.zoneBottom + G * 0.2)
   const bandH = Math.max(4 * G + G * 2, bandBottom - bandTop)
 
   return (
@@ -3339,9 +3432,15 @@ function ExtraMelodyLane({
       data-inactive={!isActive ? 'true' : undefined}
     >
       {lines.map((y) => (
-        <line key={y} className="staff-line" x1={em.staff.left} x2={em.staff.right} y1={y} y2={y} />
+        <line key={y} className="staff-line" x1={staffLeftDraw} x2={em.staff.right} y1={y} y2={y} />
       ))}
-      <line className="barline" x1={em.staff.left} x2={em.staff.left} y1={topY} y2={bottomY} />
+      <line
+        className="barline staff-open-barline"
+        x1={staffLeftDraw}
+        x2={staffLeftDraw}
+        y1={topY}
+        y2={bottomY}
+      />
       {assembly.hasClef && <Clef x={sys.header.clefX} bottomY={bottomY} />}
       {assembly.hasClef &&
         em.keyGlyphs.map((k) => (
@@ -3464,6 +3563,7 @@ function SystemImpl({
   assembly,
   dragZone,
   activeDragKind,
+  paginated,
 }: {
   sys: ScoreSystemLayout
   metrics: Fit['layout']['metrics']
@@ -3477,6 +3577,7 @@ function SystemImpl({
   assembly: SheetAssembly
   dragZone: DragDropZone
   activeDragKind: DragKind | null
+  paginated: boolean
 }) {
   const score = useEditor((s) => s.score)
   const bottomY = sys.staff.bottomY
@@ -3484,6 +3585,7 @@ function SystemImpl({
   const midY = bottomY - 2 * G
   const lines = [0, 1, 2, 3, 4].map((k) => bottomY - k * G)
   const last = sys.bars[sys.bars.length - 1]
+  const staffLeftDraw = staffDrawStart(sys.staff.left, paginated)
 
   const primaryTrackId = focusedTrackId && focusedTrackId !== 'melody' ? focusedTrackId : 'melody'
   const primaryInst: MelodyInstrument =
@@ -3511,14 +3613,16 @@ function SystemImpl({
 
   // Shared horizontal lane alignment for drop overlays & rhythm bars
   const staffRightEdge = last ? last.x + last.width : sys.staff.right
-  const { cardX, laneLeft } = laneGeometry(sys.staff.left)
-  const laneRight = staffRightEdge + 10
+  const fallbackGeom = laneGeometry(sys.staff.left)
+  const laneLeft = !paginated && !hidden ? 0 : fallbackGeom.laneLeft
+  const laneRight = staffRightEdge + 12
   const laneW = Math.max(0, laneRight - laneLeft)
-  const bracketInner = laneLeft - 2
-  const bracketOuter = Math.max(cardX + 2, laneLeft - 8)
+  const bracketInner = fallbackGeom.laneLeft - 2
+  const bracketOuter = Math.max(fallbackGeom.cardX + 2, fallbackGeom.laneLeft - 8)
 
-  const primBandTop = topY - G * 1.65
-  const primBandBottom = Math.max(bottomY + G * 1.15, sys.staff.zoneBottom - 4)
+  const bounds = computeTrackBounds(sys, m, score.showLyrics, hidden)
+  const primBandTop = bounds.primary ? bounds.primary.top : topY - G * 1.65
+  const primBandBottom = bounds.primary ? bounds.primary.bottom : bottomY + G * 1.25
   const primBandH = Math.max(4 * G + G * 2.2, primBandBottom - primBandTop)
   const barHiTop = hidden ? sys.y + G * 0.5 : primBandTop
 
@@ -3556,19 +3660,19 @@ function SystemImpl({
           x={b.x + 2}
           y={barHiTop}
           width={b.width - 4}
-          height={Math.max(0, sys.y + sys.height - m.systemGap - barHiTop)}
+          height={Math.max(0, bounds.lastRowBottom - barHiTop)}
         />
       ))}
 
-      {/* Graceful curved walnut-gold Ensemble Bracket uniting >= 2 lanes (NO cross-gap vertical gridlines!) */}
-      {totalLanes >= 2 && (
+      {/* Curved walnut-gold Ensemble Bracket ONLY in paginated Stage/TV mode (Phrase Cards + connected tracks replace it in Compose) */}
+      {paginated && totalLanes >= 2 && (
         <path
           className="ensemble-bracket"
           d={`M ${bracketInner} ${ensembleTopY - 4} Q ${bracketOuter} ${ensembleTopY - 4} ${bracketOuter} ${ensembleTopY + 6} L ${bracketOuter} ${ensembleBottomY - 6} Q ${bracketOuter} ${ensembleBottomY + 4} ${bracketInner} ${ensembleBottomY + 4}`}
         />
       )}
 
-      {/* Primary melodic staff */}
+      {/* Primary melodic staff with real sheet-music lead-in before Treble Clef (|══ 𝄞) */}
       {!hidden && (
         <g
           className="primary-melody-lane"
@@ -3581,16 +3685,16 @@ function SystemImpl({
             <line
               key={y}
               className="staff-line"
-              x1={sys.staff.left}
+              x1={staffLeftDraw}
               x2={sys.staff.right}
               y1={y}
               y2={y}
             />
           ))}
           <line
-            className="barline"
-            x1={sys.staff.left}
-            x2={sys.staff.left}
+            className="barline staff-open-barline"
+            x1={staffLeftDraw}
+            x2={staffLeftDraw}
             y1={topY}
             y2={bottomY}
           />
@@ -3787,6 +3891,7 @@ function SystemImpl({
               dropHot={dropHot}
               dropBeacon={melodyBeacon}
               dropLabel={dropHot ? dragZone.label : undefined}
+              paginated={paginated}
             />
           )
         })}
@@ -3797,14 +3902,18 @@ function SystemImpl({
         if (!row) return null
         const accent = percMeta(row.instrument).accent
         const head = rl.headY
-        const restMidY = rl.top + rl.height * 0.4
-        const sylY = rl.top + rl.height * 0.94
+        const restMidY = rl.top + rl.height * 0.44
+        const sylY = rl.top + rl.height * 0.875
         const hits = sys.hits.filter((h) => h.rowId === rl.rowId)
-        const lineLeft = hidden ? sys.header.startX - G * 0.4 : sys.staff.left
+        const lineLeft = hidden ? sys.header.startX - G * 0.4 : staffLeftDraw
         const bandX = hidden ? sys.header.startX - G * 0.4 : laneLeft
         const bandW = hidden ? Math.max(0, staffRightEdge - bandX) : laneW
-        const bandTop = rl.top + G * 0.2
-        const bandH = rl.height - G * 0.38
+        const rBounds = bounds.rhythms.find((rb) => rb.rowId === rl.rowId)
+        const bandTop = rBounds ? rBounds.top : rl.top + G * 0.55
+        const bandBottom = rBounds ? rBounds.bottom : rl.top + rl.height
+        const bandH = bandBottom - bandTop
+        const rBarTop = bandTop + G * 0.45
+        const rBarBottom = head + G * 0.52
         const percDropHot = dragZone?.kind === 'perc-lane' && dragZone.rowId === rl.rowId
         return (
           <g key={rl.rowId} className="rrow" data-row={rl.rowId}>
@@ -3815,14 +3924,23 @@ function SystemImpl({
               y1={head}
               y2={head}
             />
+            {!hidden && (
+              <line
+                className="rrow-barline"
+                x1={lineLeft}
+                x2={lineLeft}
+                y1={rBarTop}
+                y2={rBarBottom}
+              />
+            )}
             {sys.bars.map((b) => (
               <line
                 key={`rb${b.index}`}
                 className="rrow-barline"
                 x1={b.end === 'final' ? b.x + b.width - 2.5 : b.x + b.width}
                 x2={b.end === 'final' ? b.x + b.width - 2.5 : b.x + b.width}
-                y1={bandTop + G * 0.3}
-                y2={bandTop + bandH - G * 0.3}
+                y1={rBarTop}
+                y2={rBarBottom}
               />
             ))}
             {sys.bars.map((b) => (

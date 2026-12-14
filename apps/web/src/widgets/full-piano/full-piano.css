@@ -8,13 +8,13 @@
 .full-piano {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: var(--space-4, 16px);
+  justify-content: stretch;
+  gap: 14px;
   width: 100%;
   height: 100%;
-  max-width: 1220px;
+  max-width: 1400px;
   margin: 0 auto;
-  padding: var(--space-3, 12px) var(--space-5, 24px) var(--space-4, 16px);
+  padding: 14px clamp(16px, 2vw, 24px) 16px;
   box-sizing: border-box;
   min-height: 0;
   overflow: hidden;
@@ -22,17 +22,18 @@
 
 /* =====================================================================
    Top Stage Row: Left Rotary Instrument Wheel + Right Live Feedback Card
-   Golden-Ratio balanced stage (39dvh top stage + 34dvh instrument case)
+   Full-workspace studio framing with 0.00px flush left & right outer edges
    ===================================================================== */
 .fp-stage-row {
   position: relative;
   z-index: 6;
-  flex: 0 1 auto;
+  flex: 1.12 1 0;
   display: grid;
-  grid-template-columns: 296px minmax(0, 1fr);
+  grid-template-columns: 308px minmax(0, 1fr);
   align-items: stretch;
-  gap: var(--space-4, 16px);
-  height: clamp(264px, 39dvh, 324px);
+  gap: 16px;
+  width: 100%;
+  height: auto;
   min-height: 256px;
   min-width: 0;
 }
@@ -89,12 +90,12 @@
 }
 
 .fp-wheel-stage {
-  --wheel-rx: 106px;
-  --wheel-ry: 90px;
+  --wheel-rx: 114px;
+  --wheel-ry: 96px;
   position: relative;
   flex: 0 0 auto;
   width: 100%;
-  height: 162px;
+  height: 186px;
   margin: auto 0;
   box-sizing: border-box;
 }
@@ -947,12 +948,12 @@
 .fp-case {
   position: relative;
   z-index: 1;
-  flex: 0 0 auto;
-  height: clamp(224px, 34dvh, 284px);
+  flex: 0.96 1 0;
+  height: auto;
   min-height: 224px;
-  max-height: 284px;
-  width: min(100%, 1120px);
-  margin: 0 auto;
+  max-height: 364px;
+  width: 100%;
+  margin: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-2, 8px);
@@ -2113,7 +2114,8 @@
     padding: 8px clamp(10px, 2vw, 18px) 10px;
   }
   .fp-stage-row {
-    height: clamp(220px, 37dvh, 248px);
+    flex: 1.08 1 0;
+    height: auto;
     min-height: 216px;
     gap: var(--space-3, 12px);
   }
@@ -2158,9 +2160,10 @@
     height: 70px;
   }
   .fp-case {
-    height: clamp(206px, 34dvh, 232px);
+    flex: 0.94 1 0;
+    height: auto;
     min-height: 204px;
-    max-height: 232px;
+    max-height: 260px;
     padding: 7px 10px 9px;
   }
   .fp-perc-grid {
@@ -2184,6 +2187,7 @@
   .fp-wheel-stage {
     --wheel-rx: 90px;
     --wheel-ry: 82px;
+    height: 158px;
   }
   .fp-db-headstock {
     flex: 0 0 68px;

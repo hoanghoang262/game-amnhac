@@ -86,7 +86,7 @@ export interface InstrumentScoreStageProps {
 function StageClef({ x, bottomY }: { x: number; bottomY: number }) {
   return (
     <path
-      className="fp-ink-fill"
+      className="fp-clef fp-ink-fill"
       d={G_CLEF}
       transform={`translate(${x + 3.5} ${bottomY - STAGE_GAP}) scale(${FS})`}
     />
@@ -352,7 +352,7 @@ export function InstrumentScoreStage({
         scrollable: true,
         masterColumns: 4,
         metrics: {
-          sidePad: 22,
+          sidePad: 26,
           barPad: 15,
           endPad: 14,
           clefW: 60,
@@ -634,16 +634,17 @@ function SystemGroup({
   const G = m.gap
   const staffLines = [0, 1, 2, 3, 4].map((i) => sys.staff.topY + i * G)
   const midStaffY = sys.staff.topY + 2 * G
+  const staffLeadLeft = Math.max(8, sys.staff.left - STAGE_GAP * 0.65)
 
   return (
     <g className="fp-system" data-system={sys.index}>
-      {/* Melodic 5-line staff */}
+      {/* Melodic 5-line staff with real sheet-music lead-in before Treble Clef (|══ 𝄞) */}
       {!layout.melodyHidden && (
         <>
           {staffLines.map((y) => (
             <line
               key={y}
-              x1={sys.staff.left}
+              x1={staffLeadLeft}
               y1={y}
               x2={sys.staff.right}
               y2={y}
@@ -651,11 +652,11 @@ function SystemGroup({
             />
           ))}
           <line
-            x1={sys.staff.left}
+            x1={staffLeadLeft}
             y1={sys.staff.topY}
-            x2={sys.staff.left}
+            x2={staffLeadLeft}
             y2={sys.staff.bottomY}
-            className="fp-barline"
+            className="fp-barline fp-barline-open"
           />
           <StageClef x={sys.header.clefX} bottomY={sys.staff.bottomY} />
           {sys.keyGlyphs.map((kg) => (

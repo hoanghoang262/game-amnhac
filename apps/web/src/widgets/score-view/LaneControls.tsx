@@ -590,6 +590,7 @@ export interface LaneBadgeItem {
   kind: 'melody' | 'rhythm'
   instrument: MelodyInstrument | PercId
   topPx: number
+  heightPx: number
   isPrimary: boolean
 }
 
@@ -631,7 +632,7 @@ export function LaneBadgesOverlay({
             key={item.key}
             className="sv-lane-badge-wrap"
             data-sys-index={item.sysIndex}
-            style={{ top: item.topPx }}
+            style={{ top: item.topPx, height: item.heightPx }}
           >
             <div
               className="sv-lane-badge"
@@ -643,7 +644,6 @@ export function LaneBadgesOverlay({
               data-active={isActive ? 'true' : undefined}
               data-muted={isMuted ? 'true' : undefined}
               data-drop-hover={isDropHover ? 'true' : undefined}
-              style={{ borderColor: accent }}
             >
               {isMel ? (
                 <button

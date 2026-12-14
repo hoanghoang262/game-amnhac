@@ -133,19 +133,53 @@ test.describe('V9 Golden Polish — Compose Non-Overlap & Airy Spacing Geometry'
         const metrics = await p.evaluate(() => {
           const issues: string[] = []
 
-          // A. Every pair of .sv-lane-badge in the same system has vertical gap >= 10px
-          const badgeWraps = [...document.querySelectorAll<HTMLElement>('.sv-lane-badge-wrap')]
+          // A1. Every .sv-lane-badge top, bottom, and right seam matches its .lane-band (100% Unified Aligned Track Rows!)
+          const badges = [...document.querySelectorAll<HTMLElement>('.sv-lane-badge')]
           const bySys = new Map<string, DOMRect[]>()
-          for (const wrap of badgeWraps) {
-            const sysIdx = wrap.dataset.sysIndex ?? '0'
-            const badge = wrap.querySelector<HTMLElement>('.sv-lane-badge')
-            if (!badge) continue
-            const r = badge.getBoundingClientRect()
+          let maxBadgeBandTopDelta = 0
+          let maxBadgeBandBottomDelta = 0
+          let maxSeamGap = 0
+          for (const badge of badges) {
+            const sysIdx = badge.dataset.sysBadge ?? '0'
+            const trackId = badge.dataset.laneBadgeTrack ?? ''
+            const br = badge.getBoundingClientRect()
             const list = bySys.get(sysIdx)
-            if (list) list.push(r)
-            else bySys.set(sysIdx, [r])
+            if (list) list.push(br)
+            else bySys.set(sysIdx, [br])
+
+            const band = document.querySelector<HTMLElement>(
+              `.lane-band[data-band-sys="${sysIdx}"][data-band-track="${trackId}"]`,
+            )
+            if (!band) {
+              issues.push(`sys ${sysIdx} track ${trackId}: missing paired .lane-band`)
+              continue
+            }
+            const lr = band.getBoundingClientRect()
+            const dTop = Math.abs(br.top - lr.top)
+            const dBot = Math.abs(br.bottom - lr.bottom)
+            const dSeam = Math.abs(br.right - lr.left)
+            maxBadgeBandTopDelta = Math.max(maxBadgeBandTopDelta, dTop)
+            maxBadgeBandBottomDelta = Math.max(maxBadgeBandBottomDelta, dBot)
+            maxSeamGap = Math.max(maxSeamGap, dSeam)
+            if (dTop > 2) {
+              issues.push(
+                `sys ${sysIdx} track ${trackId} top mismatch: badge=${br.top.toFixed(1)} band=${lr.top.toFixed(1)} (Δ=${dTop.toFixed(1)}px > 2px)`,
+              )
+            }
+            if (dBot > 2) {
+              issues.push(
+                `sys ${sysIdx} track ${trackId} bottom mismatch: badge=${br.bottom.toFixed(1)} band=${lr.bottom.toFixed(1)} (Δ=${dBot.toFixed(1)}px > 2px)`,
+              )
+            }
+            if (dSeam > 1.5) {
+              issues.push(
+                `sys ${sysIdx} track ${trackId} seam mismatch: badge.right=${br.right.toFixed(1)} band.left=${lr.left.toFixed(1)} (Δ=${dSeam.toFixed(1)}px > 1.5px)`,
+              )
+            }
           }
-          let minBadgeGap = Number.POSITIVE_INFINITY
+
+          // A2. Every pair of track rows in the same system has vertical gap >= 6px (0px overlap!)
+          let minRowGap = Number.POSITIVE_INFINITY
           for (const [sysIdx, rects] of bySys) {
             rects.sort((a, b) => a.top - b.top)
             for (let i = 1; i < rects.length; i++) {
@@ -153,10 +187,10 @@ test.describe('V9 Golden Polish — Compose Non-Overlap & Airy Spacing Geometry'
               const cur = rects[i]
               if (!prev || !cur) continue
               const gap = cur.top - prev.bottom
-              minBadgeGap = Math.min(minBadgeGap, gap)
-              if (gap < 10) {
+              minRowGap = Math.min(minRowGap, gap)
+              if (gap < 6) {
                 issues.push(
-                  `sys ${sysIdx} badge[${i - 1}]->badge[${i}] gap=${gap.toFixed(1)}px (< 10px)`,
+                  `sys ${sysIdx} track[${i - 1}]->track[${i}] gap=${gap.toFixed(1)}px (< 6px)`,
                 )
               }
             }
@@ -185,11 +219,17 @@ test.describe('V9 Golden Polish — Compose Non-Overlap & Airy Spacing Geometry'
           }
 
           // C. Every .sv-bar-num-btn / .sv-phrase-group bottom sits >= 6px ABOVE every .beam, .stem, and .clef in that system
+          //    AND every lyric sits strictly inside primary melody .lane-band (bottom <= band.bottom - 3)
+          //    AND every percussion syllable sits strictly inside its .rrow-band (bottom <= band.bottom - 3)
           const systems = [...document.querySelectorAll<SVGGElement>('.system')]
           let minHeaderInkGap = Number.POSITIVE_INFINITY
+          let minLyricBottomPad = Number.POSITIVE_INFINITY
+          let minSyllableBottomPad = Number.POSITIVE_INFINITY
           let beamCount = 0
           let stemCount = 0
           let clefCount = 0
+          let lyricCount = 0
+          let syllableCount = 0
           for (const sysEl of systems) {
             const sysIdx = sysEl.dataset.system ?? '0'
             const headerEls = [
@@ -214,35 +254,100 @@ test.describe('V9 Golden Polish — Compose Non-Overlap & Airy Spacing Geometry'
                 )
               }
             }
+
+            // Lyrics inside primary melody .lane-band
+            const pianoBand = document.querySelector<HTMLElement>(
+              `.lane-band[data-band-sys="${sysIdx}"][data-band-track="melody"]`,
+            )
+            if (pianoBand) {
+              const pbr = pianoBand.getBoundingClientRect()
+              for (const ly of sysEl.querySelectorAll<SVGTextElement>('text.lyric')) {
+                lyricCount++
+                const lr = ly.getBoundingClientRect()
+                const pad = pbr.bottom - lr.bottom
+                minLyricBottomPad = Math.min(minLyricBottomPad, pad)
+                if (pad < 3) {
+                  issues.push(
+                    `sys ${sysIdx} lyric "${ly.textContent}" bottom=${lr.bottom.toFixed(1)} vs pianoBand.bottom=${pbr.bottom.toFixed(1)} (pad=${pad.toFixed(1)}px < 3px)`,
+                  )
+                }
+              }
+            } else {
+              issues.push(`sys ${sysIdx}: missing primary melody .lane-band`)
+            }
+
+            // Percussion syllables strictly inside their .rrow-band
+            for (const rrow of sysEl.querySelectorAll<SVGGElement>('.rrow')) {
+              const rowId = rrow.dataset.row ?? ''
+              const rband = document.querySelector<HTMLElement>(
+                `.lane-band[data-band-sys="${sysIdx}"][data-band-track="${rowId}"]`,
+              )
+              if (!rband) {
+                issues.push(`sys ${sysIdx} rrow ${rowId}: missing .rrow-band`)
+                continue
+              }
+              const rbr = rband.getBoundingClientRect()
+              for (const syl of rrow.querySelectorAll<SVGTextElement>('text.syllable')) {
+                syllableCount++
+                const sr = syl.getBoundingClientRect()
+                const pad = rbr.bottom - sr.bottom
+                minSyllableBottomPad = Math.min(minSyllableBottomPad, pad)
+                if (pad < 3) {
+                  issues.push(
+                    `sys ${sysIdx} row ${rowId} syllable "${syl.textContent}" bottom=${sr.bottom.toFixed(1)} vs rrowBand.bottom=${rbr.bottom.toFixed(1)} (pad=${pad.toFixed(1)}px < 3px)`,
+                  )
+                }
+              }
+            }
           }
 
-          // D. First system's .clef left edge is >= 14px inside .lane-band's left border
+          // D. First system's .clef left edge is >= 30px right of Left Track Header divider AND >= 8px right of opening staff barline (|══ 𝄞)
           const firstClef = document.querySelector<SVGElement>('.system[data-system="0"] .clef')
-          const firstBand = document.querySelector<HTMLElement>('.phrase-card .lane-band')
+          const firstOpenBar = document.querySelector<SVGLineElement>(
+            '.system[data-system="0"] .staff-open-barline',
+          )
+          const firstBand = document.querySelector<HTMLElement>(
+            '.lane-band[data-band-sys="0"][data-band-track="melody"]',
+          )
           let clefLeftInset = -1
-          if (firstClef && firstBand) {
+          let clefLeadIn = -1
+          if (firstClef && firstBand && firstOpenBar) {
             const cr = firstClef.getBoundingClientRect()
             const br = firstBand.getBoundingClientRect()
-            const borderLeft = Number.parseFloat(getComputedStyle(firstBand).borderLeftWidth) || 0
-            clefLeftInset = cr.left - (br.left + borderLeft)
-            if (clefLeftInset < 14) {
-              issues.push(`first clef inner left margin=${clefLeftInset.toFixed(1)}px (< 14px)`)
+            const obr = firstOpenBar.getBoundingClientRect()
+            clefLeftInset = cr.left - br.left
+            clefLeadIn = cr.left - obr.left
+            if (clefLeftInset < 30) {
+              issues.push(`first clef divider inset=${clefLeftInset.toFixed(1)}px (< 30px)`)
+            }
+            if (clefLeadIn < 8) {
+              issues.push(`first clef staff lead-in=${clefLeadIn.toFixed(1)}px (< 8px)`)
             }
           } else {
-            issues.push('missing first .clef or .lane-band')
+            issues.push('missing first .clef, .staff-open-barline, or .lane-band')
           }
 
+          const bracketCount = document.querySelectorAll('.ensemble-bracket').length
           const horizOverflow = document.documentElement.scrollWidth > window.innerWidth + 1
 
           return {
             issues,
-            minBadgeGap,
+            maxBadgeBandTopDelta,
+            maxBadgeBandBottomDelta,
+            maxSeamGap,
+            minRowGap,
             minPhraseBarGap,
             minHeaderInkGap,
+            minLyricBottomPad,
+            minSyllableBottomPad,
             clefLeftInset,
+            clefLeadIn,
             beamCount,
             stemCount,
             clefCount,
+            lyricCount,
+            syllableCount,
+            bracketCount,
             horizOverflow,
           }
         })
@@ -250,12 +355,21 @@ test.describe('V9 Golden Polish — Compose Non-Overlap & Airy Spacing Geometry'
         expect(metrics.beamCount).toBeGreaterThanOrEqual(4)
         expect(metrics.stemCount).toBeGreaterThanOrEqual(8)
         expect(metrics.clefCount).toBeGreaterThanOrEqual(2)
+        expect(metrics.lyricCount).toBeGreaterThanOrEqual(16)
+        expect(metrics.syllableCount).toBeGreaterThanOrEqual(16)
+        expect(metrics.bracketCount).toBe(0)
         expect(metrics.horizOverflow).toBe(false)
         expect(metrics.issues, JSON.stringify(metrics, null, 2)).toEqual([])
-        expect(metrics.minBadgeGap).toBeGreaterThanOrEqual(10)
+        expect(metrics.maxBadgeBandTopDelta).toBeLessThanOrEqual(2)
+        expect(metrics.maxBadgeBandBottomDelta).toBeLessThanOrEqual(2)
+        expect(metrics.maxSeamGap).toBeLessThanOrEqual(1.5)
+        expect(metrics.minRowGap).toBeGreaterThanOrEqual(6)
         expect(metrics.minPhraseBarGap).toBeGreaterThanOrEqual(12)
         expect(metrics.minHeaderInkGap).toBeGreaterThanOrEqual(6)
-        expect(metrics.clefLeftInset).toBeGreaterThanOrEqual(14)
+        expect(metrics.minLyricBottomPad).toBeGreaterThanOrEqual(3)
+        expect(metrics.minSyllableBottomPad).toBeGreaterThanOrEqual(3)
+        expect(metrics.clefLeftInset).toBeGreaterThanOrEqual(30)
+        expect(metrics.clefLeadIn).toBeGreaterThanOrEqual(8)
       })
     })
   }
@@ -277,7 +391,7 @@ test.describe('V9 Golden Polish — Nhạc cụ Golden-Ratio Balance & Single-Li
         await expect(p.locator('.fp-wheel-card')).toBeVisible()
         await expect(p.locator('.fp-score-card')).toBeVisible()
 
-        // 1. Flush top & bottom alignment between .fp-wheel-card and .fp-score-card (zero top-left dead hole!)
+        // 1. Flush top/bottom between .fp-wheel-card & .fp-score-card AND 0.00px flush left/right edges with .fp-case!
         const wheelRect = await p.locator('.fp-wheel-card').boundingBox()
         const scoreRect = await p.locator('.fp-score-card').boundingBox()
         const caseRect = await p.locator('.fp-case').boundingBox()
@@ -290,13 +404,27 @@ test.describe('V9 Golden Polish — Nhạc cụ Golden-Ratio Balance & Single-Li
             Math.abs(wheelRect.y + wheelRect.height - (scoreRect.y + scoreRect.height)),
           ).toBeLessThanOrEqual(2)
 
-          // 2. Golden-Ratio proportion for .fp-case height (0.26..0.36 of viewport height)
-          const ratio = caseRect.height / vh
-          expect(ratio, `caseHeight=${caseRect.height} / vh=${vh}`).toBeGreaterThanOrEqual(0.26)
-          expect(ratio, `caseHeight=${caseRect.height} / vh=${vh}`).toBeLessThanOrEqual(0.36)
-          // Case bottom stays cleanly inside viewport
+          // 100% flush left & right outer edges between top stage row and bottom piano case
+          expect(Math.abs(wheelRect.x - caseRect.x)).toBeLessThanOrEqual(1.5)
+          expect(
+            Math.abs(scoreRect.x + scoreRect.width - (caseRect.x + caseRect.width)),
+          ).toBeLessThanOrEqual(1.5)
+
+          // Comfortable studio workspace fill (no giant empty moat at top or bottom!)
+          expect(wheelRect.y - 66).toBeLessThanOrEqual(28)
+          expect(vh - (caseRect.y + caseRect.height)).toBeLessThanOrEqual(28)
+          // Case stays cleanly inside viewport
           expect(caseRect.y + caseRect.height).toBeLessThanOrEqual(vh + 1)
         }
+
+        // 2. Opening staff barline starts >= 8px left of Treble Clef (|══ 𝄞 lead-in)
+        const stageClefLeadIn = await p.evaluate(() => {
+          const clef = document.querySelector<SVGElement>('.fp-score-svg .fp-clef')
+          const openBar = document.querySelector<SVGLineElement>('.fp-score-svg .fp-barline-open')
+          if (!clef || !openBar) return -1
+          return clef.getBoundingClientRect().left - openBar.getBoundingClientRect().left
+        })
+        expect(stageClefLeadIn).toBeGreaterThanOrEqual(8)
 
         // 3. Switch to 4/4, select eighth note, write 8 eighth notes including F#4 into Bar 1 -> stays on 1 single line & vertically centered!
         await p.getByRole('radio', { name: '4/4' }).click()

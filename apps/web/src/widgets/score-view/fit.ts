@@ -31,16 +31,16 @@ export const METRICS: Partial<ScoreMetrics> = {
 
 /** Tall, joyful metrics for V9 scrollable notebook mode (airy phrase cards, unobstructed header shelf, crisp solfège pills, generous percussion spacing). */
 export const SCROLL_METRICS: Partial<ScoreMetrics> = {
-  sidePad: G * 2.3,
+  sidePad: G * 2.7,
   barPad: G * 1.35,
   topPad: G * 3.65,
   bottomPad: G * 2.95,
   lyricLaneH: G * 1.45,
   lyricFontPx: G * 1.05,
-  rhythmRowH: G * 4.55,
-  rhythmStemLen: G * 2.65,
+  rhythmRowH: G * 5.4,
+  rhythmStemLen: G * 2.35,
   syllableFontPx: G * 0.82,
-  systemGap: G * 2.2,
+  systemGap: G * 2.5,
 }
 
 export type ZoomPreset = 'fit' | 'medium' | 'large'
