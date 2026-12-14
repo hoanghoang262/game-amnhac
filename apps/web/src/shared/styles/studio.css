@@ -320,6 +320,34 @@
   margin-top: -24px;
 }
 
+/* Shared Popover positioning & layering (used by BridgeMenu & classroom menus) */
+.studio-app .popover-root {
+  position: relative;
+  display: inline-flex;
+}
+.studio-app .popover {
+  position: absolute;
+  z-index: var(--z-popover, 60);
+  padding: 10px;
+  border-radius: 18px;
+  background: #fffdf8;
+  border: 2px solid #e2cfa8;
+  box-shadow: var(--shadow-popover, 0 18px 44px -12px rgba(31, 36, 33, 0.28));
+  min-width: 220px;
+}
+.studio-app .popover[data-side="top"] {
+  bottom: calc(100% + 8px);
+}
+.studio-app .popover[data-side="bottom"] {
+  top: calc(100% + 8px);
+}
+.studio-app .popover[data-align="end"] {
+  right: 0;
+}
+.studio-app .popover[data-align="start"] {
+  left: 0;
+}
+
 @media print {
   .studio-top,
   .tbar-wrap,

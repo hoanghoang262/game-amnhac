@@ -225,4 +225,28 @@ test.describe('V9 Nhạc cụ — Isolated Draft Score, Full 48..84 Range, Bridg
     await expect(p.locator('[data-draft-play="true"]')).toHaveAttribute('data-playing', 'false')
     await expect(p.locator('.fp-perc-pad[data-lit="true"]')).toHaveCount(0)
   })
+
+  test('W2-F1: modal confirm open in Nhạc cụ blocks Delete from mutating draft behind modal', async ({
+    app: p,
+  }) => {
+    await openInstruments(p)
+    await p.locator('.fp-key[data-midi="60"]').click()
+    await p.locator('.fp-key[data-midi="64"]').click()
+    await expect(p.locator('[data-draft-note]')).toHaveCount(2)
+
+    // Open Bridge menu -> "Tải bản sao bài đang mở qua Đàn để tập" -> opens ConfirmHost modal
+    await p.locator('[data-bridge-trigger="true"]').click()
+    await p.locator('[data-bridge-action="copy-from-song"]').click()
+    await expect(p.locator('[aria-modal="true"]')).toBeVisible()
+
+    // Pressing Delete behind the modal MUST NOT delete draft notes!
+    await p.keyboard.press('Delete')
+    await expect(p.locator('[aria-modal="true"]')).toBeVisible()
+    await expect(p.locator('[data-draft-note]')).toHaveCount(2)
+
+    // Escape closes the modal cleanly and draft remains untouched
+    await p.keyboard.press('Escape')
+    await expect(p.locator('[aria-modal="true"]')).toHaveCount(0)
+    await expect(p.locator('[data-draft-note]')).toHaveCount(2)
+  })
 })

@@ -198,5 +198,18 @@ test.describe('V9 3D Creative Flipbook & Euclidean Art Studio', () => {
     await stageSpreadBtn.click()
     await expect(p.locator('[data-stage-art-pane="true"]')).toBeVisible()
     await p.keyboard.press('Escape')
+
+    // W2-F1: On a non-empty Art page, Escape closes an open ConfirmHost modal instead of being swallowed
+    await p.locator('[data-book-spread-edit="true"]').click()
+    await expect(p.locator('[data-creative-book="true"]')).toHaveAttribute(
+      'data-art-page-active',
+      'true',
+    )
+    await p.locator('[data-art-tab="sticker"]').click()
+    await p.locator('[data-art-sticker-pick="star"]').click()
+    await p.locator('[title="Xoá trang vẽ"]').first().click()
+    await expect(p.locator('[aria-modal="true"]')).toBeVisible()
+    await p.keyboard.press('Escape')
+    await expect(p.locator('[aria-modal="true"]')).toHaveCount(0)
   })
 })

@@ -341,9 +341,9 @@ export function InstrumentScoreStage({
   }, [])
 
   const isPerc = activeSurface === 'percussion'
-  // Use at least 1140 logical SVG px on desktop so 4 full 4/4 bars stay on ONE balanced line
-  // without dense-bar wrap leaving a clipped Line 2 clef tip at the bottom edge of the stage card.
-  const logicalWidth = stageWidth >= 640 ? Math.max(stageWidth, 1140) : stageWidth
+  // Use at least 1260 logical SVG px on desktop so 4 full 4/4 bars stay on ONE balanced line
+  // without dense-bar wrap leaving an orphan Bar 4 or clipped Line 2 clef tip at the bottom edge.
+  const logicalWidth = stageWidth >= 640 ? Math.max(stageWidth, 1260) : stageWidth
   const layout = useMemo(
     () =>
       layoutScore(score, {

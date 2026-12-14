@@ -426,6 +426,25 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
             data-hidden={!isArtSinglePage && !effectiveSpread ? 'true' : 'false'}
             aria-hidden={!isArtSinglePage && !effectiveSpread ? 'true' : undefined}
           >
+            {effectiveSpread && (
+              <div className="cb-spread-art-head">
+                <span className="cb-spread-art-title">
+                  <ArtPageIcon />
+                  <span>
+                    {bookPages.find((p) => p.id === resolvedArtPageId)?.title || 'Trang vẽ 1'}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="cb-spread-edit-btn"
+                  data-book-spread-edit="true"
+                  onClick={() => flipTo(resolvedArtPageId, 'next')}
+                >
+                  <PencilSmallIcon />
+                  <span>Vẽ trang này</span>
+                </button>
+              </div>
+            )}
             <ArtStudioCanvas
               pageId={resolvedArtPageId}
               active={isArtSinglePage}

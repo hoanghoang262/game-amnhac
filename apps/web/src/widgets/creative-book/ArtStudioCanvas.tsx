@@ -326,6 +326,7 @@ export function ArtStudioCanvas({
     }
 
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector('[aria-modal="true"]')) return
       if (isTypingTarget(e.target) || e.altKey) return
       if (keyBelongsToTarget(e.target, e.key, pointerFocused === e.target)) return
       const mod = e.ctrlKey || e.metaKey
@@ -374,9 +375,11 @@ export function ArtStudioCanvas({
       }
 
       if (k === 'Escape') {
-        e.preventDefault()
-        e.stopImmediatePropagation()
-        setArtSelection(null)
+        if (getArtStudio().selection !== null) {
+          e.preventDefault()
+          e.stopImmediatePropagation()
+          setArtSelection(null)
+        }
         return
       }
 

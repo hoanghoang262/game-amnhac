@@ -589,6 +589,7 @@ export function FullPiano({ initialInstrument, onNotePress, onOpenCompose }: Ful
     }
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector('[aria-modal="true"]')) return
       if (isTypingTarget(e.target) || e.altKey) return
       if (keyBelongsToTarget(e.target, e.key, pointerFocused === e.target)) return
       const mod = e.ctrlKey || e.metaKey
@@ -747,6 +748,7 @@ export function FullPiano({ initialInstrument, onNotePress, onOpenCompose }: Ful
     const onPointerEnd = (e: PointerEvent) => release(`p${e.pointerId}`)
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector('[aria-modal="true"]')) return
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return
       const shift = codeToOctaveShift(e.code)
       if (shift !== null) {
@@ -800,6 +802,7 @@ export function FullPiano({ initialInstrument, onNotePress, onOpenCompose }: Ful
     if (surface !== 'percussion') return
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector('[aria-modal="true"]')) return
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return
       const percId = codeToPercId(e.code)
       if (!percId) return
