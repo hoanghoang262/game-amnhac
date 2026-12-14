@@ -111,7 +111,7 @@ export function PercussionPads({ activePercs, onPadPress, onPadRelease }: Percus
                 {pad.keyCap}
               </span>
               <span className="fp-perc-art" aria-hidden="true">
-                <InstrumentArt id={pad.id} size={48} />
+                <InstrumentArt id={pad.id} size={38} />
               </span>
               <span className="fp-perc-label">{pad.label}</span>
             </div>

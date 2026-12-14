@@ -402,44 +402,13 @@
   color: #5c4b3c;
 }
 
-/* Bottom status steps + Tạo khung nhanh */
+/* Bottom primary Tạo khung nhanh action (8pt airy spacing) */
 .jigsaw-footer {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding-top: 8px;
+  gap: var(--space-2, 8px);
+  padding-top: var(--space-3, 12px);
   border-top: 1px solid #f0e7d6;
-}
-
-.jigsaw-steps {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 3px;
-  padding: 5px 6px;
-  border-radius: 11px;
-  background: #faf6ee;
-  border: 1px solid #ece0ca;
-  font: 700 0.7rem / 1.1 var(--font-display);
-  color: #7c6b5b;
-}
-.jigsaw-step {
-  padding: 2px 5px;
-  border-radius: 999px;
-}
-.jigsaw-step[data-done="true"] {
-  background: #dcfce7;
-  color: #15803d;
-  font-weight: 800;
-}
-.jigsaw-step[data-next="true"] {
-  background: #dbeafe;
-  color: #1d4ed8;
-  font-weight: 800;
-}
-.jigsaw-step-sep {
-  opacity: 0.4;
 }
 
 .jigsaw-assemble-btn {

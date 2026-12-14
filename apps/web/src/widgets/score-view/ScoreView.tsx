@@ -120,7 +120,16 @@ export interface ScoreViewProps {
 const PAD = 14
 const LANE_COL_W_DESKTOP = 104
 const LANE_COL_W_COMPACT = 68
+const LANE_GAP_DESKTOP = 14
+const LANE_GAP_COMPACT = 8
 const SCROLL_TOP_PAD_PX = 40
+
+/** Shared airy left margins for Phrase Card & tinted Instrument Lane (clears Treble Clef cleanly). */
+function laneGeometry(staffLeft: number): { cardX: number; laneLeft: number } {
+  const cardX = Math.max(2, staffLeft - 42)
+  const laneLeft = Math.max(cardX + 8, staffLeft - 34)
+  return { cardX, laneLeft }
+}
 
 /** Saturated elementary rainbow notehead palette (C..B). */
 const V8_NOTE_FILL: Record<number, string> = {
@@ -346,7 +355,13 @@ export function ScoreView({
   const fxRef = useRef<HTMLDivElement>(null)
   const playheadRef = useRef<HTMLDivElement>(null)
 
-  const [size, setSize] = useState({ w: 0, h: 0, vh: 720, laneColW: LANE_COL_W_DESKTOP })
+  const [size, setSize] = useState({
+    w: 0,
+    h: 0,
+    vh: 720,
+    laneColW: LANE_COL_W_DESKTOP,
+    laneGap: LANE_GAP_DESKTOP,
+  })
   const [fontsTick, setFontsTick] = useState(0)
   const [ghost, setGhost] = useState<Ghost>(null)
   const [dragZone, setDragZone] = useState<DragDropZone>(null)
@@ -419,23 +434,26 @@ export function ScoreView({
       if (r.width < 10 || r.height < 10) return
       const compact = window.innerWidth <= 900
       const laneColW = compact ? LANE_COL_W_COMPACT : LANE_COL_W_DESKTOP
-      const laneReserve = showLaneColumn ? laneColW : 0
+      const laneGap = showLaneColumn ? (compact ? LANE_GAP_COMPACT : LANE_GAP_DESKTOP) : 0
+      const laneReserve = showLaneColumn ? laneColW + laneGap : 0
       if (paginated) {
         setSize({
           w: Math.max(320, r.width - 80 - laneReserve),
           h: Math.max(180, r.height - 64),
           vh: window.innerHeight,
           laneColW,
+          laneGap,
         })
       } else {
         const horizPad = compact ? 14 : 30
-        const innerPad = compact ? 22 : 46
+        const innerPad = compact ? 24 : 68
         const sheetW = Math.min(Math.max(320, r.width - horizPad), 1640)
         setSize({
           w: Math.max(300, sheetW - innerPad - laneReserve),
           h: Math.max(180, r.height - 20),
           vh: window.innerHeight,
           laneColW,
+          laneGap,
         })
       }
     }
@@ -699,8 +717,14 @@ export function ScoreView({
           const tickInBar = Math.max(0, Math.min(barLayout.ticks, e.tick - barLayout.startTick))
           const vx = barLayout.innerX + layout.metrics.headInset + barTickX(barLayout, tickInBar)
           const pxX = Math.round(vx * fit.s)
-          const pxY = Math.round((sysLayout.y + G * 0.5) * fit.s)
-          const pxH = Math.round((sysLayout.height - layout.metrics.systemGap - G * 0.5) * fit.s)
+          const bandTop = layout.melodyHidden
+            ? sysLayout.y + G * 0.5
+            : Math.max(sysLayout.y + G * 1.5, sysLayout.staff.topY - G * 1.65)
+          const pxY = Math.round(bandTop * fit.s)
+          const pxH = Math.round(
+            Math.max(40, sysLayout.y + sysLayout.height - layout.metrics.systemGap - bandTop) *
+              fit.s,
+          )
           if (pxH !== lastBeamH) {
             beam.style.height = `${pxH}px`
             lastBeamH = pxH
@@ -1133,10 +1157,10 @@ export function ScoreView({
           : 'melody'
       for (const sys of pageLayout.systems) {
         const lastB = sys.bars[sys.bars.length - 1]
-        const left = sys.staff.left - 14
+        const left = laneGeometry(sys.staff.left).laneLeft
         const right = (lastB ? lastB.x + lastB.width : sys.staff.right) + 12
         if (v.x < left || v.x > right) continue
-        if (v.y >= sys.staff.topY - G * 0.7 && v.y <= sys.staff.zoneBottom) {
+        if (v.y >= sys.staff.topY - G * 1.65 && v.y <= sys.staff.zoneBottom) {
           return primTid
         }
         for (const em of sys.extraMelodies) {
@@ -1159,7 +1183,9 @@ export function ScoreView({
       if (!pageLayout) return null
       for (const sys of pageLayout.systems) {
         const lastB = sys.bars[sys.bars.length - 1]
-        const left = (layout.melodyHidden ? sys.header.startX - G * 0.4 : sys.staff.left) - 14
+        const left = layout.melodyHidden
+          ? sys.header.startX - G * 0.4 - 10
+          : laneGeometry(sys.staff.left).laneLeft
         const right = (lastB ? lastB.x + lastB.width : sys.staff.right) + 12
         if (v.x < left || v.x > right) continue
         for (const rl of sys.rhythmRows) {
@@ -1578,7 +1604,7 @@ export function ScoreView({
   const pgForAnchors = layout?.pages[shown]
   const scaleForAnchors = fit?.s ?? 1
 
-  // Map phraseRanges (A4) onto exact bar & system coordinates so 3-column mode labels phrases accurately!
+  // Map phraseRanges (A4) onto exact bar & system coordinates in the dedicated top header shelf!
   const phraseAnchors = useMemo(() => {
     if (!layout || !pgForAnchors) return []
     return phrases.flatMap((pr, idx) => {
@@ -1587,17 +1613,32 @@ export function ScoreView({
       const sys = pgForAnchors.systems.find((sy) => sy.index === startBar.system)
       if (!sys) return []
       const isFirstInSys = sys.bars[0]?.index === startBar.index
+      const { laneLeft } = laneGeometry(sys.staff.left)
       const leftPx = isFirstInSys
-        ? Math.max(8, (sys.staff.left - 10) * scaleForAnchors)
-        : (startBar.x + 4) * scaleForAnchors
-      const topPx = Math.max(4, (sys.y + 9) * scaleForAnchors)
-      return [{ idx, from: pr.from, to: pr.to, barIndex: startBar.index, leftPx, topPx }]
+        ? Math.max(12, laneLeft * scaleForAnchors)
+        : (startBar.x + 8) * scaleForAnchors
+      const topPx = sys.y * scaleForAnchors + 6
+      const clearancePx = idx + 1 >= 10 ? 142 : 132
+      return [
+        {
+          idx,
+          sysIndex: sys.index,
+          from: pr.from,
+          to: pr.to,
+          barIndex: startBar.index,
+          leftPx,
+          topPx,
+          clearancePx,
+        },
+      ]
     })
   }, [layout, pgForAnchors, phrases, scaleForAnchors])
 
   const phraseAnchorByBar = useMemo(() => {
-    const map = new Map<number, number>()
-    for (const pa of phraseAnchors) map.set(pa.barIndex, pa.leftPx)
+    const map = new Map<number, { leftPx: number; clearancePx: number }>()
+    for (const pa of phraseAnchors) {
+      map.set(pa.barIndex, { leftPx: pa.leftPx, clearancePx: pa.clearancePx })
+    }
     return map
   }, [phraseAnchors])
 
@@ -1617,16 +1658,33 @@ export function ScoreView({
     layout.focusedTrackId && layout.focusedTrackId !== 'melody' ? layout.focusedTrackId : 'melody'
   const primaryBars = melodyTrackBars(score, primaryTrackId) ?? score.melody.bars
 
-  // Left instrument identity cards for EVERY system
+  // Left instrument identity cards for EVERY system with guaranteed >= 14px vertical clearance
   const laneBadges: LaneBadgeItem[] = []
   if (showLaneColumn && pg) {
+    const MEL_HALF_H = 34
+    const PERC_HALF_H = 26
+    const MIN_BADGE_GAP = 14
+    const pushBadge = (item: LaneBadgeItem) => {
+      const prev = laneBadges[laneBadges.length - 1]
+      if (prev) {
+        const prevHalf = prev.kind === 'melody' ? MEL_HALF_H : PERC_HALF_H
+        const curHalf = item.kind === 'melody' ? MEL_HALF_H : PERC_HALF_H
+        const minTop = prev.topPx + prevHalf + curHalf + MIN_BADGE_GAP
+        if (item.topPx < minTop) {
+          laneBadges.push({ ...item, topPx: minTop })
+          return
+        }
+      }
+      laneBadges.push(item)
+    }
+
     const primaryInst =
       primaryTrackId === 'melody'
         ? score.melody.instrument
         : (score.extraMelodies.find((em) => em.id === primaryTrackId)?.instrument ??
           score.melody.instrument)
     for (const sys of pg.systems) {
-      laneBadges.push({
+      pushBadge({
         key: `${sys.index}:${primaryTrackId}`,
         sysIndex: sys.index,
         id: primaryTrackId,
@@ -1636,7 +1694,7 @@ export function ScoreView({
         isPrimary: primaryTrackId === 'melody',
       })
       for (const em of sys.extraMelodies) {
-        laneBadges.push({
+        pushBadge({
           key: `${sys.index}:${em.id}`,
           sysIndex: sys.index,
           id: em.id,
@@ -1647,7 +1705,7 @@ export function ScoreView({
         })
       }
       for (const rl of sys.rhythmRows) {
-        laneBadges.push({
+        pushBadge({
           key: `${sys.index}:${rl.rowId}`,
           sysIndex: sys.index,
           id: rl.rowId,
@@ -1911,7 +1969,7 @@ export function ScoreView({
               <div
                 className="sv-sheet-row"
                 style={{
-                  width: pxW + (showLaneColumn ? size.laneColW : 0),
+                  width: pxW + (showLaneColumn ? size.laneColW + size.laneGap : 0),
                   minHeight: pxH,
                 }}
               >
@@ -1941,21 +1999,20 @@ export function ScoreView({
                       {pg.systems.map((sys) => {
                         const lastB = sys.bars[sys.bars.length - 1]
                         const staffRightEdge = lastB ? lastB.x + lastB.width : sys.staff.right
-                        const cardX = Math.max(2, sys.staff.left - 22)
-                        const cardRight = Math.max(sys.staff.right, staffRightEdge) + 14
+                        const { cardX, laneLeft } = laneGeometry(sys.staff.left)
+                        const cardRight = Math.max(sys.staff.right, staffRightEdge) + 18
                         const cardW = Math.max(0, cardRight - cardX)
                         const cardY = sys.y + 2
                         const cardH = Math.max(0, sys.height - m.systemGap + 4)
 
-                        const laneLeft = sys.staff.left - 10
-                        const laneRight = staffRightEdge + 8
+                        const laneRight = staffRightEdge + 10
                         const laneW = Math.max(0, laneRight - laneLeft)
-                        const primBandTop = sys.staff.topY - G * 0.72
+                        const primBandTop = sys.staff.topY - G * 1.65
                         const primBandBottom = Math.max(
                           sys.staff.bottomY + G * 1.15,
                           sys.staff.zoneBottom - 4,
                         )
-                        const primBandH = Math.max(4 * G + G * 1.6, primBandBottom - primBandTop)
+                        const primBandH = Math.max(4 * G + G * 2.2, primBandBottom - primBandTop)
 
                         const multiMelodies = sys.extraMelodies.length > 0
                         const isPrimaryActive = multiMelodies && activeMelodyId === primaryTrackId
@@ -2345,6 +2402,7 @@ export function ScoreView({
                           <div
                             key={`phrase-${pa.idx}`}
                             className="sv-phrase-group"
+                            data-sys-index={pa.sysIndex}
                             data-active-phrase={isPlayingThis ? 'true' : undefined}
                             style={{ left: pa.leftPx, top: pa.topPx }}
                           >
@@ -2415,24 +2473,29 @@ export function ScoreView({
                           const totalBeats = Math.max(1, Math.round(cap / 4))
                           const used = ticksUsed(primaryBars[b.index] ?? [])
                           const filledBeats = Math.min(totalBeats, Math.floor(used / 4 + 0.001))
-                          const anchorLeft = phraseAnchorByBar.get(b.index)
-                          const barLeft =
-                            anchorLeft !== undefined
-                              ? Math.max((b.x + 4) * s, anchorLeft + 98)
-                              : biInSys === 0 && phraseAnchorByBar.has(sys.bars[0]?.index ?? -1)
-                                ? Math.max(
-                                    (b.x + 4) * s,
-                                    (phraseAnchorByBar.get(sys.bars[0]?.index ?? -1) ?? 0) + 98,
-                                  )
-                                : (b.x + 4) * s
+                          const anchor = phraseAnchorByBar.get(b.index)
+                          const sysFirstAnchor =
+                            biInSys === 0
+                              ? phraseAnchorByBar.get(sys.bars[0]?.index ?? -1)
+                              : undefined
+                          const effectiveAnchor = anchor ?? sysFirstAnchor
+                          const barLeft = effectiveAnchor
+                            ? Math.max(
+                                (b.x + 6) * s,
+                                effectiveAnchor.leftPx + effectiveAnchor.clearancePx,
+                              )
+                            : biInSys === 0
+                              ? Math.max((b.innerX - 4) * s, (b.x + 10) * s)
+                              : (b.x + 6) * s
                           return (
                             <button
                               key={b.index}
                               type="button"
                               className="sv-bar-num-btn"
+                              data-sys-index={sys.index}
                               style={{
                                 left: barLeft,
-                                top: Math.max(5, (sys.y + 10) * s),
+                                top: sys.y * s + 6,
                               }}
                               aria-label={`Tùy chọn Ô ${displayNum}`}
                               title={`Ô ${displayNum} (${filledBeats}/${totalBeats} phách) — bấm để nghe, nhân đôi hoặc xoá ô`}
@@ -3448,13 +3511,16 @@ function SystemImpl({
 
   // Shared horizontal lane alignment for drop overlays & rhythm bars
   const staffRightEdge = last ? last.x + last.width : sys.staff.right
-  const laneLeft = sys.staff.left - 10
-  const laneRight = staffRightEdge + 8
+  const { cardX, laneLeft } = laneGeometry(sys.staff.left)
+  const laneRight = staffRightEdge + 10
   const laneW = Math.max(0, laneRight - laneLeft)
+  const bracketInner = laneLeft - 2
+  const bracketOuter = Math.max(cardX + 2, laneLeft - 8)
 
-  const primBandTop = topY - G * 0.72
+  const primBandTop = topY - G * 1.65
   const primBandBottom = Math.max(bottomY + G * 1.15, sys.staff.zoneBottom - 4)
-  const primBandH = Math.max(4 * G + G * 1.6, primBandBottom - primBandTop)
+  const primBandH = Math.max(4 * G + G * 2.2, primBandBottom - primBandTop)
+  const barHiTop = hidden ? sys.y + G * 0.5 : primBandTop
 
   const melodyBeacon = activeDragKind?.kind === 'melody'
   const percBeacon = activeDragKind?.kind === 'perc'
@@ -3488,9 +3554,9 @@ function SystemImpl({
           data-hi={b.index}
           rx={G * 0.4}
           x={b.x + 2}
-          y={sys.y + G * 0.5}
+          y={barHiTop}
           width={b.width - 4}
-          height={sys.height - m.systemGap - G * 0.5}
+          height={Math.max(0, sys.y + sys.height - m.systemGap - barHiTop)}
         />
       ))}
 
@@ -3498,7 +3564,7 @@ function SystemImpl({
       {totalLanes >= 2 && (
         <path
           className="ensemble-bracket"
-          d={`M ${sys.staff.left - 11} ${ensembleTopY - 4} Q ${sys.staff.left - 17} ${ensembleTopY - 4} ${sys.staff.left - 17} ${ensembleTopY + 6} L ${sys.staff.left - 17} ${ensembleBottomY - 6} Q ${sys.staff.left - 17} ${ensembleBottomY + 4} ${sys.staff.left - 11} ${ensembleBottomY + 4}`}
+          d={`M ${bracketInner} ${ensembleTopY - 4} Q ${bracketOuter} ${ensembleTopY - 4} ${bracketOuter} ${ensembleTopY + 6} L ${bracketOuter} ${ensembleBottomY - 6} Q ${bracketOuter} ${ensembleBottomY + 4} ${bracketInner} ${ensembleBottomY + 4}`}
         />
       )}
 

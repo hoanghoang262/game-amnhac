@@ -661,7 +661,7 @@ export function LaneBadgesOverlay({
                 </button>
               ) : (
                 <div className="sv-lane-main sv-lane-static" title={percInfo?.name ?? label}>
-                  <InstrumentArt id={item.instrument} size={26} />
+                  <InstrumentArt id={item.instrument} size={22} />
                   <span className="sv-lane-name" style={{ color: accent }}>
                     {label}
                   </span>

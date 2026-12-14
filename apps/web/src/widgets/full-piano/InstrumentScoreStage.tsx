@@ -51,7 +51,7 @@ import { audio, previewPerc } from '@/shared/audio'
 import { InstrumentArt } from '@/shared/ui'
 import { type FullLabelMode, percIdToMeta } from './keyboardMap'
 
-export const STAGE_GAP = 18
+export const STAGE_GAP = 20
 const FS = (STAGE_GAP * 4) / 1000
 const DIGITS: Record<number, string> = { 2: TIME_2, 3: TIME_3, 4: TIME_4 }
 
@@ -341,9 +341,9 @@ export function InstrumentScoreStage({
   }, [])
 
   const isPerc = activeSurface === 'percussion'
-  // Use at least 1500 logical SVG px on desktop so 4 full 4/4 eighth-note bars stay on ONE
-  // balanced line without dense-bar 4->3 fallback leaving an orphan Bar 4 on Line 2 (QA-F3).
-  const logicalWidth = stageWidth >= 640 ? Math.max(stageWidth, 1500) : stageWidth
+  // Balanced logical SVG width on desktop: ~21% larger crisp staff than legacy 1500px while
+  // keeping 4 full 4/4 eighth-note bars (including accidentals) on ONE single line (systems === 1).
+  const logicalWidth = stageWidth >= 600 ? Math.max(stageWidth, 1380) : stageWidth
   const layout = useMemo(
     () =>
       layoutScore(score, {
@@ -351,7 +351,17 @@ export function InstrumentScoreStage({
         gap: STAGE_GAP,
         scrollable: true,
         masterColumns: 4,
-        metrics: { systemGap: STAGE_GAP * 1.65 },
+        metrics: {
+          sidePad: 22,
+          barPad: 15,
+          endPad: 14,
+          clefW: 60,
+          sigW: 36,
+          minCol: 26.5,
+          topPad: STAGE_GAP * 1.9,
+          bottomPad: STAGE_GAP * 2.45,
+          systemGap: STAGE_GAP * 1.35,
+        },
         tapPitchRange: { min: MIN_WRITTEN_PITCH, max: MAX_WRITTEN_PITCH },
         hideMelody: isPerc,
       }),
@@ -525,7 +535,11 @@ export function InstrumentScoreStage({
         </div>
       )}
 
-      <div ref={scrollRef} className="fp-score-scroll">
+      <div
+        ref={scrollRef}
+        className="fp-score-scroll"
+        data-empty={!hasContent && !isLiveRecording ? 'true' : undefined}
+      >
         <svg
           ref={svgRef}
           className="fp-score-svg fp-staff-svg"

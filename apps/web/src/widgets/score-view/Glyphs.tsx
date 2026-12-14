@@ -22,7 +22,7 @@ const FS = (G * 4) / 1000
 export function Clef({ x, bottomY }: { x: number; bottomY: number }) {
   return (
     <path
-      className="ink-fill"
+      className="ink-fill clef"
       d={G_CLEF}
       transform={`translate(${x + 4} ${bottomY - G}) scale(${FS})`}
     />
@@ -213,7 +213,7 @@ export function Beam<T extends ScoreNoteLayout | ScoreHitLayout>({
         return (
           <path
             key={`${seg.level}:${seg.from}:${seg.to}`}
-            className="ink-fill"
+            className="ink-fill beam"
             d={`M${xa - 1} ${ya}L${xb + 1} ${yb}L${xb + 1} ${yb + t}L${xa - 1} ${ya + t}Z`}
           />
         )

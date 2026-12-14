@@ -130,6 +130,17 @@
   --v8-wood-border: #8d5520;
   --v8-wood-lip: #744215;
 
+  /* 8pt Spacing Scale & Golden-Ratio Split Tokens (1 : 1.618) */
+  /* Responsive breakpoints: 768px (tablet), 1024px (compact desktop), 1280px (laptop), 1440px (desktop) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --golden-major: 61.8%;
+  --golden-minor: 38.2%;
+
   /* Unified V9 Z-Layer Scale */
   --z-backdrop: 0;
   --z-sheet: 10;

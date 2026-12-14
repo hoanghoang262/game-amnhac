@@ -601,7 +601,7 @@
   overflow-x: auto;
   contain: paint;
   margin-right: 6px;
-  padding: 24px 28px 78px 14px;
+  padding: 28px 28px 80px 24px;
   background: #f8f2e6;
   border-radius: 0 0 22px 22px;
   scroll-behavior: smooth;
@@ -751,6 +751,7 @@
   position: relative;
   display: flex;
   align-items: flex-start;
+  gap: 14px;
   max-width: 100%;
 }
 
@@ -767,7 +768,7 @@
 .sv-lane-badge-wrap {
   position: absolute;
   left: 0;
-  right: 8px;
+  right: 0;
   transform: translateY(-50%);
 }
 .sv-lane-badge {
@@ -801,6 +802,17 @@
 }
 .sv-lane-badge[data-lane-inst="perc"] {
   background: #fff9f3;
+  padding: 4px 6px;
+  border-radius: 14px;
+  border-width: 2px;
+}
+.sv-lane-badge[data-lane-inst="perc"] .sv-lane-main {
+  gap: 2px;
+  padding: 0;
+}
+.sv-lane-badge[data-lane-inst="perc"] .sv-lane-name {
+  font-size: 0.78rem;
+  line-height: 1.05;
 }
 .sv-lane-badge[data-active="true"] {
   background: #fffbeb;
@@ -1503,9 +1515,11 @@
 }
 
 .sv-phrase-loop-btn {
+  flex: none;
   width: 22px;
   height: 22px;
   padding: 0;
+  box-sizing: border-box;
   border: 1.5px solid #d4c3a3;
   border-radius: 50%;
   background: #fffdf8;
@@ -1912,14 +1926,21 @@
     min-height: 54px;
   }
   .notebook-scroll {
-    padding: 24px 10px 30px 8px;
+    padding: 24px 12px 48px 10px;
+  }
+  .sv-sheet-row {
+    gap: 8px;
   }
   .sv-lane-badge-wrap {
-    right: 4px;
+    right: 0;
   }
   .sv-lane-badge {
     padding: 5px 2px;
     border-radius: 12px;
+  }
+  .sv-lane-badge[data-lane-inst="perc"] {
+    padding: 4px 2px;
+    border-radius: 11px;
   }
   .sv-lane-name {
     font-size: 0.72rem;

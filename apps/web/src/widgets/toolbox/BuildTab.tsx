@@ -196,7 +196,6 @@ export function BuildTab() {
 
   const normalBars = barCount(score) - (hasPickup(score) ? 1 : 0)
   const canAddBar = normalBars < MAX_SCORE_BARS
-  const ready = isAssemblyReady(assembly)
 
   const appendPhrase = () => {
     let cur = getEditor().score
@@ -448,44 +447,8 @@ export function BuildTab() {
         </div>
       </section>
 
-      {/* Bottom: 4-step status chips + 1-tap Tạo khung nhanh */}
+      {/* Bottom: 1-tap Tạo khung nhanh */}
       <div className="jigsaw-footer">
-        <div className="jigsaw-steps" role="status" aria-label="Tiến độ dựng khung nhạc">
-          <span className="jigsaw-step" data-done={assembly.hasStaff ? 'true' : undefined}>
-            Khuông{assembly.hasStaff ? ' ✓' : ''}
-          </span>
-          <span className="jigsaw-step-sep" aria-hidden="true">
-            ·
-          </span>
-          <span
-            className="jigsaw-step"
-            data-done={assembly.hasClef ? 'true' : undefined}
-            data-next={assembly.hasStaff && !assembly.hasClef ? 'true' : undefined}
-          >
-            Khóa{assembly.hasClef ? ' ✓' : ''}
-          </span>
-          <span className="jigsaw-step-sep" aria-hidden="true">
-            ·
-          </span>
-          <span
-            className="jigsaw-step"
-            data-done={assembly.hasTimeSig ? 'true' : undefined}
-            data-next={assembly.hasClef && !assembly.hasTimeSig ? 'true' : undefined}
-          >
-            Nhịp{assembly.hasTimeSig ? ' ✓' : ''}
-          </span>
-          <span className="jigsaw-step-sep" aria-hidden="true">
-            ·
-          </span>
-          <span
-            className="jigsaw-step"
-            data-done={assembly.hasEndBar ? 'true' : undefined}
-            data-next={ready && !assembly.hasEndBar ? 'true' : undefined}
-          >
-            Kết{assembly.hasEndBar ? ' ✓' : ''}
-          </span>
-        </div>
-
         <button
           type="button"
           className="jigsaw-assemble-btn"

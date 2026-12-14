@@ -135,7 +135,10 @@ export function InstrumentWheel({
 
   return (
     <section className="fp-wheel-card" aria-label="Vòng xoay nhạc cụ">
-      <span className="fp-wheel-badge">Vòng xoay nhạc cụ</span>
+      <header className="fp-wheel-head">
+        <span className="fp-wheel-badge">Vòng xoay nhạc cụ</span>
+        <span className="fp-wheel-count-pill">{total} âm sắc</span>
+      </header>
 
       <div className="fp-wheel-stage">
         {/* Semicircular wooden/parchment half-wheel dome + concentric dashed orbit arcs */}
@@ -235,62 +238,62 @@ export function InstrumentWheel({
                       <span className="fp-wheel-spark fp-wheel-spark-4" />
                     </>
                   )}
-                  <InstrumentArt id={inst.artId} size={slot.isActive ? 42 : 30} />
+                  <InstrumentArt id={inst.artId} size={slot.isActive ? 38 : 28} />
                 </span>
                 <span className="fp-wheel-caption">{inst.label}</span>
               </button>
             )
           })}
         </div>
+      </div>
 
-        {/* Bottom center: prev button + vibrant emerald spin pill + next button */}
-        <div className="fp-wheel-dock">
+      {/* Bottom center: prev button + vibrant emerald spin pill + next button */}
+      <div className="fp-wheel-dock">
+        <button
+          type="button"
+          className="fp-wheel-nav-btn"
+          aria-label="Nhạc cụ trước"
+          title="Xoay sang nhạc cụ trước"
+          onClick={() => stepBy(-1)}
+        >
+          <WheelChevron dir="left" />
+        </button>
+
+        {activeMeta && (
           <button
             type="button"
-            className="fp-wheel-nav-btn"
-            aria-label="Nhạc cụ trước"
-            title="Xoay sang nhạc cụ trước"
-            onClick={() => stepBy(-1)}
-          >
-            <WheelChevron dir="left" />
-          </button>
-
-          {activeMeta && (
-            <button
-              type="button"
-              className="fp-wheel-spin-pill"
-              aria-label={`Đang chọn ${activeMeta.label} (${activeIdx + 1}/${total}). Bấm để xoay sang nhạc cụ tiếp theo`}
-              title="Bấm để xoay sang nhạc cụ tiếp theo"
-              onClick={() => stepBy(1)}
-            >
-              <span className="fp-wheel-pill-icon" aria-hidden="true">
-                <InstrumentArt id={activeMeta.artId} size={24} />
-              </span>
-              <span className="fp-wheel-pill-copy">
-                <span className="fp-wheel-pill-top">
-                  <strong className="fp-wheel-pill-name">{activeMeta.label}</strong>
-                  <span className="fp-wheel-pill-count">
-                    {activeIdx + 1}/{total}
-                  </span>
-                </span>
-                <span className="fp-wheel-pill-sub">
-                  <span>Xoay tiếp</span>
-                  <RotateNextIcon />
-                </span>
-              </span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            className="fp-wheel-nav-btn"
-            aria-label="Nhạc cụ tiếp theo"
-            title="Xoay sang nhạc cụ tiếp theo"
+            className="fp-wheel-spin-pill"
+            aria-label={`Đang chọn ${activeMeta.label} (${activeIdx + 1}/${total}). Bấm để xoay sang nhạc cụ tiếp theo`}
+            title="Bấm để xoay sang nhạc cụ tiếp theo"
             onClick={() => stepBy(1)}
           >
-            <WheelChevron dir="right" />
+            <span className="fp-wheel-pill-icon" aria-hidden="true">
+              <InstrumentArt id={activeMeta.artId} size={24} />
+            </span>
+            <span className="fp-wheel-pill-copy">
+              <span className="fp-wheel-pill-top">
+                <strong className="fp-wheel-pill-name">{activeMeta.label}</strong>
+                <span className="fp-wheel-pill-count">
+                  {activeIdx + 1}/{total}
+                </span>
+              </span>
+              <span className="fp-wheel-pill-sub">
+                <span>Xoay tiếp</span>
+                <RotateNextIcon />
+              </span>
+            </span>
           </button>
-        </div>
+        )}
+
+        <button
+          type="button"
+          className="fp-wheel-nav-btn"
+          aria-label="Nhạc cụ tiếp theo"
+          title="Xoay sang nhạc cụ tiếp theo"
+          onClick={() => stepBy(1)}
+        >
+          <WheelChevron dir="right" />
+        </button>
       </div>
     </section>
   )

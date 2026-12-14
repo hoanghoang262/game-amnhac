@@ -29,18 +29,18 @@ export const METRICS: Partial<ScoreMetrics> = {
   bottomPad: G * 2.4,
 }
 
-/** Tall, joyful metrics for V9 scrollable notebook mode (airy phrase cards, crisp solfège pills, clear percussion rest syllables). */
+/** Tall, joyful metrics for V9 scrollable notebook mode (airy phrase cards, unobstructed header shelf, crisp solfège pills, generous percussion spacing). */
 export const SCROLL_METRICS: Partial<ScoreMetrics> = {
-  sidePad: G * 1.4,
-  barPad: G * 1.3,
-  topPad: G * 2.5,
+  sidePad: G * 2.3,
+  barPad: G * 1.35,
+  topPad: G * 3.65,
   bottomPad: G * 2.95,
   lyricLaneH: G * 1.45,
   lyricFontPx: G * 1.05,
-  rhythmRowH: G * 4.15,
+  rhythmRowH: G * 4.55,
   rhythmStemLen: G * 2.65,
   syllableFontPx: G * 0.82,
-  systemGap: G * 1.85,
+  systemGap: G * 2.2,
 }
 
 export type ZoomPreset = 'fit' | 'medium' | 'large'
@@ -211,26 +211,29 @@ export function fitScrollableScore(
         ? 1.2
         : isEnsemble
           ? xwide
-            ? 1.04
+            ? 0.98
             : wide
-              ? 0.98
+              ? 0.92
               : medium
-                ? 0.94
-                : 0.88
+                ? 0.88
+                : 0.82
           : xwide
             ? 1.16
             : wide
               ? 1.08
               : medium
                 ? 1.04
-                : 0.92
+                : 0.82
 
-  const metrics: Partial<ScoreMetrics> = {
+  // Fixed-pixel HTML phrase/bar header pills (22px tall at +6px) need >= 37px/s virtual clearance
+  // above the highest upward eighth-note beams (topY - 47) so even dense shrunk rows never collide!
+  const metricsFor = (scale: number): Partial<ScoreMetrics> => ({
     ...SCROLL_METRICS,
+    topPad: Math.max(G * 3.65, 47 + 37 / Math.max(0.45, scale)),
     // Keep extra bottom room when solfège pills sit cleanly below downward stems & C4 ledgers;
     // scoreLayout's applyPitchExtentPads uses max(callerBottomPad, inkNeed) so low notes expand automatically.
     bottomPad: score.showNoteNames ? G * 2.95 : G * 2.15,
-  }
+  })
 
   // V9 Master Column Grid: align vertical barlines to 0.00px across all systems (default 4 columns, or 3).
   const cols = score.columnGrid ?? 4
@@ -242,7 +245,7 @@ export function fitScrollableScore(
       barsPerSystem: cols,
       masterColumns: cols,
       scrollable: true,
-      metrics,
+      metrics: metricsFor(s),
       textWidth: measureText,
       hideMelody: opts.hideMelody,
       ...(opts.focusTrackId ? { focusTrackId: opts.focusTrackId } : {}),
@@ -274,6 +277,7 @@ export function fitScrollableScore(
     layout = reLayout
     if (layout.width * s > w + 0.5) {
       s = Math.max(0.1, Math.min(s, w / layout.width))
+      layout = run(s)
     }
   }
 
