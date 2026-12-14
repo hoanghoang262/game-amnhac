@@ -341,17 +341,21 @@ export function InstrumentScoreStage({
   }, [])
 
   const isPerc = activeSurface === 'percussion'
+  // Use at least 1140 logical SVG px on desktop so 4 full 4/4 bars stay on ONE balanced line
+  // without dense-bar wrap leaving a clipped Line 2 clef tip at the bottom edge of the stage card.
+  const logicalWidth = stageWidth >= 640 ? Math.max(stageWidth, 1140) : stageWidth
   const layout = useMemo(
     () =>
       layoutScore(score, {
-        width: stageWidth,
+        width: logicalWidth,
         gap: STAGE_GAP,
         scrollable: true,
         masterColumns: 4,
+        metrics: { systemGap: STAGE_GAP * 1.65 },
         tapPitchRange: { min: MIN_WRITTEN_PITCH, max: MAX_WRITTEN_PITCH },
         hideMelody: isPerc,
       }),
-    [score, stageWidth, isPerc],
+    [score, logicalWidth, isPerc],
   )
 
   useEffect(() => {

@@ -102,12 +102,13 @@ test.describe('V9 Wave 2C: Shortcut Isolation, Context TopBar, Master Grid, Lyri
   test('Context-Aware TopBar hides song title, Undo/Redo, Lưu and Trình chiếu outside Sáng tác and has 0 OS emojis', async ({
     app: p,
   }) => {
-    // Compose mode: song title, Undo/Redo, Lưu, Trình chiếu all present
-    await expect(p.locator('.tb-title')).toBeVisible()
-    await expect(p.getByRole('button', { name: 'Hoàn tác' })).toBeVisible()
-    await expect(p.getByRole('button', { name: 'Làm lại' })).toBeVisible()
-    await expect(p.locator('.tb-save-btn')).toBeVisible()
-    await expect(p.getByRole('button', { name: 'Trình chiếu' })).toBeVisible()
+    const topbar = p.locator('header.topbar')
+    // Compose mode: song title, Undo/Redo, Lưu, Trình chiếu all present in TopBar
+    await expect(topbar.locator('.tb-title')).toBeVisible()
+    await expect(topbar.getByRole('button', { name: 'Hoàn tác' })).toBeVisible()
+    await expect(topbar.getByRole('button', { name: 'Làm lại' })).toBeVisible()
+    await expect(topbar.locator('.tb-save-btn')).toBeVisible()
+    await expect(topbar.getByRole('button', { name: 'Trình chiếu' })).toBeVisible()
 
     // Check zero OS emojis across all 4 modes
     const emojiRe = /\p{Emoji_Presentation}|\uFE0F|▶|↗/u
@@ -115,15 +116,15 @@ test.describe('V9 Wave 2C: Shortcut Isolation, Context TopBar, Master Grid, Lyri
     for (const mode of ['piano', 'library', 'home', 'compose'] as const) {
       await p.locator(`[data-mode-tab="${mode}"]`).click()
       if (mode === 'piano') {
-        await expect(p.locator('[data-context-badge="piano"]')).toHaveText(
+        await expect(topbar.locator('[data-context-badge="piano"]')).toHaveText(
           'Phòng Nhạc Cụ · Thực hành & Ghi nháp',
         )
       } else if (mode === 'library') {
-        await expect(p.locator('[data-context-badge="library"]')).toHaveText(
+        await expect(topbar.locator('[data-context-badge="library"]')).toHaveText(
           'Thư Viện Bài Hát & Bài Mẫu',
         )
       } else if (mode === 'home') {
-        await expect(p.locator('.tb-brand-name')).toHaveText('Vở Nhạc Sáng Tạo')
+        await expect(topbar.locator('.tb-brand-name')).toHaveText('Vở Nhạc Sáng Tạo')
         // Verify Section 2 elements stay 100% opacity: 1
         const sec2Opacities = await p.evaluate(() => {
           const sec2 = document.querySelector('.hh-sec-compose')
@@ -137,11 +138,11 @@ test.describe('V9 Wave 2C: Shortcut Isolation, Context TopBar, Master Grid, Lyri
       }
 
       if (mode !== 'compose') {
-        await expect(p.locator('.tb-title')).toHaveCount(0)
-        await expect(p.getByRole('button', { name: 'Hoàn tác' })).toHaveCount(0)
-        await expect(p.getByRole('button', { name: 'Làm lại' })).toHaveCount(0)
-        await expect(p.locator('.tb-save-btn')).toHaveCount(0)
-        await expect(p.getByRole('button', { name: 'Trình chiếu' })).toHaveCount(0)
+        await expect(topbar.locator('.tb-title')).toHaveCount(0)
+        await expect(topbar.getByRole('button', { name: 'Hoàn tác' })).toHaveCount(0)
+        await expect(topbar.getByRole('button', { name: 'Làm lại' })).toHaveCount(0)
+        await expect(topbar.locator('.tb-save-btn')).toHaveCount(0)
+        await expect(topbar.getByRole('button', { name: 'Trình chiếu' })).toHaveCount(0)
       }
 
       const domText = (await p.locator('body').textContent()) ?? ''

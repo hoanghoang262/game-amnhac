@@ -119,7 +119,7 @@ test.describe('library', () => {
     await file.saveAs(path)
     const data = JSON.parse(readFileSync(path, 'utf8'))
     expect(data.kind).toBe('vo-nhac-sang-tao')
-    expect(data.version).toBe(4)
+    expect(data.version).toBe(5)
 
     await p.getByTestId('import-file').setInputFiles(path)
     await expect(toast(p)).toHaveText('Đã mở bài từ tệp')
@@ -170,13 +170,13 @@ test.describe('library', () => {
         }),
       },
     })
-    test('a v2 notebook page in localStorage migrates cleanly to v4 (ticks x2)', async ({
+    test('a v2 notebook page in localStorage migrates cleanly to v5 (ticks x2)', async ({
       app: p,
     }) => {
       await expect(p.locator('.tb-title-text')).toHaveText('Trang cũ')
       await expect(notes(p)).toHaveCount(3)
       const s = await stored(p)
-      expect(s.version).toBe(4)
+      expect(s.version).toBe(5)
       expect(s.preset).toBe('lop2')
       expect(melodyBars(s)[0]?.map((n) => n.d)).toEqual([4, 4])
       expect(melodyBars(s)[1]?.[0]?.d).toBe(8)

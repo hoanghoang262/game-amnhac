@@ -131,3 +131,88 @@ test('no long tasks and no late notes from the Play click to the end @perf', asy
   }
   expect(bad, JSON.stringify({ runs, slowdowns })).toEqual([])
 })
+
+test('flipping Trang Nhạc <-> Trang Vẽ during playback stays within 4x throttle budget @perf', async ({
+  app: p,
+  context,
+}) => {
+  test.setTimeout(180_000)
+  // Pre-create one Art page and flip back to Trang Nhạc before starting throttled playback
+  await p.locator('[data-book-add="true"]').click()
+  await expect(p.locator('[data-creative-book="true"]')).toHaveAttribute(
+    'data-art-page-active',
+    'true',
+  )
+  await p.locator('[data-book-tab="music"]').click()
+  await expect(p.locator('[data-creative-book="true"]')).toHaveAttribute(
+    'data-art-page-active',
+    'false',
+  )
+
+  const cdp = await context.newCDPSession(p)
+  const base = await probe(p)
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: RATE })
+
+  await setTempo(p, 180)
+  await p.waitForTimeout(1000)
+  const slowBefore = (await probe(p)) / base / RATE
+
+  await p.evaluate(() => {
+    const w = window as unknown as {
+      __longFlip: { start: number; dur: number }[]
+      __flipStart: number
+    }
+    w.__longFlip = []
+    w.__flipStart = performance.now()
+    new PerformanceObserver((l) => {
+      for (const e of l.getEntries()) w.__longFlip.push({ start: e.startTime, dur: e.duration })
+    }).observe({ entryTypes: ['longtask'] })
+  })
+
+  await playBtn(p).click({ force: true })
+  await p.waitForTimeout(700)
+  // Flip to Art page while playback runs (ScoreView stays mounted via A1 content-visibility)
+  await p.locator('[data-book-tab]:not([data-book-tab="music"])').first().click({ force: true })
+  await expect(p.locator('[data-creative-book="true"]')).toHaveAttribute(
+    'data-art-page-active',
+    'true',
+  )
+  await p.waitForTimeout(900)
+  // Flip back to Trang Nhạc while playback is still running
+  await p.locator('[data-book-tab="music"]').click({ force: true })
+  await expect(p.locator('[data-creative-book="true"]')).toHaveAttribute(
+    'data-art-page-active',
+    'false',
+  )
+  await p.waitForTimeout(700)
+  // Stop cleanly
+  await playBtn(p).click({ force: true })
+  await p.waitForTimeout(300)
+
+  const res = await p.evaluate(() => {
+    const w = window as unknown as {
+      __longFlip: { start: number; dur: number }[]
+      __flipStart: number
+      __vonhacBand: { scheduled: number; late: number; worstLateMs: number }
+    }
+    return {
+      long: w.__longFlip
+        .filter((t) => t.start + t.dur >= w.__flipStart)
+        .map((t) => Math.round(t.dur)),
+      band: { ...w.__vonhacBand },
+    }
+  })
+  const slowAfter = (await probe(p)) / base / RATE
+  const slowdown = Math.max(slowBefore, slowAfter)
+
+  expect(res.band.scheduled).toBeGreaterThan(8)
+  expect(res.band.late, JSON.stringify(res.band)).toBe(0)
+  const bad = res.long.filter((d) => d > 100)
+  if (bad.length > 0 && slowdown > LOADED_ABOVE) {
+    const why = `machine loaded (slowdown x${slowdown.toFixed(2)}), flip long tasks ${JSON.stringify(bad)} ms ignored`
+    console.log(`[perf] flip long-task check skipped: ${why}`)
+    test.info().annotations.push({ type: 'skipped long-task check', description: why })
+    return
+  }
+  expect(bad, JSON.stringify({ res, slowdown })).toEqual([])
+})
