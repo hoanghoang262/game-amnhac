@@ -1,4 +1,17 @@
-import type { DecorSticker, DecorStickerKind, DecorStroke, KeySig, Score } from '@vonhac/contracts'
+import {
+  BOOK_PAGE_HEIGHT,
+  BOOK_PAGE_WIDTH,
+  type BookBackdropId,
+  type BookPage,
+  type BookShape,
+  type BookSticker,
+  type BookStroke,
+  type DecorSticker,
+  type DecorStickerKind,
+  type DecorStroke,
+  type KeySig,
+  type Score,
+} from '@vonhac/contracts'
 import { ART } from '@/shared/assets/art'
 import { type ExportRect, type ExportSheetLayout, themeExportPalette } from './layout'
 
@@ -456,4 +469,269 @@ export function drawDecorStickers(
     }
     ctx.restore()
   }
+}
+
+/** Preload an offline bundled backdrop `.webp` image for Canvas2D Art page export. */
+export async function loadBookBackdropImage(
+  backdrop: BookBackdropId,
+): Promise<HTMLImageElement | null> {
+  if (typeof Image === 'undefined') return null
+  const src =
+    backdrop === 'floral-frame'
+      ? ART.v9FloralFrame
+      : backdrop === 'meadow'
+        ? ART.v9Meadow
+        : backdrop === 'festival'
+          ? ART.v9FestivalStage
+          : null
+  if (!src) return null
+  return new Promise<HTMLImageElement | null>((resolve) => {
+    const img = new Image()
+    img.decoding = 'async'
+    img.onload = () => resolve(img)
+    img.onerror = () => resolve(null)
+    img.src = src
+  })
+}
+
+/** Preload bundled watercolour `.webp` images for `BookSticker[]`. */
+export async function loadBookStickerImages(
+  stickers: readonly BookSticker[],
+): Promise<Map<DecorStickerKind, HTMLImageElement>> {
+  const map = new Map<DecorStickerKind, HTMLImageElement>()
+  if (typeof Image === 'undefined' || stickers.length === 0) return map
+  const unique = [...new Set(stickers.map((s) => s.kind))]
+  await Promise.all(
+    unique.map(
+      (kind) =>
+        new Promise<void>((resolve) => {
+          const img = new Image()
+          img.decoding = 'async'
+          img.onload = () => {
+            map.set(kind, img)
+            resolve()
+          }
+          img.onerror = () => resolve()
+          img.src = ART.stickers[kind]
+        }),
+    ),
+  )
+  return map
+}
+
+function drawBookStrokePath(ctx: CanvasRenderingContext2D, pts: readonly [number, number][]): void {
+  const first = pts[0]
+  if (!first) return
+  ctx.beginPath()
+  ctx.moveTo(first[0], first[1])
+  if (pts.length === 1) {
+    ctx.lineTo(first[0] + 0.1, first[1])
+  } else if (pts.length === 2) {
+    const second = pts[1]
+    if (second) ctx.lineTo(second[0], second[1])
+  } else {
+    for (let i = 1; i < pts.length - 1; i++) {
+      const cur = pts[i]
+      const next = pts[i + 1]
+      if (!cur || !next) continue
+      ctx.quadraticCurveTo(cur[0], cur[1], (cur[0] + next[0]) / 2, (cur[1] + next[1]) / 2)
+    }
+    const last = pts[pts.length - 1]
+    if (last) ctx.lineTo(last[0], last[1])
+  }
+}
+
+function drawBookShape(ctx: CanvasRenderingContext2D, shape: BookShape): void {
+  const x = Math.min(shape.x1, shape.x2)
+  const y = Math.min(shape.y1, shape.y2)
+  const w = Math.abs(shape.x2 - shape.x1)
+  const h = Math.abs(shape.y2 - shape.y1)
+  const cx = x + w / 2
+  const cy = y + h / 2
+
+  ctx.save()
+  ctx.strokeStyle = shape.color
+  ctx.lineWidth = shape.width
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.beginPath()
+
+  switch (shape.kind) {
+    case 'line':
+      ctx.moveTo(shape.x1, shape.y1)
+      ctx.lineTo(shape.x2, shape.y2)
+      break
+    case 'rect':
+      roundedRectPath(ctx, x, y, w, h, Math.min(14, w * 0.14, h * 0.14))
+      break
+    case 'circle': {
+      const r = Math.max(1, Math.min(w, h) / 2)
+      ctx.arc(cx, cy, r, 0, Math.PI * 2)
+      break
+    }
+    case 'star': {
+      const rx = Math.max(2, w / 2)
+      const ry = Math.max(2, h / 2)
+      for (let i = 0; i < 10; i++) {
+        const angle = (Math.PI / 5) * i - Math.PI / 2
+        const ratio = i % 2 === 0 ? 1 : 0.44
+        const px = cx + Math.cos(angle) * rx * ratio
+        const py = cy + Math.sin(angle) * ry * ratio
+        if (i === 0) ctx.moveTo(px, py)
+        else ctx.lineTo(px, py)
+      }
+      ctx.closePath()
+      break
+    }
+    case 'heart': {
+      const topY = y + h * 0.3
+      const botY = y + h
+      ctx.moveTo(cx, botY)
+      ctx.bezierCurveTo(x + w * 0.06, y + h * 0.68, x, y + h * 0.36, x + w * 0.14, y + h * 0.16)
+      ctx.bezierCurveTo(x + w * 0.28, y - h * 0.02, x + w * 0.48, y + h * 0.08, cx, topY)
+      ctx.bezierCurveTo(
+        x + w * 0.52,
+        y + h * 0.08,
+        x + w * 0.72,
+        y - h * 0.02,
+        x + w * 0.86,
+        y + h * 0.16,
+      )
+      ctx.bezierCurveTo(x + w, y + h * 0.36, x + w * 0.94, y + h * 0.68, cx, botY)
+      ctx.closePath()
+      break
+    }
+    case 'cloud': {
+      const base = y + h * 0.86
+      ctx.moveTo(x + w * 0.22, base)
+      ctx.bezierCurveTo(x + w * 0.04, base, x, y + h * 0.56, x + w * 0.14, y + h * 0.46)
+      ctx.bezierCurveTo(
+        x + w * 0.16,
+        y + h * 0.22,
+        x + w * 0.36,
+        y + h * 0.14,
+        x + w * 0.46,
+        y + h * 0.24,
+      )
+      ctx.bezierCurveTo(
+        x + w * 0.56,
+        y + h * 0.04,
+        x + w * 0.82,
+        y + h * 0.14,
+        x + w * 0.82,
+        y + h * 0.38,
+      )
+      ctx.bezierCurveTo(x + w * 0.98, y + h * 0.42, x + w, base, x + w * 0.78, base)
+      ctx.closePath()
+      break
+    }
+  }
+
+  if (shape.kind !== 'line' && shape.fill) {
+    ctx.fillStyle = shape.fill
+    ctx.fill()
+  }
+  ctx.stroke()
+  ctx.restore()
+}
+
+function drawBookStroke(ctx: CanvasRenderingContext2D, stroke: BookStroke): void {
+  if (stroke.points.length === 0) return
+  ctx.save()
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = stroke.color
+  if (stroke.brush === 'watercolor') {
+    ctx.globalAlpha = 0.22
+    ctx.lineWidth = stroke.width * 1.48
+    drawBookStrokePath(ctx, stroke.points)
+    ctx.stroke()
+    ctx.globalAlpha = 0.56
+    ctx.lineWidth = stroke.width
+    drawBookStrokePath(ctx, stroke.points)
+    ctx.stroke()
+  } else if (stroke.brush === 'magic') {
+    ctx.globalAlpha = 0.24
+    ctx.lineWidth = stroke.width * 1.65
+    drawBookStrokePath(ctx, stroke.points)
+    ctx.stroke()
+    ctx.globalAlpha = 0.94
+    ctx.lineWidth = stroke.width
+    drawBookStrokePath(ctx, stroke.points)
+    ctx.stroke()
+  } else {
+    ctx.globalAlpha = stroke.brush === 'crayon' ? 0.86 : 0.96
+    ctx.lineWidth = stroke.width
+    drawBookStrokePath(ctx, stroke.points)
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
+/**
+ * Render a `1200x760` Euclidean `BookPage` (backdrop, strokes, geometric shapes, watercolour stickers)
+ * cleanly inside `rect` with uniform aspect-preserving scaling.
+ */
+export function drawBookPage(
+  ctx: CanvasRenderingContext2D,
+  page: BookPage,
+  rect: ExportRect,
+  backdropImg: HTMLImageElement | null,
+  stickerImages: ReadonlyMap<DecorStickerKind, HTMLImageElement>,
+): void {
+  ctx.save()
+  roundedRectPath(ctx, rect.x, rect.y, rect.width, rect.height, 14)
+  ctx.clip()
+
+  const sx = rect.width / BOOK_PAGE_WIDTH
+  const sy = rect.height / BOOK_PAGE_HEIGHT
+  ctx.translate(rect.x, rect.y)
+  ctx.scale(sx, sy)
+
+  // 1. Backdrop
+  ctx.fillStyle = '#fffdf6'
+  ctx.fillRect(0, 0, BOOK_PAGE_WIDTH, BOOK_PAGE_HEIGHT)
+  if (backdropImg) {
+    ctx.save()
+    ctx.globalAlpha = page.backdrop === 'floral-frame' ? 1 : 0.34
+    ctx.drawImage(backdropImg, 0, 0, BOOK_PAGE_WIDTH, BOOK_PAGE_HEIGHT)
+    ctx.restore()
+  } else if (page.backdrop === 'dotted') {
+    ctx.fillStyle = '#d3c2a4'
+    for (let y = 16; y < BOOK_PAGE_HEIGHT; y += 32) {
+      for (let x = 16; x < BOOK_PAGE_WIDTH; x += 32) {
+        ctx.beginPath()
+        ctx.arc(x, y, 2.2, 0, Math.PI * 2)
+        ctx.fill()
+      }
+    }
+  }
+
+  // 2. Strokes
+  for (const stroke of page.strokes) {
+    drawBookStroke(ctx, stroke)
+  }
+
+  // 3. Shapes
+  for (const shape of page.shapes) {
+    drawBookShape(ctx, shape)
+  }
+
+  // 4. Stickers
+  for (const sticker of page.stickers) {
+    ctx.save()
+    ctx.translate(sticker.x, sticker.y)
+    ctx.rotate((sticker.rot * Math.PI) / 180)
+    ctx.scale(sticker.flipX ? -sticker.scale : sticker.scale, sticker.scale)
+    const img = stickerImages.get(sticker.kind)
+    if (img) {
+      ctx.drawImage(img, -56, -56, 112, 112)
+    } else {
+      ctx.scale(2, 2)
+      drawStickerVector(ctx, sticker.kind)
+    }
+    ctx.restore()
+  }
+
+  ctx.restore()
 }

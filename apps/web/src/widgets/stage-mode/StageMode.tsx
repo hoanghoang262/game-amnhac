@@ -1,6 +1,6 @@
 import { MAX_SCORE_BPM, MIN_SCORE_BPM } from '@vonhac/contracts'
 import { setBpm } from '@vonhac/core'
-import { type ReactNode, useEffect } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { commit, getEditor, useEditor } from '@/entities/score'
 import { setLiveBpm, setLoop, togglePlay, usePlayback } from '@/features/playback'
 import logo128 from '@/shared/assets/brand/logo-128.webp'
@@ -17,6 +17,36 @@ export interface StageModeProps {
   onClose: () => void
   scoreSlot: ReactNode
   pianoSlot: ReactNode
+  /** Optional read-only Art page renderer supplied by the page layer (zero widget->widget import). */
+  renderArtPage?: (pageId: string) => ReactNode
+}
+
+function PagerArrowSvg({ dir }: { dir: 'left' | 'right' }) {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d={dir === 'left' ? 'M10 3.5L5.5 8 10 12.5' : 'M6 3.5L10.5 8 6 12.5'}
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+function StageSpreadIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <path
+        d="M10 4.8C8.3 3.8 5.5 3.6 2.8 4.4v10.8c2.7-.8 5.5-.6 7.2.4 1.7-1 4.5-1.2 7.2-.4V4.4c-2.7-.8-5.5-.6-7.2.4z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <path d="M10 4.8v10.8" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  )
 }
 
 /**
@@ -35,11 +65,24 @@ export function StageMode({
   onClose,
   scoreSlot,
   pianoSlot,
+  renderArtPage,
 }: StageModeProps) {
   const title = useEditor((s) => s.score.title)
   const bpm = useEditor((s) => s.score.bpm)
+  const bookPages = useEditor((s) => s.score.bookPages)
   const playing = usePlayback((p) => p.playing)
   const loop = usePlayback((p) => p.loop)
+  const [stageSpread, setStageSpread] = useState(false)
+  const [artIdx, setArtIdx] = useState(0)
+
+  useEffect(() => {
+    if (bookPages.length === 0) {
+      setStageSpread(false)
+      setArtIdx(0)
+    } else if (artIdx >= bookPages.length) {
+      setArtIdx(bookPages.length - 1)
+    }
+  }, [bookPages.length, artIdx])
 
   useEffect(() => {
     if (!open) return
@@ -66,10 +109,15 @@ export function StageMode({
     setLiveBpm(nextBpm)
   }
 
+  const canSpread = bookPages.length > 0 && typeof renderArtPage === 'function'
+  const showSpread = canSpread && stageSpread
+  const activeArtPage = bookPages[Math.min(artIdx, Math.max(0, bookPages.length - 1))] ?? null
+
   return (
     <div
       className="stage-overlay"
       data-dark={dark ? 'true' : 'false'}
+      data-spread={showSpread ? 'true' : 'false'}
       role="dialog"
       aria-modal="true"
       aria-label={`Trình chiếu: ${title || 'Bài hát mới'}`}
@@ -91,6 +139,19 @@ export function StageMode({
           </div>
         </div>
         <div className="stage-top-pill">
+          {canSpread && (
+            <button
+              type="button"
+              className="stage-pill-btn"
+              data-stage-spread-toggle="true"
+              aria-pressed={showSpread}
+              onClick={() => setStageSpread((s) => !s)}
+            >
+              <StageSpreadIcon />
+              <span>Mở đôi 2 mặt (Tranh + Nhạc)</span>
+            </button>
+          )}
+
           <button
             type="button"
             className="stage-pill-btn"
@@ -110,7 +171,7 @@ export function StageMode({
                 disabled={page <= 0}
                 onClick={() => onPage(Math.max(0, page - 1))}
               >
-                ◀
+                <PagerArrowSvg dir="left" />
               </button>
               <span className="stage-page-num">
                 Trang {page + 1}/{pages}
@@ -122,7 +183,7 @@ export function StageMode({
                 disabled={page >= pages - 1}
                 onClick={() => onPage(Math.min(pages - 1, page + 1))}
               >
-                ▶
+                <PagerArrowSvg dir="right" />
               </button>
             </div>
           )}
@@ -134,7 +195,34 @@ export function StageMode({
         </div>
       </div>
 
-      <div className="stage-body">{scoreSlot}</div>
+      <div className="stage-body" data-spread={showSpread ? 'true' : 'false'}>
+        <div className="stage-score-pane">{scoreSlot}</div>
+        {showSpread && activeArtPage && renderArtPage && (
+          <div className="stage-art-pane" data-stage-art-pane="true">
+            {bookPages.length > 1 && (
+              <div
+                className="stage-art-picker"
+                role="tablist"
+                aria-label="Chọn trang vẽ trình chiếu"
+              >
+                {bookPages.map((bp, i) => (
+                  <button
+                    key={bp.id}
+                    type="button"
+                    role="tab"
+                    className="stage-art-chip"
+                    aria-selected={i === artIdx}
+                    onClick={() => setArtIdx(i)}
+                  >
+                    {bp.title || `Trang vẽ ${i + 1}`}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="stage-art-frame">{renderArtPage(activeArtPage.id)}</div>
+          </div>
+        )}
+      </div>
 
       <div className="stage-bottom">
         <div className="stage-piano-slim">{pianoSlot}</div>

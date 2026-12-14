@@ -1,10 +1,13 @@
-import type { Score } from '@vonhac/contracts'
+import { BOOK_PAGE_HEIGHT, BOOK_PAGE_WIDTH, type BookPage, type Score } from '@vonhac/contracts'
 import { showToast } from '@/shared/lib/toast'
 import {
+  drawBookPage,
   drawDecorStickers,
   drawDecorStrokes,
   drawSheetFooter,
   drawSheetFrame,
+  loadBookBackdropImage,
+  loadBookStickerImages,
   loadStickerImages,
 } from './drawDecor'
 import { computeExportLayout, exportFilename } from './layout'
@@ -55,8 +58,62 @@ function triggerDownload(url: string, filename: string): void {
   link.remove()
 }
 
+export interface ExportScoreOptions {
+  /** When provided, exports the active `1200x760` Art page instead of the music sheet. */
+  artPage?: BookPage | null
+}
+
 /**
- * Offline-only 2x HiDPI PNG exporter for the current score sheet.
+ * Offline-only 2x HiDPI PNG exporter for an active `1200x760` Creative Book Art page.
+ * Renders the storybook header, exact Euclidean backdrop/strokes/shapes/stickers, and school credit.
+ */
+export async function exportArtPageToPng(score: Score, artPage: BookPage): Promise<void> {
+  if (typeof document === 'undefined') {
+    showToast('Chưa thể xuất ảnh trang vẽ lúc này.', 2400)
+    return
+  }
+
+  try {
+    const layout = computeExportLayout(BOOK_PAGE_WIDTH, BOOK_PAGE_HEIGHT, 2)
+    const canvas = document.createElement('canvas')
+    canvas.width = layout.pixelWidth
+    canvas.height = layout.pixelHeight
+    const ctx = canvas.getContext('2d')
+    if (!ctx) {
+      showToast('Trình duyệt không hỗ trợ xuất ảnh PNG.', 2400)
+      return
+    }
+
+    ctx.scale(layout.scale, layout.scale)
+
+    const labeledScore: Score = {
+      ...score,
+      title: artPage.title ? `${score.title || 'Bài hát mới'} — ${artPage.title}` : score.title,
+    }
+    drawSheetFrame(ctx, layout, labeledScore)
+
+    const [backdropImg, stickerImages] = await Promise.all([
+      loadBookBackdropImage(artPage.backdrop),
+      loadBookStickerImages(artPage.stickers),
+    ])
+    drawBookPage(ctx, artPage, layout.scoreRect, backdropImg, stickerImages)
+    drawSheetFooter(ctx, layout, labeledScore)
+
+    const { url, revoke } = await canvasToPngUrl(canvas)
+    try {
+      triggerDownload(url, exportFilename(labeledScore.title))
+    } finally {
+      setTimeout(revoke, 1000)
+    }
+
+    showToast('Đã lưu ảnh trang vẽ!', 2400)
+  } catch {
+    showToast('Không thể lưu ảnh trang vẽ, vui lòng thử lại.', 2400)
+  }
+}
+
+/**
+ * Offline-only 2x HiDPI PNG exporter for the current score sheet (or active Art page).
  * Renders a warm cream storybook sheet with title header, theme frame, watercolor strokes,
  * stickers, and the serialized score SVG (with inlined computed styles) onto an HTML5 `<canvas>`,
  * downloads `<sanitized-title>.png`, and shows a friendly Vietnamese toast.
@@ -64,7 +121,12 @@ function triggerDownload(url: string, filename: string): void {
 export async function exportScoreToPng(
   svgElement: SVGSVGElement | null,
   score: Score,
+  opts?: ExportScoreOptions,
 ): Promise<void> {
+  if (opts?.artPage) {
+    await exportArtPageToPng(score, opts.artPage)
+    return
+  }
   if (!svgElement || typeof document === 'undefined' || typeof XMLSerializer === 'undefined') {
     showToast('Chưa thể xuất ảnh bài nhạc lúc này.', 2400)
     return
