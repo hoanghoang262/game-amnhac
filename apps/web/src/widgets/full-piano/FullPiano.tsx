@@ -1,5 +1,13 @@
 import type { PercId } from '@vonhac/contracts'
-import { MIDI_C4, noteColor, noteNameWithOctave } from '@vonhac/core'
+import {
+  buildPlayTimeline,
+  type LiveNoteEvent,
+  type LivePercEvent,
+  MIDI_C4,
+  noteColor,
+  noteNameWithOctave,
+  type ScoreLayout,
+} from '@vonhac/core'
 import {
   type CSSProperties,
   type ReactNode,
@@ -9,10 +17,29 @@ import {
   useRef,
   useState,
 } from 'react'
+import {
+  applyLiveMelodyRecording,
+  applyLivePercRecording,
+  type DraftTool,
+  deleteDraftTarget,
+  draftHasContent,
+  getInstrumentDraft,
+  redoDraft,
+  setDraftSurface,
+  stepWriteMidi,
+  stepWritePercHit,
+  undoDraft,
+  useInstrumentDraft,
+} from '@/entities/instrument-draft'
 import { ART } from '@/shared/assets/art'
-import { audio, previewPerc, type TimbreId, type Voice } from '@/shared/audio'
+import { audio, band, type PlayEvent, previewPerc, type TimbreId, type Voice } from '@/shared/audio'
+import { isTypingTarget, keyBelongsToTarget } from '@/shared/lib/keyboardTarget'
+import { showToast } from '@/shared/lib/toast'
+import { NoteGlyph } from '@/shared/ui'
 import { DanBauSurface } from './DanBauSurface'
 import { FluteSurface } from './FluteSurface'
+import { InstrumentScoreStage, type PaletteDragPreview } from './InstrumentScoreStage'
+import { InstrumentToolbar } from './InstrumentToolbar'
 import { InstrumentWheel } from './InstrumentWheel'
 import {
   clampFullStartOctave,
@@ -26,7 +53,6 @@ import {
   formatFullKeyLabel,
   formatKeyboardZoneRange,
   getPlaygroundInstrumentMeta,
-  isEditableTarget,
   type MelodicSurfaceId,
   midiToKeyCap,
   type PlaygroundInstrumentId,
@@ -35,8 +61,6 @@ import {
   shiftKeyboardFocus,
   sliceFullOctaveWindow,
 } from './keyboardMap'
-import { LiveBeatStage, type PercHitRecord } from './LiveBeatStage'
-import { type LiveNoteRecord, LiveStaff } from './LiveStaff'
 import { PercussionPads } from './PercussionPads'
 import { XylophoneSurface } from './XylophoneSurface'
 import './full-piano.css'
@@ -48,8 +72,6 @@ export interface FullPianoProps {
 }
 
 const ZOOMS: readonly FullOctaveZoom[] = [1, 2, 3]
-const MAX_RECENT_HITS = 6
-const MAX_RECENT_NOTES = 6
 
 const blackLeft = (whiteIndex: number, whiteCount: number) =>
   `calc(${((whiteIndex + 1) / whiteCount) * 100}% - var(--bw) / 2)`
@@ -107,15 +129,27 @@ function KeyCapIcon() {
 }
 
 /**
- * 5-Surface Multi-Instrument Playground ("Nhạc cụ", Mode 2).
- * Features 5 tactile instrument cards (Piano, Mộc cầm, Sáo trúc, Đàn bầu, Bộ gõ),
- * a responsive live feedback stage (LiveStaff for melodic instruments, LiveBeatStage for Bộ gõ),
- * and 5 authentic interactive bottom surfaces with multitouch + glissando + keyboard support.
+ * V9 5-Surface Multi-Instrument Score Playground ("Nhạc cụ", Mode 2).
+ * - Compact rotary InstrumentWheel + real engraved `InstrumentScoreStage` (`layoutScore`)
+ *   + `InstrumentToolbar` (2/4·3/4·4/4, clickable & draggable note palette,
+ *   `Ghi nốt | Thu theo tay | Dạo tự do`, playback, undo/redo/clear, and `<BridgeMenu />`).
+ * - Strictly isolated from `entities/score`: reads/writes ONLY `entities/instrument-draft`
+ *   (`vonhac:dan:nhap:v1`).
+ * - Bidirectional DOM-driven playback lighting across all 5 surfaces + staff playhead.
  */
-export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPianoProps) {
-  const [surface, setSurface] = useState<PlaygroundInstrumentId>(() =>
-    resolvePlaygroundInstrument(initialInstrument),
+export function FullPiano({ initialInstrument, onNotePress, onOpenCompose }: FullPianoProps) {
+  const draftScore = useInstrumentDraft((s) => s.score)
+  const storeSurface = useInstrumentDraft((s) => s.activeSurface)
+  const draftTool = useInstrumentDraft((s) => s.tool)
+  const eraseMode = useInstrumentDraft((s) => s.eraseMode)
+  const selection = useInstrumentDraft((s) => s.selection)
+  const playMode = useInstrumentDraft((s) => s.playMode)
+
+  const [surfaceOverride, setSurfaceOverride] = useState<PlaygroundInstrumentId | null>(() =>
+    initialInstrument !== undefined ? resolvePlaygroundInstrument(initialInstrument) : null,
   )
+  const surface = surfaceOverride ?? storeSurface
+
   const [zoom, setZoom] = useState<FullOctaveZoom>(2)
   const [startOctave, setStartOctave] = useState<number>(() => defaultFullStartOctave(2))
   const [keyFocusOctave, setKeyFocusOctave] = useState<number>(() => defaultFullStartOctave(2))
@@ -123,20 +157,39 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
   const [showKeyHints, setShowKeyHints] = useState(true)
   const [labelMode, setLabelMode] = useState<FullLabelMode>('solfege')
   const [activeMidis, setActiveMidis] = useState<number[]>([])
-  const [lastNote, setLastNote] = useState<LiveNoteRecord | null>(null)
-  const [recentNotes, setRecentNotes] = useState<LiveNoteRecord[]>([])
+  const [lastNote, setLastNote] = useState<{ midi: number; seq: number } | null>(null)
   const [activePercs, setActivePercs] = useState<PercId[]>([])
-  const [lastHit, setLastHit] = useState<PercHitRecord | null>(null)
-  const [recentHits, setRecentHits] = useState<PercHitRecord[]>([])
+  const [playing, setPlaying] = useState(false)
+  const [isLiveRecording, setIsLiveRecording] = useState(false)
+  const [dragPreview, setDragPreview] = useState<PaletteDragPreview | null>(null)
 
+  const rootRef = useRef<HTMLDivElement>(null)
   const surfaceRef = useRef<HTMLDivElement>(null)
+  const svgRef = useRef<SVGSVGElement | null>(null)
+  const layoutRef = useRef<ScoreLayout | null>(null)
+  const dropHandlerRef = useRef<
+    ((clientX: number, clientY: number, item: DraftTool) => boolean) | null
+  >(null)
+
   const seqRef = useRef(0)
-  const percSeqRef = useRef(0)
   const percHeldRef = useRef(new Map<string, PercId>())
   const percCountsRef = useRef(new Map<PercId, number>())
 
+  // Live capture buffers (performance.now timestamps -> Ring-0 quantize on stop)
+  const liveRecActiveRef = useRef(false)
+  const liveOriginMsRef = useRef<number | null>(null)
+  const liveOpenNotesRef = useRef(new Map<string, { midi: number; onMs: number }>())
+  const liveNotesBufRef = useRef<LiveNoteEvent[]>([])
+  const livePercBufRef = useRef(new Map<PercId, LivePercEvent[]>())
+
+  // DOM playback lighting counts (zero React re-renders per note!)
+  const litMidiCountsRef = useRef(new Map<number, number>())
+  const litPercCountsRef = useRef(new Map<PercId, number>())
+
   const surfaceIdRef = useRef(surface)
   surfaceIdRef.current = surface
+  const playModeRef = useRef(playMode)
+  playModeRef.current = playMode
   const sustainRef = useRef(sustain)
   sustainRef.current = sustain
   const startOctaveRef = useRef(startOctave)
@@ -147,6 +200,14 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
   zoomRef.current = zoom
   const onNotePressRef = useRef(onNotePress)
   onNotePressRef.current = onNotePress
+
+  // Sync optional `initialInstrument` prop into store on mount in browser
+  useEffect(() => {
+    if (initialInstrument !== undefined) {
+      setDraftSurface(resolvePlaygroundInstrument(initialInstrument))
+      setSurfaceOverride(null)
+    }
+  }, [initialInstrument])
 
   const isPercussion = surface === 'percussion'
   const currentMeta = getPlaygroundInstrumentMeta(surface)
@@ -160,10 +221,257 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
     audio.setSustain(sustain)
   }, [sustain])
 
+  // Clear all DOM playback lighting & playhead safely
+  const clearPlaybackDom = useCallback(() => {
+    litMidiCountsRef.current.clear()
+    litPercCountsRef.current.clear()
+    const root = rootRef.current
+    if (root) {
+      for (const el of root.querySelectorAll<HTMLElement>('[data-lit="true"]')) {
+        el.removeAttribute('data-lit')
+      }
+    }
+    const svg = svgRef.current
+    if (svg) {
+      for (const el of svg.querySelectorAll<SVGElement>('[data-playing="true"]')) {
+        el.removeAttribute('data-playing')
+      }
+      const line = svg.querySelector<SVGLineElement>('[data-playhead="true"]')
+      if (line) line.setAttribute('opacity', '0')
+    }
+  }, [])
+
+  const stopDraftPlayback = useCallback(() => {
+    band.stop()
+    clearPlaybackDom()
+    setPlaying(false)
+  }, [clearPlaybackDom])
+
+  // Stop audio & sustain cleanly on unmount (C1.6)
   useEffect(() => {
     return () => {
+      band.stop()
       audio.setSustain(false)
     }
+  }, [])
+
+  // ---- Live recording flush & toggle ----
+  const flushAndStopLiveRecording = useCallback(() => {
+    if (!liveRecActiveRef.current) return
+    const now = performance.now()
+    for (const [src, open] of liveOpenNotesRef.current) {
+      liveNotesBufRef.current.push({
+        midi: open.midi,
+        onMs: open.onMs,
+        offMs: Math.max(open.onMs + 60, now),
+      })
+      liveOpenNotesRef.current.delete(src)
+    }
+    const origin = liveOriginMsRef.current ?? now
+    const notes = liveNotesBufRef.current
+    const percs = livePercBufRef.current
+
+    liveRecActiveRef.current = false
+    liveOriginMsRef.current = null
+    liveNotesBufRef.current = []
+    livePercBufRef.current = new Map()
+    setIsLiveRecording(false)
+
+    let wrote = false
+    if (notes.length > 0) {
+      wrote = applyLiveMelodyRecording(notes, origin) || wrote
+    }
+    if (percs.size > 0) {
+      wrote = applyLivePercRecording(percs, origin) || wrote
+    }
+    if (wrote) {
+      showToast('Đã ghi bản thu theo tay lên khuông nhạc!', 2000)
+    }
+  }, [])
+
+  const startLiveRecording = useCallback(() => {
+    stopDraftPlayback()
+    liveOpenNotesRef.current.clear()
+    liveNotesBufRef.current = []
+    livePercBufRef.current = new Map()
+    liveOriginMsRef.current = null
+    liveRecActiveRef.current = true
+    setIsLiveRecording(true)
+  }, [stopDraftPlayback])
+
+  const handleToggleLiveRecord = useCallback(() => {
+    if (liveRecActiveRef.current) {
+      flushAndStopLiveRecording()
+    } else {
+      startLiveRecording()
+    }
+  }, [flushAndStopLiveRecording, startLiveRecording])
+
+  // Leaving 'live' mode automatically finalizes any active live recording
+  useEffect(() => {
+    if (playMode !== 'live' && liveRecActiveRef.current) {
+      flushAndStopLiveRecording()
+    }
+  }, [playMode, flushAndStopLiveRecording])
+
+  // ---- Bidirectional Draft Playback (C1.6 — zero React re-renders per note!) ----
+  const toggleDraftPlayback = useCallback(() => {
+    if (band.playing) {
+      stopDraftPlayback()
+      return
+    }
+    if (liveRecActiveRef.current) {
+      flushAndStopLiveRecording()
+    }
+    const currentScore = getInstrumentDraft().score
+    if (!draftHasContent(currentScore)) {
+      showToast('Bản nháp đang trống — hãy chơi vài nốt trước', 1800)
+      return
+    }
+    void audio.unlock()
+    const tl = buildPlayTimeline(currentScore, currentScore.bpm)
+    if (tl.totalTicks <= 0) return
+
+    clearPlaybackDom()
+    setPlaying(true)
+
+    const updatePlayhead = (ev: PlayEvent) => {
+      const svg = svgRef.current
+      const lay = layoutRef.current
+      if (!svg || !lay) return
+      const line = svg.querySelector<SVGLineElement>('[data-playhead="true"]')
+      if (!line) return
+      let targetX: number | null = null
+      let y1 = 0
+      let y2 = 0
+      for (const sys of lay.systems) {
+        if (ev.track === 'melody' && !lay.melodyHidden) {
+          const n = sys.notes.find((it) => it.bar === ev.bar && it.index === ev.index)
+          if (n) {
+            targetX = n.x
+            y1 = sys.staff.topY - 10
+            y2 = sys.staff.bottomY + 14
+            break
+          }
+        }
+        if (ev.perc && lay.melodyHidden) {
+          const h = sys.hits.find(
+            (it) => it.rowId === ev.track && it.bar === ev.bar && it.index === ev.index,
+          )
+          if (h) {
+            const row = sys.rhythmRows.find((r) => r.rowId === ev.track)
+            targetX = h.x
+            y1 = (row?.top ?? sys.y) + 6
+            y2 = (row ? row.top + row.height : sys.y + sys.height) - 6
+            break
+          }
+        }
+      }
+      if (targetX !== null) {
+        line.setAttribute('x1', String(targetX))
+        line.setAttribute('x2', String(targetX))
+        line.setAttribute('y1', String(y1))
+        line.setAttribute('y2', String(y2))
+        line.setAttribute('opacity', '1')
+      }
+    }
+
+    const setDomLit = (selector: string, lit: boolean) => {
+      const root = rootRef.current
+      if (!root) return
+      for (const el of root.querySelectorAll<HTMLElement>(selector)) {
+        if (lit) el.dataset.lit = 'true'
+        else el.removeAttribute('data-lit')
+      }
+    }
+
+    const setStaffItemPlaying = (ev: PlayEvent, active: boolean) => {
+      const svg = svgRef.current
+      if (!svg) return
+      const sel =
+        ev.track === 'melody'
+          ? `[data-draft-note="${ev.bar}:${ev.index}"]`
+          : ev.perc
+            ? `[data-draft-hit="${ev.track}:${ev.bar}:${ev.index}"]`
+            : null
+      if (!sel) return
+      const el = svg.querySelector<SVGElement>(sel)
+      if (!el) return
+      if (active) el.dataset.playing = 'true'
+      else el.removeAttribute('data-playing')
+    }
+
+    const trackSettings: Record<string, { instrument?: TimbreId; volume?: number }> = {
+      melody: {
+        instrument: currentScore.melody.instrument,
+        volume: currentScore.volumes.melody,
+      },
+    }
+    for (const em of currentScore.extraMelodies) {
+      trackSettings[em.id] = {
+        instrument: em.instrument,
+        volume: currentScore.volumes.rows[em.id] ?? 0.8,
+      }
+    }
+    for (const r of currentScore.rhythm) {
+      trackSettings[r.id] = {
+        volume: currentScore.volumes.rows[r.id] ?? 0.8,
+      }
+    }
+
+    band.play({
+      events: tl.events,
+      bpm: currentScore.bpm,
+      totalTicks: tl.totalTicks,
+      tracks: trackSettings,
+      onEvent: (ev) => {
+        if (ev.midi !== null && !ev.rest) {
+          const nextCount = (litMidiCountsRef.current.get(ev.midi) ?? 0) + 1
+          litMidiCountsRef.current.set(ev.midi, nextCount)
+          setDomLit(`[data-midi="${ev.midi}"]`, true)
+        }
+        if (ev.perc && !ev.rest) {
+          const nextCount = (litPercCountsRef.current.get(ev.perc) ?? 0) + 1
+          litPercCountsRef.current.set(ev.perc, nextCount)
+          setDomLit(`[data-perc="${ev.perc}"]`, true)
+        }
+        setStaffItemPlaying(ev, true)
+        updatePlayhead(ev)
+      },
+      onEventEnd: (ev) => {
+        if (ev.midi !== null && !ev.rest) {
+          const nextCount = Math.max(0, (litMidiCountsRef.current.get(ev.midi) ?? 1) - 1)
+          if (nextCount === 0) {
+            litMidiCountsRef.current.delete(ev.midi)
+            setDomLit(`[data-midi="${ev.midi}"]`, false)
+          } else {
+            litMidiCountsRef.current.set(ev.midi, nextCount)
+          }
+        }
+        if (ev.perc && !ev.rest) {
+          const nextCount = Math.max(0, (litPercCountsRef.current.get(ev.perc) ?? 1) - 1)
+          if (nextCount === 0) {
+            litPercCountsRef.current.delete(ev.perc)
+            setDomLit(`[data-perc="${ev.perc}"]`, false)
+          } else {
+            litPercCountsRef.current.set(ev.perc, nextCount)
+          }
+        }
+        setStaffItemPlaying(ev, false)
+      },
+      onEnd: () => {
+        clearPlaybackDom()
+        setPlaying(false)
+      },
+    })
+  }, [clearPlaybackDom, flushAndStopLiveRecording, stopDraftPlayback])
+
+  const handleLayoutChange = useCallback((lay: ScoreLayout) => {
+    layoutRef.current = lay
+  }, [])
+
+  const handlePaletteDrop = useCallback((clientX: number, clientY: number, item: DraftTool) => {
+    return dropHandlerRef.current?.(clientX, clientY, item) ?? false
   }, [])
 
   const handleZoomChange = (nextZoom: FullOctaveZoom) => {
@@ -211,14 +519,23 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
       const counts = percCountsRef.current
       counts.set(id, (counts.get(id) ?? 0) + 1)
       syncActivePercs()
-
-      percSeqRef.current += 1
-      const record: PercHitRecord = { id, seq: percSeqRef.current }
-      setLastHit(record)
-      setRecentHits((prev) => [...prev.slice(-(MAX_RECENT_HITS - 1)), record])
       previewPerc(id, true)
+
+      const mode = playModeRef.current
+      if (mode === 'step') {
+        stepWritePercHit(id)
+      } else if (mode === 'live') {
+        if (!liveRecActiveRef.current) {
+          startLiveRecording()
+        }
+        const now = performance.now()
+        if (liveOriginMsRef.current === null) liveOriginMsRef.current = now
+        const list = livePercBufRef.current.get(id) ?? []
+        list.push({ onMs: now })
+        livePercBufRef.current.set(id, list)
+      }
     },
-    [syncActivePercs],
+    [startLiveRecording, syncActivePercs],
   )
 
   const releasePerc = useCallback(
@@ -237,8 +554,8 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
   )
 
   const handleInstrumentPick = (next: PlaygroundInstrumentId) => {
-    setSurface(next)
-    // Crisp tactile wheel-detent click + joyful instrument preview chime (100% offline Web Audio)
+    setSurfaceOverride(null)
+    setDraftSurface(next)
     previewPerc('thanh-phach', false)
     if (next === 'percussion') {
       previewPerc('trong', true)
@@ -253,7 +570,69 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
     })
   }
 
-  // Melodic surfaces: multitouch pointer + glissando + computer keyboard (A–L / W–P / Z–X)
+  // Mode-scoped shortcuts for Nhạc cụ (Space, Ctrl+Z/Y, Delete/Backspace) using shared keyboardTarget guards (C1.5 + A6)
+  useEffect(() => {
+    let lastPointer = Number.NEGATIVE_INFINITY
+    let lastPointerTarget: EventTarget | null = null
+    let pointerFocused: EventTarget | null = null
+
+    const onPointer = (e: PointerEvent) => {
+      lastPointer = performance.now()
+      lastPointerTarget = e.target
+    }
+    const onFocus = (e: FocusEvent) => {
+      const target = e.target as Node | null
+      const ptr = lastPointerTarget as Node | null
+      const sameControl =
+        target !== null && ptr !== null && (target === ptr || target.contains(ptr))
+      pointerFocused = performance.now() - lastPointer < 800 && sameControl ? e.target : null
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isTypingTarget(e.target) || e.altKey) return
+      if (keyBelongsToTarget(e.target, e.key, pointerFocused === e.target)) return
+      const mod = e.ctrlKey || e.metaKey
+      const k = e.key
+
+      if (mod) {
+        if (k === 'z' || k === 'Z') {
+          e.preventDefault()
+          if (e.shiftKey) redoDraft()
+          else undoDraft()
+          return
+        }
+        if (k === 'y' || k === 'Y') {
+          e.preventDefault()
+          redoDraft()
+          return
+        }
+        return
+      }
+
+      if (k === ' ' || e.code === 'Space') {
+        e.preventDefault()
+        ;(document.activeElement as HTMLElement | null)?.blur?.()
+        toggleDraftPlayback()
+        return
+      }
+
+      if (k === 'Delete' || k === 'Backspace') {
+        e.preventDefault()
+        deleteDraftTarget()
+      }
+    }
+
+    window.addEventListener('pointerdown', onPointer, true)
+    window.addEventListener('focusin', onFocus, true)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('pointerdown', onPointer, true)
+      window.removeEventListener('focusin', onFocus, true)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [toggleDraftPlayback])
+
+  // Melodic surfaces: multitouch pointer + glissando + computer keyboard (A..' / W..P / Z-X)
   useEffect(() => {
     if (surface === 'percussion') return
     const keysEl = surfaceRef.current
@@ -278,14 +657,24 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
       paintKey(midi, true)
       syncActiveList(midiCounts)
       seqRef.current += 1
-      const record: LiveNoteRecord = { midi, seq: seqRef.current }
-      setLastNote(record)
-      setRecentNotes((prev) => [...prev.slice(-(MAX_RECENT_NOTES - 1)), record])
+      setLastNote({ midi, seq: seqRef.current })
 
       const timbre = surfaceIdRef.current as MelodicSurfaceId
       const voice = audio.playNote(timbre, midi, { sustain: sustainRef.current })
       if (voice) heldVoices.set(source, voice)
       onNotePressRef.current?.(midi)
+
+      const mode = playModeRef.current
+      if (mode === 'step') {
+        stepWriteMidi(midi)
+      } else if (mode === 'live') {
+        if (!liveRecActiveRef.current) {
+          startLiveRecording()
+        }
+        const now = performance.now()
+        if (liveOriginMsRef.current === null) liveOriginMsRef.current = now
+        liveOpenNotesRef.current.set(source, { midi, onMs: now })
+      }
     }
 
     const release = (source: string) => {
@@ -296,6 +685,16 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
       if (voice) {
         heldVoices.delete(source)
         voice.release()
+      }
+      const openLive = liveOpenNotesRef.current.get(source)
+      if (openLive) {
+        liveOpenNotesRef.current.delete(source)
+        const now = performance.now()
+        liveNotesBufRef.current.push({
+          midi: openLive.midi,
+          onMs: openLive.onMs,
+          offMs: Math.max(openLive.onMs + 50, now),
+        })
       }
       const next = Math.max(0, (midiCounts.get(midi) ?? 1) - 1)
       if (next === 0) {
@@ -348,7 +747,7 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
     const onPointerEnd = (e: PointerEvent) => release(`p${e.pointerId}`)
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || isEditableTarget(e.target)) return
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return
       const shift = codeToOctaveShift(e.code)
       if (shift !== null) {
         e.preventDefault()
@@ -394,14 +793,14 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
       window.removeEventListener('blur', releaseAll)
       releaseAll()
     }
-  }, [surface, syncActiveList])
+  }, [surface, startLiveRecording, syncActiveList])
 
   // Percussion surface: computer keyboard keys 1–7 (Digit1..Digit7 & Numpad1..Numpad7)
   useEffect(() => {
     if (surface !== 'percussion') return
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || isEditableTarget(e.target)) return
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return
       const percId = codeToPercId(e.code)
       if (!percId) return
       e.preventDefault()
@@ -427,16 +826,6 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
       releaseAllPercs()
     }
   }, [surface, pressPerc, releasePerc])
-
-  const clearRecentNotes = useCallback(() => {
-    setRecentNotes([])
-    setLastNote(null)
-  }, [])
-
-  const clearRecentHits = useCallback(() => {
-    setRecentHits([])
-    setLastHit(null)
-  }, [])
 
   const woodStyle = {
     ['--fp-wood-img' as string]: `url(${ART.wood})`,
@@ -526,34 +915,49 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
 
   return (
     <div
+      ref={rootRef}
       className="full-piano"
       data-zoom={zoom}
       data-active-surface={surface}
       data-focus-octave={keyFocusOctave}
       data-key-hints={showKeyHints ? 'on' : 'off'}
+      data-playing={playing ? 'true' : 'false'}
       style={woodStyle}
     >
-      {/* Top Stage Row: Rotary Instrument Wheel (Left) + Live Staff / Live Beat Card (Right) */}
+      {/* Top Stage Row: Compact Rotary Instrument Wheel (Left) + Real Engraved Score Stage (Right) */}
       <div className="fp-stage-row">
         <InstrumentWheel activeInstrument={surface} onSelect={handleInstrumentPick} />
 
-        {isPercussion ? (
-          <LiveBeatStage
-            lastHit={lastHit}
-            activePercs={activePercs}
-            recentHits={recentHits}
-            onClearRecent={clearRecentHits}
+        <section
+          className="fp-score-card"
+          data-instrument-score-stage="true"
+          aria-label="Khuông nhạc bản nháp"
+        >
+          <InstrumentToolbar
+            playing={playing}
+            onTogglePlay={toggleDraftPlayback}
+            isLiveRecording={isLiveRecording}
+            onToggleLiveRecord={handleToggleLiveRecord}
+            onOpenCompose={onOpenCompose}
+            onDragPreviewChange={setDragPreview}
+            onPaletteDrop={handlePaletteDrop}
           />
-        ) : (
-          <LiveStaff
-            activeMidis={activeMidis}
-            lastNote={lastNote}
-            recentNotes={recentNotes}
-            onClearRecent={clearRecentNotes}
+          <InstrumentScoreStage
+            score={draftScore}
+            activeSurface={surface}
+            tool={draftTool}
+            eraseMode={eraseMode}
+            selection={selection}
             labelMode={labelMode}
             emptyPrompt={currentMeta.emptyPrompt}
+            isLiveRecording={isLiveRecording}
+            onStopLiveRecording={flushAndStopLiveRecording}
+            dragPreview={dragPreview}
+            svgRef={svgRef}
+            onLayoutChange={handleLayoutChange}
+            dropHandlerRef={dropHandlerRef}
           />
-        )}
+        </section>
       </div>
 
       {/* Bottom Authentic Playable Instrument Surface with Bezel-Embedded Controls */}
@@ -689,6 +1093,23 @@ export function FullPiano({ initialInstrument = 'piano', onNotePress }: FullPian
           onPadPress={pressPerc}
           onPadRelease={releasePerc}
         />
+      )}
+
+      {/* Floating pointer drag-and-drop badge from note palette */}
+      {dragPreview && (
+        <div
+          className="fp-drag-ghost"
+          aria-hidden="true"
+          style={{
+            transform: `translate3d(${dragPreview.clientX - 20}px, ${dragPreview.clientY - 24}px, 0)`,
+          }}
+        >
+          <NoteGlyph
+            d={dragPreview.dot ? (dragPreview.base * 3) / 2 : dragPreview.base}
+            rest={dragPreview.rest}
+            size={24}
+          />
+        </div>
       )}
     </div>
   )

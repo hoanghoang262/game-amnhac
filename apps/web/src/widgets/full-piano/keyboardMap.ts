@@ -1,4 +1,4 @@
-import type { PercId } from '@vonhac/contracts'
+import type { DraftSurface, MelodyInstrument, PercId } from '@vonhac/contracts'
 import {
   isBlackKey,
   keyToMidi,
@@ -20,8 +20,8 @@ import type { InstrumentArtId } from '@/shared/ui'
 
 export type FullOctaveZoom = 1 | 2 | 3
 export type FullLabelMode = 'solfege' | 'letter'
-export type MelodicSurfaceId = 'piano' | 'xylophone' | 'sao' | 'dan-bau'
-export type PlaygroundInstrumentId = MelodicSurfaceId | 'percussion'
+export type MelodicSurfaceId = MelodyInstrument
+export type PlaygroundInstrumentId = DraftSurface
 
 export interface PlaygroundInstrumentMeta {
   readonly id: PlaygroundInstrumentId
