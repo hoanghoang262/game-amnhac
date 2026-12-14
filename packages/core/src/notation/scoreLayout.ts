@@ -1,5 +1,8 @@
 import {
+  type AccidentalKind,
   barCapacity,
+  type ColumnGrid,
+  type KeySig,
   MAX_PITCH,
   type MelodyInstrument,
   type MelodyTrack,
@@ -16,8 +19,11 @@ import {
   barStartTick,
   capacityOf,
   hasPickup,
+  keyAccidental,
   keySignatureGlyphs,
   nextNoteRefInBars,
+  noteAccidentalSemitones,
+  noteSoundingMidi,
   startTicks,
   ticksUsed,
 } from '../score/model'
@@ -110,6 +116,15 @@ export interface ScoreLayoutOptions {
    * the score.
    */
   focusTrackId?: string
+  /**
+   * Optional Master Column Grid density (`3` or `4` normal bars per system): aligns vertical
+   * barlines to 0.00px across all systems with page-wide dense-bar fallback (`4 -> 3 -> 2`).
+   */
+  masterColumns?: ColumnGrid
+  /**
+   * Configurable tap hit-test pitch clamp (defaults to `{ min: MIN_PITCH (57), max: MAX_PITCH (79) }`).
+   */
+  tapPitchRange?: { min: number; max: number }
 }
 
 export type HeadKind = 'filled' | 'open' | 'whole'
@@ -143,9 +158,13 @@ export interface ScoreNoteLayout extends ItemBase {
   step: number | null
   /** y of each ledger line, ordered outward from the staff. */
   ledgers: number[]
-  /** Tied to the note at the very next tick with the same pitch (a tie is drawn). */
+  /** Tied to the note at the very next tick with the same sounding pitch (a tie is drawn). */
   tied: boolean
   lyric: (string | null)[]
+  /** Displayed accidental glyph (present only when an accidental is drawn for this note). */
+  accidental?: AccidentalKind
+  /** Center x of the displayed accidental glyph (present only when `accidental` is set). */
+  accidentalX?: number
 }
 export interface ScoreHitLayout extends ItemBase {
   rowId: string
@@ -302,6 +321,126 @@ export interface ScoreLayout {
   pages: ScorePageLayout[]
   /** Every bar by score bar index. */
   bars: ScoreBarLayout[]
+  /** Custom tap hit-test pitch clamp when passed via `ScoreLayoutOptions.tapPitchRange`. */
+  tapPitchRange?: { min: number; max: number }
+}
+
+// ---- accidentals (A3) ----
+
+function kindForAlt(alt: -1 | 0 | 1): AccidentalKind {
+  return alt === 1 ? 'sharp' : alt === -1 ? 'flat' : 'natural'
+}
+
+/**
+ * Pure per-bar accidental display solver (A3):
+ * - Seeds each staff step from `keyAccidental(key, midi)`.
+ * - Cross-bar tie continuation at index 0 (`tiedInSoundingMidi === noteSoundingMidi(notes[0], key, 0)`)
+ *   hides its glyph WITHOUT updating `activeAlterationByStep`, so a subsequent re-struck note in
+ *   the same bar (`F#~ | F# F#`) shows its accidental cleanly.
+ * - Intra-bar tie continuations likewise hide their glyph.
+ * - Any note whose sounding alteration differs from the bar's active alteration for its step shows
+ *   its glyph (`'sharp' | 'flat' | 'natural'`) and updates the bar's active state for that step.
+ */
+export function displayAccidentals(
+  notes: readonly ScoreNote[],
+  key: KeySig,
+  tiedInSoundingMidi: number | null = null,
+): (AccidentalKind | null)[] {
+  const activeByStep = new Map<number, -1 | 0 | 1>()
+  const out: (AccidentalKind | null)[] = []
+
+  for (let i = 0; i < notes.length; i++) {
+    const n = notes[i] as ScoreNote
+    if (n.p === null) {
+      out.push(null)
+      continue
+    }
+    const step = midiToStep(n.p)
+    if (step === null) {
+      out.push(null)
+      continue
+    }
+    const sounding = noteSoundingMidi(n, key, 0)
+    const desiredAlt = noteAccidentalSemitones(n, key)
+
+    if (i === 0 && tiedInSoundingMidi !== null && sounding === tiedInSoundingMidi) {
+      out.push(null)
+      continue
+    }
+    if (i > 0) {
+      const prev = notes[i - 1] as ScoreNote
+      if (prev.tie && noteSoundingMidi(prev, key, 0) === sounding) {
+        out.push(null)
+        continue
+      }
+    }
+
+    const active = activeByStep.get(step) ?? keyAccidental(key, n.p)
+    if (desiredAlt !== active) {
+      out.push(kindForAlt(desiredAlt))
+      activeByStep.set(step, desiredAlt)
+    } else {
+      out.push(null)
+    }
+  }
+  return out
+}
+
+function tiedInMidiOf(score: Score, trackBars: readonly ScoreNote[][], bar: number): number | null {
+  if (bar <= 0) return null
+  const prevBar = trackBars[bar - 1]
+  if (!prevBar || prevBar.length === 0) return null
+  const prevLast = prevBar[prevBar.length - 1]
+  if (!prevLast?.tie) return null
+  if (ticksUsed(prevBar) !== capacityOf(score, bar - 1)) return null
+  return noteSoundingMidi(prevLast, score.key, 0)
+}
+
+function pitchStepExtent(tracks: readonly MelodyTrack[]): { minStep: number; maxStep: number } {
+  let minStep = 0
+  let maxStep = 8
+  for (const t of tracks) {
+    for (const bar of t.bars) {
+      for (const n of bar) {
+        if (n.p === null) continue
+        const s = midiToStep(n.p)
+        if (s === null) continue
+        if (s < minStep) minStep = s
+        if (s > maxStep) maxStep = s
+      }
+    }
+  }
+  return { minStep, maxStep }
+}
+
+/**
+ * Score-level pitch-extent dynamic padding (C3.1 + A2):
+ * - Floored at `m.topPad` and `m.bottomPad`, so `57..79` (`step -4..9`) scores stay byte-identical.
+ * - For `maxStep > 9` (`A5..C6`), grows `topPad` cleanly above upper ledger lines.
+ * - For `minStep < -4` (`C3..G3`), derives `bottomPad` from the same lowest-ink + solfège-pill
+ *   clearance math as `computeSolfegeY` when `score.showNoteNames` is enabled.
+ */
+function applyPitchExtentPads(
+  m: ScoreMetrics,
+  score: Pick<Score, 'showNoteNames'>,
+  extent: { minStep: number; maxStep: number },
+): ScoreMetrics {
+  if (extent.minStep >= -4 && extent.maxStep <= 9) return m
+  let topPad = m.topPad
+  let bottomPad = m.bottomPad
+  if (extent.maxStep > 9) {
+    topPad = Math.max(topPad, (extent.maxStep - 8) * 0.5 * m.gap + m.gap * 1.65)
+  }
+  if (extent.minStep < -4) {
+    const lowestInkOffset = -extent.minStep * 0.5 * m.gap + m.headRy
+    if (score.showNoteNames) {
+      const solfegeYOffset = Math.max(m.gap * 1.95, lowestInkOffset + m.gap * 0.95)
+      bottomPad = Math.max(bottomPad, solfegeYOffset + m.gap * 1.15)
+    } else {
+      bottomPad = Math.max(bottomPad, lowestInkOffset + m.gap * 0.85)
+    }
+  }
+  return topPad === m.topPad && bottomPad === m.bottomPad ? m : { ...m, topPad, bottomPad }
 }
 
 // ---- beaming ----
@@ -492,11 +631,13 @@ function systemHeightOf(
 
 interface BarColumns {
   starts: number[]
+  /** Reserved accidental pre-width before each column (0 when no accidental is displayed). */
+  pre: number[]
   /** Natural width of the column that starts at `starts[i]`. */
   widths: number[]
   contentEnd: number
   tailW: number
-  /** Content (columns + tail), without bar padding. */
+  /** Content (pre + columns + tail), without bar padding. */
   natural: number
 }
 
@@ -515,24 +656,27 @@ function barColumns(
   includeLyrics: boolean,
 ): BarColumns {
   const cap = capacityOf(score, bar)
-  const col = new Map<number, { d: number; text: number }>()
-  const add = (tick: number, d: number, text: number) => {
+  const col = new Map<number, { d: number; text: number; pre: number }>()
+  const add = (tick: number, d: number, text: number, pre = 0) => {
     const c = col.get(tick)
     if (c) {
       c.d = Math.min(c.d, d)
       c.text = Math.max(c.text, text)
-    } else col.set(tick, { d, text })
+      c.pre = Math.max(c.pre, pre)
+    } else col.set(tick, { d, text, pre })
   }
   visibleMelodies.forEach((track, ti) => {
     const notes = track.bars[bar] ?? []
     const ns = startTicks(notes)
+    const accs = displayAccidentals(notes, score.key, tiedInMidiOf(score, track.bars, bar))
     notes.forEach((n, i) => {
       let w = 0
       if (includeLyrics && ti === 0) {
         for (const t of n.lyric ?? [])
           if (t) w = Math.max(w, textWidth(t, m.lyricFontPx) + m.gap * 0.5)
       }
-      add(ns[i] as number, n.d, w)
+      const preW = accs[i] !== null ? m.gap * 1.1 : 0
+      add(ns[i] as number, n.d, w, preW)
     })
   })
   for (const row of score.rhythm) {
@@ -544,6 +688,7 @@ function barColumns(
     })
   }
   const starts = [...col.keys()].sort((a, b) => a - b)
+  const pre = starts.map((s) => (col.get(s) as { pre: number }).pre)
   // Text is centred under its column, so two neighbours need half of each width between them.
   const widths = starts.map((s, i) => {
     const c = col.get(s) as { d: number; text: number }
@@ -555,8 +700,8 @@ function barColumns(
   for (const s of starts) contentEnd = Math.max(contentEnd, s + (col.get(s) as { d: number }).d)
   contentEnd = Math.min(contentEnd, cap)
   const tailW = ((cap - contentEnd) * m.minCol) / 2 / 4 + (starts.length === 0 ? m.minCol * 0.5 : 0)
-  const natural = widths.reduce((a, b) => a + b, 0) + tailW
-  return { starts, widths, contentEnd, tailW, natural }
+  const natural = widths.reduce((a, b) => a + b, 0) + pre.reduce((a, b) => a + b, 0) + tailW
+  return { starts, pre, widths, contentEnd, tailW, natural }
 }
 
 function knotsOf(c: BarColumns, cap: number, f: number): { tick: number; x: number }[] {
@@ -564,6 +709,8 @@ function knotsOf(c: BarColumns, cap: number, f: number): { tick: number; x: numb
   let x = 0
   if (c.starts.length === 0 || (c.starts[0] as number) > 0) k.push({ tick: 0, x: 0 })
   c.starts.forEach((s, i) => {
+    const preW = c.pre[i] ?? 0
+    if (preW > 0) x += preW * f
     k.push({ tick: s, x })
     x += (c.widths[i] as number) * f
   })
@@ -644,8 +791,13 @@ export function layoutScore(score: Score, opts: ScoreLayoutOptions): ScoreLayout
   const lanes = hidden || !score.showLyrics || !primaryHasLyrics ? 0 : score.verses
   const rows = score.rhythm.length
   const extraCount = visibleExtraTracks.length
+  const visibleMelodies: readonly MelodyTrack[] = hidden
+    ? []
+    : [primaryTrack, ...visibleExtraTracks]
+  const stepExtent = pitchStepExtent(visibleMelodies)
   if (opts.height !== undefined) {
-    const unit = systemHeightOf(scoreMetrics(1, opts.metrics), lanes, rows, hidden, extraCount)
+    const unitMetrics = applyPitchExtentPads(scoreMetrics(1, opts.metrics), score, stepExtent)
+    const unit = systemHeightOf(unitMetrics, lanes, rows, hidden, extraCount)
     if (continuous) {
       if (opts.gap === undefined) {
         const g = Math.min(20, opts.height / (2.5 * unit))
@@ -660,40 +812,72 @@ export function layoutScore(score: Score, opts: ScoreLayoutOptions): ScoreLayout
       }
     } else perPage = Math.max(1, Math.min(perPage, Math.floor(opts.height / (unit * gap))))
   }
-  const m = scoreMetrics(gap, opts.metrics)
+  const m = applyPitchExtentPads(scoreMetrics(gap, opts.metrics), score, stepExtent)
   const pickup = hasPickup(score) ? score.pickupTicks : 0
   const total = barCount(score)
-  const visibleMelodies: readonly MelodyTrack[] = hidden
-    ? []
-    : [primaryTrack, ...visibleExtraTracks]
   const cols = Array.from({ length: total }, (_, b) =>
     barColumns(score, b, m, textWidth, visibleMelodies, lanes > 0),
   )
   const need = (b: number) => m.barPad * 2 + (cols[b] as BarColumns).natural
 
-  // Pack bars greedily: as many as fit the width, at most `maxBars` normal bars per system.
+  // Pack bars: either Master Column Grid (`masterColumns: 3 | 4`, A4) or legacy greedy packing.
   const groups: number[][] = []
-  let cursor = pickup ? 1 : 0
-  while (cursor < total || groups.length === 0) {
-    const first = groups.length === 0
-    const availW =
-      opts.width - m.sidePad - headerWidth(score, m, first, hidden) - m.sidePad - m.endPad
-    const g: number[] = []
-    let used = 0
-    if (first && pickup) {
-      g.push(0)
-      used += need(0)
+  const masterCols = opts.masterColumns
+  let gridHeader0End = 0
+  let gridStartX = 0
+  let gridPickupW = 0
+  let gridColW = 0
+
+  if (masterCols !== undefined) {
+    gridHeader0End = m.sidePad + headerWidth(score, m, true, hidden)
+    gridPickupW = pickup > 0 ? Math.max(need(0), m.barPad * 2 + m.minCol) : 0
+    gridStartX = gridHeader0End + gridPickupW
+    const rawAvail = Math.max(m.minCol, opts.width - gridStartX - m.sidePad - m.endPad)
+    let maxBarNeed = m.barPad * 2 + m.minCol
+    for (let b = pickup ? 1 : 0; b < total; b++) {
+      maxBarNeed = Math.max(maxBarNeed, need(b))
     }
-    let normal = 0
-    while (cursor < total && normal < maxBars) {
-      const w = need(cursor)
-      if (normal > 0 && used + w > availW) break
-      g.push(cursor++)
-      used += w
-      normal++
+    let effCols: number = masterCols
+    while (effCols > 2 && effCols * maxBarNeed > rawAvail * 1.28) {
+      effCols--
     }
-    groups.push(g)
-    if (cursor >= total) break
+    gridColW = Math.max(rawAvail / effCols, maxBarNeed)
+    let cursor = pickup ? 1 : 0
+    while (cursor < total || groups.length === 0) {
+      const first = groups.length === 0
+      const g: number[] = []
+      if (first && pickup) g.push(0)
+      let normal = 0
+      while (cursor < total && normal < effCols) {
+        g.push(cursor++)
+        normal++
+      }
+      groups.push(g)
+      if (cursor >= total) break
+    }
+  } else {
+    let cursor = pickup ? 1 : 0
+    while (cursor < total || groups.length === 0) {
+      const first = groups.length === 0
+      const availW =
+        opts.width - m.sidePad - headerWidth(score, m, first, hidden) - m.sidePad - m.endPad
+      const g: number[] = []
+      let used = 0
+      if (first && pickup) {
+        g.push(0)
+        used += need(0)
+      }
+      let normal = 0
+      while (cursor < total && normal < maxBars) {
+        const w = need(cursor)
+        if (normal > 0 && used + w > availW) break
+        g.push(cursor++)
+        used += w
+        normal++
+      }
+      groups.push(g)
+      if (cursor >= total) break
+    }
   }
   const bps = Math.max(...groups.map((g) => g.filter((b) => !(pickup && b === 0)).length), 1)
   if (continuous) perPage = Math.max(1, groups.length)
@@ -721,43 +905,53 @@ export function layoutScore(score: Score, opts: ScoreLayoutOptions): ScoreLayout
     const keyX = clefX + m.clefW
     const keyW = glyphs.length * m.keyAccW
     const sigX = first ? keyX + keyW + (keyW > 0 ? m.keyAccW * 0.5 : 0) : null
-    const startX = m.sidePad + headerWidth(score, m, first, hidden)
-    const barsAvail = opts.width - startX - m.sidePad - m.endPad
-    const isLast = si === groups.length - 1
-    const fullCap = barCapacity(score.timeSig)
-    const normalInSys = g.filter((b) => !(pickup && b === 0)).length
-    const weights = g.map((b) => (pickup && b === 0 ? capacityOf(score, b) / fullCap : 1))
-    const totalWeight = weights.reduce((a, b) => a + b, 0) || 1
-    // Equal-baseline bar widths so placing the first note never jumps barlines!
-    // A short last system keeps the same per-bar baseline as a full `maxBars` system.
-    const sysTargetW =
-      isLast && normalInSys < maxBars
-        ? Math.min(barsAvail, (barsAvail * totalWeight) / maxBars)
-        : barsAvail
-    const minWidths = g.map((b) => m.barPad * 2 + (cols[b] as BarColumns).natural)
-    const barWidths = new Array<number>(g.length).fill(0)
-    const locked = new Array<boolean>(g.length).fill(false)
-    let remW = sysTargetW
-    let remWeight = totalWeight
-    for (let pass = 0; pass < g.length; pass++) {
-      let lockedAny = false
-      for (let i = 0; i < g.length; i++) {
-        if (locked[i]) continue
-        const share = remWeight > 0 ? (remW * (weights[i] as number)) / remWeight : 0
-        if ((minWidths[i] as number) > share) {
-          barWidths[i] = minWidths[i] as number
-          locked[i] = true
-          remW -= minWidths[i] as number
-          remWeight -= weights[i] as number
-          lockedAny = true
+    const startX =
+      masterCols !== undefined
+        ? first
+          ? gridHeader0End
+          : gridStartX
+        : m.sidePad + headerWidth(score, m, first, hidden)
+    let barWidths: number[]
+    if (masterCols !== undefined) {
+      barWidths = g.map((b) => (pickup && b === 0 ? gridPickupW : gridColW))
+    } else {
+      const barsAvail = opts.width - startX - m.sidePad - m.endPad
+      const isLast = si === groups.length - 1
+      const fullCap = barCapacity(score.timeSig)
+      const normalInSys = g.filter((b) => !(pickup && b === 0)).length
+      const weights = g.map((b) => (pickup && b === 0 ? capacityOf(score, b) / fullCap : 1))
+      const totalWeight = weights.reduce((a, b) => a + b, 0) || 1
+      // Equal-baseline bar widths so placing the first note never jumps barlines!
+      // A short last system keeps the same per-bar baseline as a full `maxBars` system.
+      const sysTargetW =
+        isLast && normalInSys < maxBars
+          ? Math.min(barsAvail, (barsAvail * totalWeight) / maxBars)
+          : barsAvail
+      const minWidths = g.map((b) => m.barPad * 2 + (cols[b] as BarColumns).natural)
+      barWidths = new Array<number>(g.length).fill(0)
+      const locked = new Array<boolean>(g.length).fill(false)
+      let remW = sysTargetW
+      let remWeight = totalWeight
+      for (let pass = 0; pass < g.length; pass++) {
+        let lockedAny = false
+        for (let i = 0; i < g.length; i++) {
+          if (locked[i]) continue
+          const share = remWeight > 0 ? (remW * (weights[i] as number)) / remWeight : 0
+          if ((minWidths[i] as number) > share) {
+            barWidths[i] = minWidths[i] as number
+            locked[i] = true
+            remW -= minWidths[i] as number
+            remWeight -= weights[i] as number
+            lockedAny = true
+          }
         }
+        if (!lockedAny) break
       }
-      if (!lockedAny) break
-    }
-    for (let i = 0; i < g.length; i++) {
-      if (!locked[i]) {
-        const share = remWeight > 0 ? (remW * (weights[i] as number)) / remWeight : 0
-        barWidths[i] = Math.max(minWidths[i] as number, share)
+      for (let i = 0; i < g.length; i++) {
+        if (!locked[i]) {
+          const share = remWeight > 0 ? (remW * (weights[i] as number)) / remWeight : 0
+          barWidths[i] = Math.max(minWidths[i] as number, share)
+        }
       }
     }
     const sysTotalBarsW = barWidths.reduce((a, b) => a + b, 0)
@@ -1005,7 +1199,7 @@ export function layoutScore(score: Score, opts: ScoreLayoutOptions): ScoreLayout
     p.systems.push(sys)
     p.height = (sys.indexInPage + 1) * finalSysH
   }
-  return {
+  const result: ScoreLayout = {
     width: widthNeeded,
     metrics: m,
     barsPerSystem: bps,
@@ -1017,6 +1211,10 @@ export function layoutScore(score: Score, opts: ScoreLayoutOptions): ScoreLayout
     pages,
     bars: allBars,
   }
+  if (opts.tapPitchRange !== undefined) {
+    result.tapPitchRange = { min: opts.tapPitchRange.min, max: opts.tapPitchRange.max }
+  }
+  return result
 }
 
 function layoutTrackTies(
@@ -1038,7 +1236,11 @@ function layoutTrackTies(
       if (!n.tied) continue
       const nx = nextNoteRefInBars(score, trackBars, n.bar, n.index)
       const to = nx ? noteAt.get(`${nx.bar}:${nx.index}`) : undefined
-      if (!nx || !to || to.n.p !== n.p) {
+      const curNote = trackBars[n.bar]?.[n.index]
+      const nextNote = nx ? trackBars[nx.bar]?.[nx.index] : undefined
+      const curSound = curNote ? noteSoundingMidi(curNote, score.key, 0) : null
+      const nextSound = nextNote ? noteSoundingMidi(nextNote, score.key, 0) : null
+      if (!nx || !to || curSound === null || nextSound !== curSound) {
         n.tied = false
         continue
       }
@@ -1081,6 +1283,7 @@ function layoutTrackTies(
 
 function layoutMelodyBar(
   notes: readonly ScoreNote[],
+  accs: readonly (AccidentalKind | null)[],
   bar: ScoreBarLayout,
   phase: number,
   m: ScoreMetrics,
@@ -1119,6 +1322,11 @@ function layoutMelodyBar(
       tied: n.tie === true,
       lyric: n.lyric ?? [],
     }
+    const dispAcc = accs[i] ?? null
+    if (dispAcc !== null) {
+      out.accidental = dispAcc
+      out.accidentalX = x - m.headRx - m.gap * 0.55
+    }
     if (sh.hasStem) {
       out.stemEndY = up ? Math.min(y - m.stemLen, midY) : Math.max(y + m.stemLen, midY)
     }
@@ -1155,14 +1363,13 @@ function layoutBar(
     const colX = (tick: number) => bar.innerX + m.headInset + barTickX(bar, tick)
     // Beat grid: a pickup bar is the end of a full bar, so shift its beats.
     const phase = bar.isPickup ? (fullCap - bar.ticks) % BEAT_TICKS : 0
-    const primary = layoutMelodyBar(
-      primaryTrack.bars[bar.index] ?? [],
-      bar,
-      phase,
-      m,
-      bottomY,
-      colX,
+    const primaryNotes = primaryTrack.bars[bar.index] ?? []
+    const primaryAccs = displayAccidentals(
+      primaryNotes,
+      score.key,
+      tiedInMidiOf(score, primaryTrack.bars, bar.index),
     )
+    const primary = layoutMelodyBar(primaryNotes, primaryAccs, bar, phase, m, bottomY, colX)
     sys.beams.push(...primary.beams)
     for (const it of primary.items) {
       sys.notes.push(it)
@@ -1178,7 +1385,12 @@ function layoutBar(
       const emLay = sys.extraMelodies[ei]
       if (!emLay) return
       const barNotes = em.bars[bar.index] ?? []
-      const res = layoutMelodyBar(barNotes, bar, phase, m, emLay.staff.bottomY, colX)
+      const emAccs = displayAccidentals(
+        barNotes,
+        score.key,
+        tiedInMidiOf(score, em.bars, bar.index),
+      )
+      const res = layoutMelodyBar(barNotes, emAccs, bar, phase, m, emLay.staff.bottomY, colX)
       emLay.notes.push(...res.items)
       emLay.beams.push(...res.beams)
       const used = ticksUsed(barNotes)
@@ -1283,7 +1495,8 @@ export function locateInSystem(
   const tick = tickIn(bar, x, layout.metrics)
   const index = notes.filter((n) => n.bar === bar.index && n.tick < tick).length
   const geom: StaffGeometry = { bottomLineY, lineGap: layout.metrics.gap }
-  const midi = yToMidi(y, geom, { min: MIN_PITCH, max: MAX_PITCH })
+  const range = layout.tapPitchRange ?? { min: MIN_PITCH, max: MAX_PITCH }
+  const midi = yToMidi(y, geom, range)
   return { bar: bar.index, tick, index, midi, step: midiToStep(midi) as number }
 }
 

@@ -1,7 +1,11 @@
 import {
+  type AccidentalKind,
   barCapacity,
+  isWrittenPitch,
   type KeySig,
+  MAX_WRITTEN_PITCH,
   type MelodyTrack,
+  MIN_WRITTEN_PITCH,
   type RhythmHit,
   type Score,
   type ScoreNote,
@@ -141,6 +145,69 @@ export function keyAccidental(key: KeySig, midi: number): -1 | 0 | 1 {
 /** Sounding MIDI of a written pitch: key signature applied, then transposed (semitones). */
 export function soundingMidi(written: number, key: KeySig, transpose: number): number {
   return written + keyAccidental(key, written) + transpose
+}
+
+/** Semitone accidental applied to a note in `key`: explicit `acc` overrides the key signature. */
+export function noteAccidentalSemitones(
+  note: Pick<ScoreNote, 'p' | 'acc'>,
+  key: KeySig,
+): -1 | 0 | 1 {
+  if (note.p === null) return 0
+  if (note.acc === 'sharp') return 1
+  if (note.acc === 'flat') return -1
+  if (note.acc === 'natural') return 0
+  return keyAccidental(key, note.p)
+}
+
+/** Sounding MIDI of a ScoreNote in `key` with optional `transpose`, or null for a rest. */
+export function noteSoundingMidi(
+  note: Pick<ScoreNote, 'p' | 'acc'>,
+  key: KeySig,
+  transpose = 0,
+): number | null {
+  if (note.p === null) return null
+  return note.p + noteAccidentalSemitones(note, key) + transpose
+}
+
+/**
+ * Deterministic chromatic spelling of a sounding MIDI pitch in `48..84` (`C3..C6`) for `key`:
+ * 1. Diatonic match in `key` (no explicit `acc`)
+ * 2. Explicit `'natural'` if `midi` is a white key altered by `key`
+ * 3. Black key: `'flat'` for `key === 'F'`, `'sharp'` for `'C' | 'G' | 'D'`
+ * Returns `null` if `midi` is not an integer in `MIN_WRITTEN_PITCH..MAX_WRITTEN_PITCH`.
+ */
+export function spellMidi(midi: number, key: KeySig): { p: number; acc?: AccidentalKind } | null {
+  if (!Number.isInteger(midi) || midi < MIN_WRITTEN_PITCH || midi > MAX_WRITTEN_PITCH) return null
+  for (const c of [midi, midi - 1, midi + 1]) {
+    if (isWrittenPitch(c) && c + keyAccidental(key, c) === midi) {
+      return { p: c }
+    }
+  }
+  if (isWrittenPitch(midi)) return { p: midi, acc: 'natural' }
+  if (key === 'F') return { p: midi + 1, acc: 'flat' }
+  return { p: midi - 1, acc: 'sharp' }
+}
+
+/**
+ * Respell a note from `fromKey` into `toKey` (with optional `transposeDelta` semitones),
+ * preserving `d`, `tie`, and `lyric`. Returns `null` if the sounding pitch falls outside `48..84`.
+ */
+export function respellNote(
+  note: ScoreNote,
+  fromKey: KeySig,
+  toKey: KeySig,
+  transposeDelta = 0,
+): ScoreNote | null {
+  if (note.p === null) return { p: null, d: note.d }
+  const sounding = noteSoundingMidi(note, fromKey, transposeDelta)
+  if (sounding === null) return null
+  const spelled = spellMidi(sounding, toKey)
+  if (!spelled) return null
+  const out: ScoreNote = { p: spelled.p, d: note.d }
+  if (spelled.acc) out.acc = spelled.acc
+  if (note.tie) out.tie = true
+  if (note.lyric) out.lyric = [...note.lyric]
+  return out
 }
 
 /** Key-signature glyphs in staff order: `step` is the staff step (E4 = 0). */

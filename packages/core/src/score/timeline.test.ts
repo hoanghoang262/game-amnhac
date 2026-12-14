@@ -227,4 +227,23 @@ describe('multi-instrument band timeline (up to 3 melodies + 3 percussion)', () 
     const m3Bar2 = ranged.events.find((e) => e.track === 'm3' && !e.rest)
     expect(m3Bar2).toMatchObject({ tick: 8, ticks: 8, midi: 69, instrument: 'dan-bau' })
   })
+
+  it('plays explicit accidentals via noteSoundingMidi and merges ties by sounding pitch', () => {
+    let s = newScoreFromPreset('lop3', { bars: 2, rhythmRows: 0 })
+    s = setKey(s, 'G')
+    // Bar 0: F (key sharp = 66) tied to explicit F# (66) -> merged into one 8-tick event at MIDI 66
+    s = must(insertScoreNote(s, 0, 0, { p: 65, d: 4 }))
+    s = must(insertScoreNote(s, 0, 1, { p: 65, d: 4, acc: 'sharp' }))
+    s = must(toggleTieOnTrack(s, 'melody', 0, 0))
+    // Bar 1: F♮ (65) followed by Bb (70)
+    s = must(insertScoreNote(s, 1, 0, { p: 65, d: 4, acc: 'natural' }))
+    s = must(insertScoreNote(s, 1, 1, { p: 71, d: 4, acc: 'flat' }))
+
+    const tl = buildPlayTimeline(s, 60)
+    const mel = tl.events.filter((e) => e.track === 'melody' && !e.rest)
+    expect(mel).toHaveLength(3)
+    expect(mel[0]).toMatchObject({ tick: 0, ticks: 8, midi: 66, endBar: 0, endIndex: 1 })
+    expect(mel[1]).toMatchObject({ tick: 8, ticks: 4, midi: 65 })
+    expect(mel[2]).toMatchObject({ tick: 12, ticks: 4, midi: 70 })
+  })
 })

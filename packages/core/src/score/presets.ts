@@ -1,5 +1,6 @@
 import {
   barCapacity,
+  type ColumnGrid,
   DEFAULT_SCORE_BPM,
   DEFAULT_VOLUME,
   type DecorTheme,
@@ -80,11 +81,13 @@ export interface NewScoreOptions {
   showNoteNames?: boolean
   /** Sheet watercolour background theme (default 'meadow'). */
   decorTheme?: DecorTheme
+  /** Optional master column grid density (3 or 4 normal bars per line). */
+  columnGrid?: ColumnGrid
 }
 
 const ROW_PALETTE: readonly PercId[] = ['trong', 'thanh-phach', 'song-loan']
 
-/** A blank v4 score with all grades 1-5 creative tools unlocked. */
+/** A blank v5 score with all grades 1-5 creative tools unlocked. */
 export function newScoreFromPreset(
   preset: ScorePreset = 'lop1',
   opts: NewScoreOptions = {},
@@ -100,7 +103,7 @@ export function newScoreFromPreset(
   }))
   const rows: Record<string, number> = {}
   for (const r of rhythm) rows[r.id] = DEFAULT_VOLUME
-  return {
+  const score: Score = {
     version: SCORE_FORMAT_VERSION,
     title: opts.title ?? 'Bài hát mới',
     preset,
@@ -117,7 +120,10 @@ export function newScoreFromPreset(
     showLyrics: opts.showLyrics ?? false,
     showNoteNames: opts.showNoteNames ?? true,
     decor: defaultScoreDecor(opts.decorTheme),
+    bookPages: [],
   }
+  if (opts.columnGrid !== undefined) score.columnGrid = opts.columnGrid
+  return score
 }
 
 /** Create a blank creative studio score (full tools unlocked, no grade locks). */
