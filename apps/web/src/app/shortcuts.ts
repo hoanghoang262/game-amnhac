@@ -4,44 +4,11 @@ import { getEditor, redo, select, setTool, undo } from '@/entities/score'
 import { deleteSelected, moveSelection, pitchBy } from '@/features/edit-note'
 import { placeNext } from '@/features/place-note'
 import { togglePlay } from '@/features/playback'
+import { isTypingTarget, keyBelongsToTarget } from '@/shared/lib/keyboardTarget'
+
+export { isTypingTarget, keyBelongsToTarget }
 
 const BASES = [1, 2, 4, 8, 16]
-
-function typing(t: EventTarget | null): boolean {
-  const el = t as HTMLElement | null
-  if (!el) return false
-  const tag = el.tagName
-  if (tag === 'INPUT') {
-    const type = (el as HTMLInputElement).type
-    return !['range', 'checkbox', 'radio', 'button', 'file'].includes(type)
-  }
-  return tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable === true
-}
-
-/** Controls that act on Space / Enter themselves. */
-const CONTROL =
-  'button, a[href], select, summary, input, [role="button"], [role="radio"], [role="menuitem"], [role="menuitemcheckbox"], [role="switch"], [role="checkbox"], [role="option"], [role="tab"], [role="slider"]'
-/** Controls whose arrow keys always belong to them (native value changes). */
-const ARROWS_NATIVE = 'input[type="range"], select, [role="slider"]'
-
-/**
- * Does the focused element own this key? A control that got focus without a pointer (Tab, or a
- * panel moving focus) keeps Space and the arrows: Space presses a button, arrows move inside a
- * group. A control that only got focus from a click or tap does not, so a teacher can click a
- * chip and press Space to play. Sliders and selects always keep their arrows.
- */
-export function keyBelongsToTarget(
-  t: EventTarget | null,
-  key: string,
-  focusedByPointer: boolean,
-): boolean {
-  const el = t as Element | null
-  if (!el || typeof el.matches !== 'function') return false
-  const arrow = key.startsWith('Arrow')
-  if (arrow && el.matches(ARROWS_NATIVE)) return true
-  if (key !== ' ' && !arrow) return false
-  return el.matches(CONTROL) && !focusedByPointer
-}
 
 export interface ShortcutHost {
   enabled: boolean
@@ -75,7 +42,7 @@ export function useShortcuts(host: ShortcutHost): void {
       pointerFocused = performance.now() - lastPointer < 800 && sameControl ? e.target : null
     }
     const onKey = (e: KeyboardEvent) => {
-      if (typing(e.target) || e.altKey) return
+      if (isTypingTarget(e.target) || e.altKey) return
       if (keyBelongsToTarget(e.target, e.key, pointerFocused === e.target)) return
       const mod = e.ctrlKey || e.metaKey
       const k = e.key
