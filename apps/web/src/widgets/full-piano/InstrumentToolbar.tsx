@@ -1,6 +1,6 @@
 import type { ScoreTimeSig } from '@vonhac/contracts'
 import { SCORE_TIME_SIGS } from '@vonhac/contracts'
-import { type PointerEvent as ReactPointerEvent, useEffect, useRef } from 'react'
+import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react'
 import {
   clearDraft,
   type DraftPlayMode,
@@ -16,7 +16,7 @@ import {
   useInstrumentDraft,
 } from '@/entities/instrument-draft'
 import { BridgeMenu } from '@/features/score-bridge'
-import { NoteGlyph, valueName } from '@/shared/ui'
+import { NoteGlyph, Popover, valueName } from '@/shared/ui'
 import type { PaletteDragPreview } from './InstrumentScoreStage'
 
 const PALETTE_BASES: readonly { base: number; short: string; label: string }[] = [
@@ -26,6 +26,12 @@ const PALETTE_BASES: readonly { base: number; short: string; label: string }[] =
   { base: 2, short: 'Đơn', label: 'Móc đơn' },
   { base: 1, short: 'Kép', label: 'Móc kép' },
 ]
+
+const TIME_SIG_HINTS: Record<ScoreTimeSig, string> = {
+  '2/4': '2 phách mỗi ô nhịp · vui tươi, nhịp bước',
+  '3/4': '3 phách mỗi ô nhịp · nhịp nhàng, êm dịu',
+  '4/4': '4 phách mỗi ô nhịp · rộng rãi, đầy đặn',
+}
 
 const PLAY_MODES: readonly { id: DraftPlayMode; label: string; hint: string }[] = [
   { id: 'step', label: 'Ghi nốt', hint: 'Chạm phím sẽ ghi ngay vào khuông' },
@@ -141,12 +147,41 @@ function RecordDotIcon({ active }: { active: boolean }) {
   )
 }
 
+function ChevronDownIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path
+        d="M4.2 6.2L8 10l3.8-3.8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+function CheckMarkIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path
+        d="M3.4 8.4l3 3 6.2-6.4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
 /**
- * Compact, tactile top toolbar for the `Nhạc cụ` score stage:
- * - Time signature (2/4 · 3/4 · 4/4)
- * - Clickable & pointer-draggable full note palette (Tròn..Móc kép, Chấm dôi, Dấu lặng, Tẩy)
- * - 3 play modes (Ghi nốt · Thu theo tay · Dạo tự do)
- * - Transport (Phát/Dừng), Undo/Redo/Clear, and `<BridgeMenu />`.
+ * Airy, layered studio toolbar for the `Nhạc cụ` score stage:
+ * - Progressive disclosure popovers for Time Signature (`Nhịp 2/4 · 3/4 · 4/4`) and Play Mode (`Ghi nốt · Thu theo tay · Dạo tự do`)
+ * - Clickable & pointer-draggable full note palette (Tròn..Kép, Chấm dôi, Dấu lặng, Tẩy)
+ * - Right Transport (Phát/Dừng), Undo/Redo/Clear (`36x36px`), and `<BridgeMenu />`.
  */
 export function InstrumentToolbar({
   playing,
@@ -164,8 +199,12 @@ export function InstrumentToolbar({
   const canUndo = useInstrumentDraft((s) => s.canUndo)
   const canRedo = useInstrumentDraft((s) => s.canRedo)
 
+  const [timeSigOpen, setTimeSigOpen] = useState(false)
+  const [modeOpen, setModeOpen] = useState(false)
+
   const hasNotes = draftHasContent(score)
   const canDot = tool.base !== 1 && tool.base !== 16
+  const activeModeMeta = PLAY_MODES.find((m) => m.id === playMode) ?? PLAY_MODES[0]
   const cleanupDragRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
@@ -230,108 +269,187 @@ export function InstrumentToolbar({
 
   return (
     <div className="fp-score-toolbar" role="toolbar" aria-label="Công cụ ghi bản nháp nhạc cụ">
-      {/* Row 1: Time Signature + Play Modes + Transport + Bridge */}
+      {/* Row 1: Layered Popovers (TimeSig + Mode) on Left, Airy Transport & Bridge Cluster on Right */}
       <div className="fp-tb-row fp-tb-row-top">
-        <div className="fp-tb-seg" role="radiogroup" aria-label="Số chỉ nhịp">
-          {SCORE_TIME_SIGS.map((ts: ScoreTimeSig) => (
+        <div className="fp-tb-group fp-tb-pop-group">
+          <Popover
+            open={timeSigOpen}
+            onClose={() => setTimeSigOpen(false)}
+            label="Số chỉ nhịp"
+            align="start"
+            side="bottom"
+            trigger={
+              <button
+                type="button"
+                className="fp-tb-pop-trigger"
+                data-draft-timesig-trigger="true"
+                aria-expanded={timeSigOpen}
+                aria-haspopup="dialog"
+                onClick={() => {
+                  setModeOpen(false)
+                  setTimeSigOpen((v) => !v)
+                }}
+              >
+                <span>Nhịp {score.timeSig}</span>
+                <ChevronDownIcon />
+              </button>
+            }
+          >
+            <div className="fp-tb-popover-menu" role="radiogroup" aria-label="Số chỉ nhịp">
+              {SCORE_TIME_SIGS.map((ts: ScoreTimeSig) => {
+                const checked = score.timeSig === ts
+                return (
+                  <button
+                    key={ts}
+                    type="button"
+                    role="radio"
+                    aria-checked={checked}
+                    className="fp-tb-pop-item"
+                    data-draft-timesig={ts}
+                    onClick={() => {
+                      setDraftTimeSig(ts)
+                      setTimeSigOpen(false)
+                    }}
+                  >
+                    <span className="fp-tb-pop-item-copy">
+                      <strong>Nhịp {ts}</strong>
+                      <span>{TIME_SIG_HINTS[ts]}</span>
+                    </span>
+                    {checked && (
+                      <span className="fp-tb-pop-check" aria-hidden="true">
+                        <CheckMarkIcon />
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+          </Popover>
+
+          <Popover
+            open={modeOpen}
+            onClose={() => setModeOpen(false)}
+            label="Chế độ ghi nhạc"
+            align="start"
+            side="bottom"
+            trigger={
+              <button
+                type="button"
+                className="fp-tb-pop-trigger"
+                data-play-mode-trigger="true"
+                data-active-play-mode={playMode}
+                aria-expanded={modeOpen}
+                aria-haspopup="dialog"
+                onClick={() => {
+                  setTimeSigOpen(false)
+                  setModeOpen((v) => !v)
+                }}
+              >
+                <span className="fp-tb-mode-dot" data-mode={playMode} aria-hidden="true" />
+                <span>{activeModeMeta?.label ?? 'Ghi nốt'}</span>
+                <ChevronDownIcon />
+              </button>
+            }
+          >
+            <div className="fp-tb-popover-menu" role="radiogroup" aria-label="Chế độ ghi nhạc">
+              {PLAY_MODES.map((m) => {
+                const checked = playMode === m.id
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={checked}
+                    className="fp-tb-pop-item"
+                    data-play-mode={m.id}
+                    onClick={() => {
+                      setDraftPlayMode(m.id)
+                      setModeOpen(false)
+                    }}
+                  >
+                    <span className="fp-tb-pop-item-copy">
+                      <strong>{m.label}</strong>
+                      <span>{m.hint}</span>
+                    </span>
+                    {checked && (
+                      <span className="fp-tb-pop-check" aria-hidden="true">
+                        <CheckMarkIcon />
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+          </Popover>
+
+          {playMode === 'live' && (
             <button
-              key={ts}
               type="button"
-              role="radio"
-              aria-checked={score.timeSig === ts}
-              className="fp-tb-seg-btn"
-              data-draft-timesig={ts}
-              onClick={() => setDraftTimeSig(ts)}
+              className="fp-tb-rec-btn"
+              data-live-rec-btn="true"
+              aria-pressed={isLiveRecording}
+              onClick={onToggleLiveRecord}
             >
-              {ts}
+              <RecordDotIcon active={isLiveRecording} />
+              <span>{isLiveRecording ? 'Dừng thu' : 'Bắt đầu thu'}</span>
             </button>
-          ))}
+          )}
         </div>
 
-        <div className="fp-tb-seg fp-tb-modes" role="radiogroup" aria-label="Chế độ ghi nhạc">
-          {PLAY_MODES.map((m) => (
+        <div className="fp-tb-right-cluster">
+          <button
+            type="button"
+            className="fp-tb-play-btn"
+            data-draft-play="true"
+            data-playing={playing ? 'true' : 'false'}
+            disabled={!hasNotes && !playing}
+            onClick={onTogglePlay}
+          >
+            <PlayIcon playing={playing} />
+            <span>{playing ? 'Dừng' : 'Phát'}</span>
+          </button>
+
+          <div className="fp-tb-icon-group">
             <button
-              key={m.id}
               type="button"
-              role="radio"
-              aria-checked={playMode === m.id}
-              title={m.hint}
-              className="fp-tb-seg-btn"
-              data-play-mode={m.id}
-              onClick={() => setDraftPlayMode(m.id)}
+              className="fp-tb-ico-btn"
+              data-draft-undo="true"
+              aria-label="Hoàn tác"
+              title="Hoàn tác (Ctrl+Z)"
+              disabled={!canUndo}
+              onClick={() => undoDraft()}
             >
-              {m.label}
+              <UndoIcon />
             </button>
-          ))}
+            <button
+              type="button"
+              className="fp-tb-ico-btn"
+              data-draft-redo="true"
+              aria-label="Làm lại"
+              title="Làm lại (Ctrl+Y)"
+              disabled={!canRedo}
+              onClick={() => redoDraft()}
+            >
+              <RedoIcon />
+            </button>
+            <button
+              type="button"
+              className="fp-tb-ico-btn fp-tb-ico-danger"
+              data-draft-clear="true"
+              aria-label="Xoá nháp"
+              title="Xoá bản nháp"
+              disabled={!hasNotes}
+              onClick={() => clearDraft()}
+            >
+              <TrashIcon />
+            </button>
+          </div>
+
+          <BridgeMenu onOpenCompose={onOpenCompose} />
         </div>
-
-        {playMode === 'live' && (
-          <button
-            type="button"
-            className="fp-tb-rec-btn"
-            data-live-rec-btn="true"
-            aria-pressed={isLiveRecording}
-            onClick={onToggleLiveRecord}
-          >
-            <RecordDotIcon active={isLiveRecording} />
-            <span>{isLiveRecording ? 'Dừng thu' : 'Bắt đầu thu'}</span>
-          </button>
-        )}
-
-        <div className="fp-tb-spacer" />
-
-        <button
-          type="button"
-          className="fp-tb-play-btn"
-          data-draft-play="true"
-          data-playing={playing ? 'true' : 'false'}
-          disabled={!hasNotes && !playing}
-          onClick={onTogglePlay}
-        >
-          <PlayIcon playing={playing} />
-          <span>{playing ? 'Dừng' : 'Phát'}</span>
-        </button>
-
-        <div className="fp-tb-icon-group">
-          <button
-            type="button"
-            className="fp-tb-ico-btn"
-            data-draft-undo="true"
-            aria-label="Hoàn tác"
-            title="Hoàn tác (Ctrl+Z)"
-            disabled={!canUndo}
-            onClick={() => undoDraft()}
-          >
-            <UndoIcon />
-          </button>
-          <button
-            type="button"
-            className="fp-tb-ico-btn"
-            data-draft-redo="true"
-            aria-label="Làm lại"
-            title="Làm lại (Ctrl+Y)"
-            disabled={!canRedo}
-            onClick={() => redoDraft()}
-          >
-            <RedoIcon />
-          </button>
-          <button
-            type="button"
-            className="fp-tb-ico-btn fp-tb-ico-danger"
-            data-draft-clear="true"
-            aria-label="Xoá nháp"
-            title="Xoá bản nháp"
-            disabled={!hasNotes}
-            onClick={() => clearDraft()}
-          >
-            <TrashIcon />
-          </button>
-        </div>
-
-        <BridgeMenu onOpenCompose={onOpenCompose} />
       </div>
 
-      {/* Row 2: Clickable & Pointer-Draggable Note Value Palette */}
+      {/* Row 2: Airy Draggable & Clickable Note Value Palette */}
       <div className="fp-tb-row fp-tb-palette" role="group" aria-label="Bảng hình nốt kéo thả">
         <div className="fp-tb-notes" role="radiogroup" aria-label="Hình nốt">
           {PALETTE_BASES.map((item) => {
@@ -351,7 +469,7 @@ export function InstrumentToolbar({
                 onPointerDown={(e) => startPalettePointer(e, item.base)}
                 onClick={() => setDraftTool({ base: item.base })}
               >
-                <NoteGlyph d={dVal} rest={tool.rest} size={17} />
+                <NoteGlyph d={dVal} rest={tool.rest} size={18} />
                 <span>{item.short}</span>
               </button>
             )
@@ -360,57 +478,47 @@ export function InstrumentToolbar({
 
         <span className="fp-tb-sep" aria-hidden="true" />
 
-        <button
-          type="button"
-          className="fp-tb-chip-btn"
-          data-draft-tool="dot"
-          aria-pressed={tool.dot}
-          disabled={!canDot}
-          onClick={() => setDraftTool({ dot: !tool.dot })}
-        >
-          Chấm dôi
-        </button>
-
-        <button
-          type="button"
-          className="fp-tb-chip-btn"
-          data-draft-tool="rest"
-          aria-pressed={tool.rest}
-          title="Chế độ dấu lặng (hoặc kéo thả lên khuông)"
-          onPointerDown={(e) => startPalettePointer(e, tool.base, true)}
-          onClick={() => {
-            if (playMode === 'step' && tool.rest) {
-              stepWriteRest()
-            } else {
-              setDraftTool({ rest: !tool.rest })
-            }
-          }}
-        >
-          Dấu lặng
-        </button>
-
-        {playMode === 'step' && (
+        <div className="fp-tb-modifiers">
           <button
             type="button"
-            className="fp-tb-chip-btn fp-tb-chip-subtle"
-            data-draft-step-rest="true"
-            title="Chèn ngay một dấu lặng theo hình nốt đang chọn"
-            onClick={() => stepWriteRest()}
+            className="fp-tb-chip-btn"
+            data-draft-tool="dot"
+            aria-pressed={tool.dot}
+            disabled={!canDot}
+            onClick={() => setDraftTool({ dot: !tool.dot })}
           >
-            + Lặng
+            Chấm dôi
           </button>
-        )}
 
-        <button
-          type="button"
-          className="fp-tb-chip-btn fp-tb-chip-erase"
-          data-draft-tool="erase"
-          aria-pressed={eraseMode}
-          onClick={() => setDraftEraseMode(!eraseMode)}
-        >
-          <EraserIcon />
-          <span>Tẩy</span>
-        </button>
+          <button
+            type="button"
+            className="fp-tb-chip-btn"
+            data-draft-tool="rest"
+            aria-pressed={tool.rest}
+            title="Chế độ dấu lặng (bấm lại để chèn dấu lặng hoặc kéo thả lên khuông)"
+            onPointerDown={(e) => startPalettePointer(e, tool.base, true)}
+            onClick={() => {
+              if (playMode === 'step' && tool.rest) {
+                stepWriteRest()
+              } else {
+                setDraftTool({ rest: !tool.rest })
+              }
+            }}
+          >
+            Dấu lặng
+          </button>
+
+          <button
+            type="button"
+            className="fp-tb-chip-btn fp-tb-chip-erase"
+            data-draft-tool="erase"
+            aria-pressed={eraseMode}
+            onClick={() => setDraftEraseMode(!eraseMode)}
+          >
+            <EraserIcon />
+            <span>Tẩy</span>
+          </button>
+        </div>
       </div>
     </div>
   )

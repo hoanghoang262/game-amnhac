@@ -208,7 +208,7 @@
 .atbx-stack {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .atbx-sec {
@@ -242,7 +242,7 @@
 .atbx-shape-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
+  gap: 10px;
 }
 
 .atbx-card-btn {
@@ -346,7 +346,7 @@
 .atbx-width-presets {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  gap: 8px;
 }
 
 .atbx-chip-btn {
@@ -368,7 +368,7 @@
 .atbx-sticker-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px;
+  gap: 10px;
 }
 
 .atbx-sticker-tile {
@@ -403,7 +403,7 @@
 .atbx-backdrop-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
 }
 
 .atbx-backdrop-card {
@@ -465,7 +465,7 @@
 .atbx-action-col {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
 }
 
 .atbx-tool-row-btn {

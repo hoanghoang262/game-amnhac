@@ -208,7 +208,7 @@
 .tbx-stack {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
 }
 
 .tbx-sec {
@@ -249,13 +249,13 @@
 .jigsaw-grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
+  gap: 10px;
 }
 
 .jigsaw-grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: 10px;
 }
 
 .jigsaw-tile {
@@ -450,17 +450,17 @@
 .nt-notes-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
 }
 .nt-grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: 10px;
 }
 .nt-grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: 10px;
 }
 
 .nt-card {
@@ -555,8 +555,8 @@
 .nt-rest-strip {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 2px;
-  padding: 4px;
+  gap: 6px;
+  padding: 5px;
   border-radius: 13px;
   background: #ffffff;
   border: 1.5px solid #ebe2d0;
@@ -593,7 +593,7 @@
 .nt-action-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 .nt-row-btn {
   width: 100%;
@@ -656,7 +656,7 @@
 .nt-acc-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px;
+  gap: 8px;
 }
 .nt-acc-btn {
   display: inline-flex;
@@ -809,11 +809,11 @@
 .tbx-inst-card-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
+  gap: 10px;
 }
 .tbx-inst-card-grid-3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px;
+  gap: 8px;
 }
 
 .jigsaw-medallion {

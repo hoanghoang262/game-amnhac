@@ -44,7 +44,7 @@ export function TimeSig({
 }) {
   const w = 440 * FS
   return (
-    <>
+    <g className="time-sig">
       <path
         className="ink-fill"
         d={DIGITS[num]}
@@ -55,7 +55,7 @@ export function TimeSig({
         d={DIGITS[den]}
         transform={`translate(${x - w / 2} ${bottomY - G}) scale(${FS})`}
       />
-    </>
+    </g>
   )
 }
 

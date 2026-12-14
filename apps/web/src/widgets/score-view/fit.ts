@@ -29,15 +29,18 @@ export const METRICS: Partial<ScoreMetrics> = {
   bottomPad: G * 2.4,
 }
 
-/** Tall, joyful metrics for V9 scrollable notebook mode (airy phrase cards, unobstructed header shelf, crisp solfège pills, generous percussion spacing). */
+/** Tall, joyful, airy metrics for V9 scrollable notebook mode (spacious clef/timeSig/note breathing, phrase cards, unobstructed header shelf, crisp solfège pills, generous percussion spacing). */
 export const SCROLL_METRICS: Partial<ScoreMetrics> = {
-  sidePad: G * 2.7,
-  barPad: G * 1.35,
+  sidePad: G * 3.3,
+  clefW: G * 3.65,
+  sigW: G * 2.5,
+  barPad: G * 1.65,
+  minCol: G * 2.3,
   topPad: G * 3.65,
   bottomPad: G * 2.95,
   lyricLaneH: G * 1.45,
   lyricFontPx: G * 1.05,
-  rhythmRowH: G * 5.4,
+  rhythmRowH: G * 5.8,
   rhythmStemLen: G * 2.35,
   syllableFontPx: G * 0.82,
   systemGap: G * 2.5,
@@ -206,24 +209,24 @@ export function fitScrollableScore(
   const medium = w >= 940
   const targetScale =
     zoom === 'fit'
-      ? 0.8
+      ? 0.72
       : zoom === 'large'
-        ? 1.2
+        ? 1.12
         : isEnsemble
           ? xwide
-            ? 0.98
+            ? 0.94
             : wide
-              ? 0.92
+              ? 0.86
               : medium
-                ? 0.88
-                : 0.82
+                ? 0.8
+                : 0.67
           : xwide
-            ? 1.16
+            ? 1.04
             : wide
-              ? 1.08
+              ? 0.94
               : medium
-                ? 1.04
-                : 0.82
+                ? 0.82
+                : 0.67
 
   // Fixed-pixel HTML phrase/bar header pills (22px tall at +6px) need >= 37px/s virtual clearance
   // above the highest upward eighth-note beams (topY - 47) so even dense shrunk rows never collide!
@@ -259,7 +262,7 @@ export function fitScrollableScore(
     l.systems.slice(0, -1).every((sy) => sy.bars.filter((b) => !b.isPickup).length >= cols)
 
   if (!isFullLine(layout)) {
-    for (const k of [0.92, 0.84, 0.76]) {
+    for (const k of [0.92, 0.84, 0.76, 0.68]) {
       const tryS = Math.max(0.56, targetScale * k)
       const tryL = run(tryS)
       if (isFullLine(tryL) || tryL.systems.length < layout.systems.length) {

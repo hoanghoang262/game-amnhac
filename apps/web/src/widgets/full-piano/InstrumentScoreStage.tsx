@@ -51,7 +51,7 @@ import { audio, previewPerc } from '@/shared/audio'
 import { InstrumentArt } from '@/shared/ui'
 import { type FullLabelMode, percIdToMeta } from './keyboardMap'
 
-export const STAGE_GAP = 20
+export const STAGE_GAP = 19
 const FS = (STAGE_GAP * 4) / 1000
 const DIGITS: Record<number, string> = { 2: TIME_2, 3: TIME_3, 4: TIME_4 }
 
@@ -106,7 +106,7 @@ function StageTimeSig({
 }) {
   const w = 440 * FS
   return (
-    <>
+    <g className="fp-time-sig">
       <path
         className="fp-ink-fill"
         d={DIGITS[num]}
@@ -117,7 +117,7 @@ function StageTimeSig({
         d={DIGITS[den]}
         transform={`translate(${x - w / 2} ${bottomY - STAGE_GAP}) scale(${FS})`}
       />
-    </>
+    </g>
   )
 }
 
@@ -341,31 +341,32 @@ export function InstrumentScoreStage({
   }, [])
 
   const isPerc = activeSurface === 'percussion'
-  // Balanced logical SVG width on desktop: ~21% larger crisp staff than legacy 1500px while
-  // keeping 4 full 4/4 eighth-note bars (including accidentals) on ONE single line (systems === 1).
-  const logicalWidth = stageWidth >= 600 ? Math.max(stageWidth, 1380) : stageWidth
+  // Airy engraving on Nhạc cụ: 2 wide spacious measures per line in 4/4 (Bars 1-2 on Line 1,
+  // Bars 3-4 dead-straight below on Line 2) and 3 spacious measures per line in 2/4 & 3/4.
+  const logicalWidth = stageWidth >= 640 ? Math.max(stageWidth, 1060) : stageWidth
+  const masterColumns = score.timeSig === '4/4' ? 2 : 3
   const layout = useMemo(
     () =>
       layoutScore(score, {
         width: logicalWidth,
         gap: STAGE_GAP,
         scrollable: true,
-        masterColumns: 4,
+        masterColumns,
         metrics: {
-          sidePad: 26,
-          barPad: 15,
+          sidePad: 28,
           endPad: 14,
-          clefW: 60,
-          sigW: 36,
-          minCol: 26.5,
-          topPad: STAGE_GAP * 1.9,
-          bottomPad: STAGE_GAP * 2.45,
-          systemGap: STAGE_GAP * 1.35,
+          clefW: STAGE_GAP * 3.55,
+          sigW: STAGE_GAP * 2.65,
+          barPad: STAGE_GAP * 1.75,
+          minCol: STAGE_GAP * 2.65,
+          topPad: STAGE_GAP * 1.45,
+          bottomPad: STAGE_GAP * 2.25,
+          systemGap: STAGE_GAP * 1.05,
         },
         tapPitchRange: { min: MIN_WRITTEN_PITCH, max: MAX_WRITTEN_PITCH },
         hideMelody: isPerc,
       }),
-    [score, logicalWidth, isPerc],
+    [score, logicalWidth, masterColumns, isPerc],
   )
 
   useEffect(() => {
@@ -634,7 +635,7 @@ function SystemGroup({
   const G = m.gap
   const staffLines = [0, 1, 2, 3, 4].map((i) => sys.staff.topY + i * G)
   const midStaffY = sys.staff.topY + 2 * G
-  const staffLeadLeft = Math.max(8, sys.staff.left - STAGE_GAP * 0.65)
+  const staffLeadLeft = Math.max(6, sys.staff.left - STAGE_GAP * 0.9)
 
   return (
     <g className="fp-system" data-system={sys.index}>
@@ -830,6 +831,7 @@ function SystemGroup({
                             transform={`translate(${n.x} ${sys.staff.solfegeY - 4})`}
                           >
                             <rect
+                              className="fp-solfege-pill-bg"
                               x={-pillW / 2}
                               y={-pillH / 2}
                               width={pillW}

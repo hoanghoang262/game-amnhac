@@ -327,9 +327,11 @@ describe('FullPiano 5-surface rendering & zero-emoji contract', () => {
 
       expect(html).toContain('data-instrument-score-stage="true"')
       expect(html).toContain('Đưa vào Vở Sáng Tác')
+      expect(html).toContain('data-draft-timesig-trigger="true"')
+      expect(html).toContain('data-play-mode-trigger="true"')
       expect(html).toContain('Ghi nốt')
-      expect(html).toContain('Thu theo tay')
-      expect(html).toContain('Dạo tự do')
+      expect(html).toContain('Dấu lặng')
+      expect(html).not.toContain('data-draft-step-rest')
       expect(html).toContain('fp-score-svg')
       expect(/\p{Emoji_Presentation}|\uFE0F/u.test(html)).toBe(false)
 

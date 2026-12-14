@@ -168,9 +168,9 @@
 .tb-modes {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  height: 46px;
-  padding: 3px;
+  gap: 6px;
+  height: 48px;
+  padding: 5px;
   border-radius: 999px;
   background: #f5ecda;
   border: 1.5px solid #e6d4b0;
@@ -183,7 +183,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 38px;
+  height: 36px;
   padding: 0 14px;
   border: 1.5px solid transparent;
   border-radius: 999px;
@@ -214,14 +214,14 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 12px;
   min-width: 0;
 }
 
 .tb-history {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 8px;
 }
 
 .tb-btn,
@@ -540,7 +540,10 @@
     gap: 4px;
   }
   .tb-right {
-    gap: 2px;
+    gap: 6px;
+  }
+  .tb-history {
+    gap: 4px;
   }
   .tb-btn,
   .tb-action-btn {

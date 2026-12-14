@@ -21,12 +21,48 @@ export interface WheelSlotGeometry {
 }
 
 const SLOT_ANGLES_DEG: Record<number, number> = {
-  [-2]: -69,
-  [-1]: -39,
+  [-2]: -76,
+  [-1]: -38,
   0: 0,
-  1: 39,
-  2: 69,
+  1: 38,
+  2: 76,
 }
+
+interface WheelShowcaseMeta {
+  readonly fullName: string
+  readonly subtitle: string
+  readonly accent: string
+}
+
+const WHEEL_SHOWCASE: Record<PlaygroundInstrumentId, WheelShowcaseMeta> = {
+  piano: {
+    fullName: 'Đàn Piano Cầu Vồng',
+    subtitle: '3 quãng · Đô 3 – Đô 6',
+    accent: '#e53935',
+  },
+  xylophone: {
+    fullName: 'Mộc Cầm Gỗ',
+    subtitle: '3 quãng · Đô 3 – Đô 6',
+    accent: '#f59e0b',
+  },
+  sao: {
+    fullName: 'Sáo Trúc Việt',
+    subtitle: '3 quãng · Đô 3 – Đô 6',
+    accent: '#10b981',
+  },
+  'dan-bau': {
+    fullName: 'Đàn Bầu Độc Huyền',
+    subtitle: '3 quãng · Đô 3 – Đô 6',
+    accent: '#8b5cf6',
+  },
+  percussion: {
+    fullName: 'Bộ Gõ Tiểu Học',
+    subtitle: 'Gõ tiết tấu lớp học',
+    accent: '#d97706',
+  },
+}
+
+const SPOKE_ANGLES = [-76, -38, 0, 38, 76] as const
 
 /**
  * Compute modular relative slot offset in `[-2, -1, 0, 1, 2]` so the active
@@ -102,12 +138,15 @@ export function InstrumentWheel({
 }: InstrumentWheelProps) {
   const uid = useId().replace(/:/g, '')
   const domeGradId = `fp-wheel-dome-${uid}`
+  const rimGradId = `fp-wheel-rim-${uid}`
+  const hubGradId = `fp-wheel-hub-${uid}`
   const total = instruments.length
   const activeIdx = Math.max(
     0,
     instruments.findIndex((inst) => inst.id === activeInstrument),
   )
   const activeMeta = instruments[activeIdx] ?? instruments[0]
+  const showcase = activeMeta ? WHEEL_SHOWCASE[activeMeta.id] : WHEEL_SHOWCASE.piano
 
   const stepBy = (delta: -1 | 1) => {
     const nextIdx = (activeIdx + delta + total) % total
@@ -133,6 +172,10 @@ export function InstrumentWheel({
     }
   }
 
+  // Hub center in SVG viewBox (380x220) aligned to the turntable orbit origin
+  const cx = 190
+  const cy = 148
+
   return (
     <section className="fp-wheel-card" aria-label="Vòng xoay nhạc cụ">
       <header className="fp-wheel-head">
@@ -140,58 +183,198 @@ export function InstrumentWheel({
         <span className="fp-wheel-count-pill">{total} âm sắc</span>
       </header>
 
+      {/* Active Instrument Stage Showcase Strip */}
+      {activeMeta && (
+        <div
+          className="fp-wheel-showcase"
+          style={{ ['--wheel-accent' as string]: showcase.accent } as CSSProperties}
+        >
+          <span className="fp-wheel-showcase-dot" aria-hidden="true" />
+          <span className="fp-wheel-showcase-art" aria-hidden="true">
+            <InstrumentArt id={activeMeta.artId} size={22} />
+          </span>
+          <span className="fp-wheel-showcase-copy">
+            <strong className="fp-wheel-showcase-name">{showcase.fullName}</strong>
+            <span className="fp-wheel-showcase-sub">{showcase.subtitle}</span>
+          </span>
+        </div>
+      )}
+
       <div className="fp-wheel-stage">
-        {/* Semicircular wooden/parchment half-wheel dome + concentric dashed orbit arcs */}
+        {/* Crafted semicircular wood/ivory/gold turntable dome + sunburst spokes + Hub Rosette */}
         <svg
           className="fp-wheel-bg-svg"
-          viewBox="0 0 380 210"
+          viewBox="0 0 380 220"
           preserveAspectRatio="xMidYMax meet"
           aria-hidden="true"
           focusable="false"
         >
           <defs>
-            <linearGradient id={domeGradId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#fffef8" />
-              <stop offset="58%" stopColor="#fbf2dc" />
-              <stop offset="100%" stopColor="#f2e2be" />
+            <linearGradient id={rimGradId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#e8cf9b" />
+              <stop offset="55%" stopColor="#d3af6b" />
+              <stop offset="100%" stopColor="#b98e46" />
             </linearGradient>
+            <radialGradient id={domeGradId} cx="50%" cy="68%" r="68%">
+              <stop offset="0%" stopColor="#fffef8" />
+              <stop offset="54%" stopColor="#fbf1d8" />
+              <stop offset="86%" stopColor="#f3e2bc" />
+              <stop offset="100%" stopColor="#ead2a1" />
+            </radialGradient>
+            <radialGradient id={hubGradId} cx="50%" cy="38%" r="65%">
+              <stop offset="0%" stopColor="#fef9e7" />
+              <stop offset="65%" stopColor="#edd6a2" />
+              <stop offset="100%" stopColor="#cfa862" />
+            </radialGradient>
           </defs>
-          {/* Main semicircular dome */}
+
+          {/* Outer warm gilded wood turntable bezel + grounded base */}
+          <path
+            className="fp-wheel-bezel"
+            d="M 10 156 A 180 144 0 0 1 370 156 L 370 206 Q 370 216 358 216 L 22 216 Q 10 216 10 206 Z"
+            fill={`url(#${rimGradId})`}
+            stroke="#b68d4c"
+            strokeWidth="1.6"
+          />
+
+          {/* Main ivory-parchment semicircular turntable platter */}
           <path
             className="fp-wheel-dome"
-            d="M 14 202 A 176 176 0 0 1 366 202 L 366 204 Q 366 208 358 208 L 22 208 Q 14 208 14 204 Z"
+            d="M 18 158 A 172 136 0 0 1 362 158 L 362 203 Q 362 210 354 210 L 26 210 Q 18 210 18 203 Z"
             fill={`url(#${domeGradId})`}
-            stroke="#dfc89a"
-            strokeWidth="2.2"
+            stroke="#fffaf0"
+            strokeWidth="1.8"
           />
-          {/* Outer delicate concentric dashed arc */}
+
+          {/* Subtle radial sunburst wedges radiating from hub */}
+          <g className="fp-wheel-sunburst" opacity="0.52">
+            {[-57, -19, 19, 57].map((startDeg, i) => {
+              const a1 = ((startDeg - 19) * Math.PI) / 180
+              const a2 = (startDeg * Math.PI) / 180
+              const rx = 160
+              const ry = 124
+              const x1 = cx + rx * Math.sin(a1)
+              const y1 = cy - ry * Math.cos(a1)
+              const x2 = cx + rx * Math.sin(a2)
+              const y2 = cy - ry * Math.cos(a2)
+              return (
+                <path
+                  key={startDeg}
+                  d={`M ${cx} ${cy} L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${rx} ${ry} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z`}
+                  fill={i % 2 === 0 ? '#fffcf4' : '#efe0bb'}
+                />
+              )
+            })}
+          </g>
+
+          {/* Outer & inner concentric precision orbit rings */}
           <path
             className="fp-wheel-arc"
-            d="M 42 202 A 148 148 0 0 1 338 202"
+            d="M 38 158 A 152 120 0 0 1 342 158"
             fill="none"
-            stroke="#d8bf8e"
+            stroke="#d4b882"
             strokeWidth="1.5"
             strokeDasharray="4 5"
           />
-          {/* Inner delicate concentric dashed arc */}
           <path
             className="fp-wheel-arc"
-            d="M 86 202 A 104 104 0 0 1 294 202"
+            d="M 76 158 A 114 90 0 0 1 304 158"
             fill="none"
-            stroke="#e2cca0"
-            strokeWidth="1.3"
+            stroke="#dfc896"
+            strokeWidth="1.25"
             strokeDasharray="3 5"
           />
-          {/* Golden 12 o'clock pointer triangle */}
+          <path
+            className="fp-wheel-arc-inner"
+            d="M 114 158 A 76 58 0 0 1 266 158"
+            fill="none"
+            stroke="#caa766"
+            strokeWidth="1.2"
+            opacity="0.7"
+          />
+
+          {/* 5 delicate radial spoke ticks pointing cleanly to the 5 instrument slots */}
+          <g className="fp-wheel-spokes">
+            {SPOKE_ANGLES.map((deg) => {
+              const rad = (deg * Math.PI) / 180
+              const s = Math.sin(rad)
+              const c = Math.cos(rad)
+              const x1 = cx + 62 * s
+              const y1 = cy - 48 * c
+              const x2 = cx + 134 * s
+              const y2 = cy - 106 * c
+              const tx = cx + 150 * s
+              const ty = cy - 118 * c
+              return (
+                <g key={deg}>
+                  <line
+                    x1={x1.toFixed(1)}
+                    y1={y1.toFixed(1)}
+                    x2={x2.toFixed(1)}
+                    y2={y2.toFixed(1)}
+                    stroke={deg === 0 ? '#10b981' : '#cfa968'}
+                    strokeWidth={deg === 0 ? '2.2' : '1.3'}
+                    strokeLinecap="round"
+                    opacity={deg === 0 ? '0.68' : '0.58'}
+                  />
+                  <circle
+                    cx={tx.toFixed(1)}
+                    cy={ty.toFixed(1)}
+                    r={deg === 0 ? 3.2 : 2.3}
+                    fill={deg === 0 ? '#10b981' : '#c6994d'}
+                    opacity={deg === 0 ? '0.9' : '0.65'}
+                  />
+                </g>
+              )
+            })}
+          </g>
+
+          {/* Crafted Golden-Emerald Hub Rosette cradling the lower-center spin dock */}
+          <g className="fp-wheel-rosette">
+            <ellipse
+              cx={cx}
+              cy={178}
+              rx={128}
+              ry={36}
+              fill={`url(#${hubGradId})`}
+              stroke="#c79e54"
+              strokeWidth="1.8"
+            />
+            <ellipse
+              cx={cx}
+              cy={178}
+              rx={121}
+              ry={31}
+              fill="none"
+              stroke="#10b981"
+              strokeWidth="1.2"
+              strokeDasharray="3 4"
+              opacity="0.6"
+            />
+            {/* Decorative brass corner rivets on the turntable base */}
+            <circle cx={34} cy={196} r={3.2} fill="#c89a45" stroke="#fff7df" strokeWidth="1" />
+            <circle cx={346} cy={196} r={3.2} fill="#c89a45" stroke="#fff7df" strokeWidth="1" />
+          </g>
+        </svg>
+
+        {/* Crisp 12 o'clock golden-emerald pointer always perched directly above the active medallion */}
+        <svg
+          className="fp-wheel-pointer-svg"
+          width="20"
+          height="14"
+          viewBox="0 0 20 14"
+          aria-hidden="true"
+          focusable="false"
+        >
           <polygon
             className="fp-wheel-pointer"
-            points="190,26 181,12 199,12"
+            points="10,13 1.5,1.5 18.5,1.5"
             fill="#eab308"
             stroke="#b45309"
             strokeWidth="1.4"
             strokeLinejoin="round"
           />
-          <polygon points="190,23 184.5,14 195.5,14" fill="#10b981" opacity="0.65" />
+          <polygon points="10,10.2 5,3.2 15,3.2" fill="#10b981" opacity="0.78" />
         </svg>
 
         {/* Orbiting interactive instrument medallions */}
@@ -238,62 +421,62 @@ export function InstrumentWheel({
                       <span className="fp-wheel-spark fp-wheel-spark-4" />
                     </>
                   )}
-                  <InstrumentArt id={inst.artId} size={slot.isActive ? 38 : 28} />
+                  <InstrumentArt id={inst.artId} size={slot.isActive ? 36 : 26} />
                 </span>
                 <span className="fp-wheel-caption">{inst.label}</span>
               </button>
             )
           })}
         </div>
-      </div>
 
-      {/* Bottom center: prev button + vibrant emerald spin pill + next button */}
-      <div className="fp-wheel-dock">
-        <button
-          type="button"
-          className="fp-wheel-nav-btn"
-          aria-label="Nhạc cụ trước"
-          title="Xoay sang nhạc cụ trước"
-          onClick={() => stepBy(-1)}
-        >
-          <WheelChevron dir="left" />
-        </button>
-
-        {activeMeta && (
+        {/* Nestled inside the Golden-Emerald Hub Rosette at the base of the turntable dome */}
+        <div className="fp-wheel-dock">
           <button
             type="button"
-            className="fp-wheel-spin-pill"
-            aria-label={`Đang chọn ${activeMeta.label} (${activeIdx + 1}/${total}). Bấm để xoay sang nhạc cụ tiếp theo`}
-            title="Bấm để xoay sang nhạc cụ tiếp theo"
-            onClick={() => stepBy(1)}
+            className="fp-wheel-nav-btn"
+            aria-label="Nhạc cụ trước"
+            title="Xoay sang nhạc cụ trước"
+            onClick={() => stepBy(-1)}
           >
-            <span className="fp-wheel-pill-icon" aria-hidden="true">
-              <InstrumentArt id={activeMeta.artId} size={24} />
-            </span>
-            <span className="fp-wheel-pill-copy">
-              <span className="fp-wheel-pill-top">
-                <strong className="fp-wheel-pill-name">{activeMeta.label}</strong>
-                <span className="fp-wheel-pill-count">
-                  {activeIdx + 1}/{total}
+            <WheelChevron dir="left" />
+          </button>
+
+          {activeMeta && (
+            <button
+              type="button"
+              className="fp-wheel-spin-pill"
+              aria-label={`Đang chọn ${activeMeta.label} (${activeIdx + 1}/${total}). Bấm để xoay sang nhạc cụ tiếp theo`}
+              title="Bấm để xoay sang nhạc cụ tiếp theo"
+              onClick={() => stepBy(1)}
+            >
+              <span className="fp-wheel-pill-icon" aria-hidden="true">
+                <InstrumentArt id={activeMeta.artId} size={22} />
+              </span>
+              <span className="fp-wheel-pill-copy">
+                <span className="fp-wheel-pill-top">
+                  <strong className="fp-wheel-pill-name">{activeMeta.label}</strong>
+                  <span className="fp-wheel-pill-count">
+                    {activeIdx + 1}/{total}
+                  </span>
+                </span>
+                <span className="fp-wheel-pill-sub">
+                  <span>Xoay tiếp</span>
+                  <RotateNextIcon />
                 </span>
               </span>
-              <span className="fp-wheel-pill-sub">
-                <span>Xoay tiếp</span>
-                <RotateNextIcon />
-              </span>
-            </span>
-          </button>
-        )}
+            </button>
+          )}
 
-        <button
-          type="button"
-          className="fp-wheel-nav-btn"
-          aria-label="Nhạc cụ tiếp theo"
-          title="Xoay sang nhạc cụ tiếp theo"
-          onClick={() => stepBy(1)}
-        >
-          <WheelChevron dir="right" />
-        </button>
+          <button
+            type="button"
+            className="fp-wheel-nav-btn"
+            aria-label="Nhạc cụ tiếp theo"
+            title="Xoay sang nhạc cụ tiếp theo"
+            onClick={() => stepBy(1)}
+          >
+            <WheelChevron dir="right" />
+          </button>
+        </div>
       </div>
     </section>
   )

@@ -330,6 +330,69 @@ test.describe('V9 Golden Polish — Compose Non-Overlap & Airy Spacing Geometry'
           const bracketCount = document.querySelectorAll('.ensemble-bracket').length
           const horizOverflow = document.documentElement.scrollWidth > window.innerWidth + 1
 
+          // E. Airy horizontal engraving in Sáng tác: clef -> time-sig -> note1 >= 10px,
+          //    Bar 1 adjacent eighth-note heads >= 12px, adjacent solfège pills >= 6px
+          const firstTimeSig = document.querySelector<SVGGElement>(
+            '.system[data-system="0"] .time-sig',
+          )
+          const bar0Heads = [
+            ...document.querySelectorAll<SVGElement>(
+              '.system[data-system="0"] .note[data-track="melody"][data-bar="0"] .head',
+            ),
+          ].map((el) => el.getBoundingClientRect())
+          const bar0Pills = [
+            ...document.querySelectorAll<SVGElement>(
+              '.system[data-system="0"] .note[data-track="melody"][data-bar="0"] .solfege-pill-bg',
+            ),
+          ].map((el) => el.getBoundingClientRect())
+
+          let clefToTimeSigGap = -1
+          let timeSigToNote1Gap = -1
+          let minNoteHeadGap = Number.POSITIVE_INFINITY
+          let minSolfegePillGap = Number.POSITIVE_INFINITY
+
+          if (firstClef && firstTimeSig && bar0Heads[0]) {
+            const cr = firstClef.getBoundingClientRect()
+            const tr = firstTimeSig.getBoundingClientRect()
+            const n0 = bar0Heads[0]
+            clefToTimeSigGap = tr.left - cr.right
+            timeSigToNote1Gap = n0.left - tr.right
+            if (clefToTimeSigGap < 10) {
+              issues.push(`Sáng tác clef->timeSig gap=${clefToTimeSigGap.toFixed(1)}px (< 10px)`)
+            }
+            if (timeSigToNote1Gap < 10) {
+              issues.push(`Sáng tác timeSig->note1 gap=${timeSigToNote1Gap.toFixed(1)}px (< 10px)`)
+            }
+          } else {
+            issues.push('missing first .clef, .time-sig, or Bar 1 notehead in Sáng tác')
+          }
+
+          bar0Heads.sort((a, b) => a.left - b.left)
+          for (let i = 1; i < bar0Heads.length; i++) {
+            const prev = bar0Heads[i - 1]
+            const cur = bar0Heads[i]
+            if (!prev || !cur) continue
+            const gap = cur.left - prev.right
+            minNoteHeadGap = Math.min(minNoteHeadGap, gap)
+            if (gap < 12) {
+              issues.push(`Sáng tác Bar 1 head[${i - 1}]->[${i}] gap=${gap.toFixed(1)}px (< 12px)`)
+            }
+          }
+
+          bar0Pills.sort((a, b) => a.left - b.left)
+          for (let i = 1; i < bar0Pills.length; i++) {
+            const prev = bar0Pills[i - 1]
+            const cur = bar0Pills[i]
+            if (!prev || !cur) continue
+            const gap = cur.left - prev.right
+            minSolfegePillGap = Math.min(minSolfegePillGap, gap)
+            if (gap < 6) {
+              issues.push(
+                `Sáng tác Bar 1 solfegePill[${i - 1}]->[${i}] gap=${gap.toFixed(1)}px (< 6px)`,
+              )
+            }
+          }
+
           return {
             issues,
             maxBadgeBandTopDelta,
@@ -342,6 +405,12 @@ test.describe('V9 Golden Polish — Compose Non-Overlap & Airy Spacing Geometry'
             minSyllableBottomPad,
             clefLeftInset,
             clefLeadIn,
+            clefToTimeSigGap,
+            timeSigToNote1Gap,
+            minNoteHeadGap,
+            minSolfegePillGap,
+            bar0HeadCount: bar0Heads.length,
+            bar0PillCount: bar0Pills.length,
             beamCount,
             stemCount,
             clefCount,
@@ -357,6 +426,8 @@ test.describe('V9 Golden Polish — Compose Non-Overlap & Airy Spacing Geometry'
         expect(metrics.clefCount).toBeGreaterThanOrEqual(2)
         expect(metrics.lyricCount).toBeGreaterThanOrEqual(16)
         expect(metrics.syllableCount).toBeGreaterThanOrEqual(16)
+        expect(metrics.bar0HeadCount).toBe(4)
+        expect(metrics.bar0PillCount).toBe(4)
         expect(metrics.bracketCount).toBe(0)
         expect(metrics.horizOverflow).toBe(false)
         expect(metrics.issues, JSON.stringify(metrics, null, 2)).toEqual([])
@@ -370,12 +441,16 @@ test.describe('V9 Golden Polish — Compose Non-Overlap & Airy Spacing Geometry'
         expect(metrics.minSyllableBottomPad).toBeGreaterThanOrEqual(3)
         expect(metrics.clefLeftInset).toBeGreaterThanOrEqual(30)
         expect(metrics.clefLeadIn).toBeGreaterThanOrEqual(8)
+        expect(metrics.clefToTimeSigGap).toBeGreaterThanOrEqual(10)
+        expect(metrics.timeSigToNote1Gap).toBeGreaterThanOrEqual(10)
+        expect(metrics.minNoteHeadGap).toBeGreaterThanOrEqual(12)
+        expect(metrics.minSolfegePillGap).toBeGreaterThanOrEqual(6)
       })
     })
   }
 })
 
-test.describe('V9 Golden Polish — Nhạc cụ Golden-Ratio Balance & Single-Line 4/4 Staff', () => {
+test.describe('V9 Golden Polish — Nhạc cụ Zero-Overlap Turntable, Airy Toolbar & 2-Bar 4/4 Engraving', () => {
   for (const [vw, vh] of [
     [1440, 900],
     [1280, 720],
@@ -383,7 +458,7 @@ test.describe('V9 Golden Polish — Nhạc cụ Golden-Ratio Balance & Single-Li
     test.describe(`${vw}x${vh}`, () => {
       test.use({ viewport: { width: vw, height: vh }, initialMode: 'home' })
 
-      test('wheel & score cards align flush, piano case follows Golden Ratio, 8 eighths in 4/4 stay on 1 centered line & Bộ gõ never clips', async ({
+      test('wheel captions never overlap across all 5 instruments, toolbar breathes >=7.5px, 4/4 lays out as 2 aligned airy rows & Bộ gõ never clips', async ({
         app: p,
       }) => {
         await p.locator('[data-mode-tab="piano"]').click()
@@ -417,46 +492,315 @@ test.describe('V9 Golden Polish — Nhạc cụ Golden-Ratio Balance & Single-Li
           expect(caseRect.y + caseRect.height).toBeLessThanOrEqual(vh + 1)
         }
 
-        // 2. Opening staff barline starts >= 8px left of Treble Clef (|══ 𝄞 lead-in)
-        const stageClefLeadIn = await p.evaluate(() => {
-          const clef = document.querySelector<SVGElement>('.fp-score-svg .fp-clef')
-          const openBar = document.querySelector<SVGLineElement>('.fp-score-svg .fp-barline-open')
-          if (!clef || !openBar) return -1
-          return clef.getBoundingClientRect().left - openBar.getBoundingClientRect().left
-        })
-        expect(stageClefLeadIn).toBeGreaterThanOrEqual(8)
+        // 2. InstrumentWheel zero-overlap mechanical check across ALL 5 active states!
+        const wheelStates: { id: string; fullName: string }[] = [
+          { id: 'piano', fullName: 'Đàn Piano Cầu Vồng' },
+          { id: 'xylophone', fullName: 'Mộc Cầm Gỗ' },
+          { id: 'sao', fullName: 'Sáo Trúc Việt' },
+          { id: 'dan-bau', fullName: 'Đàn Bầu Độc Huyền' },
+          { id: 'percussion', fullName: 'Bộ Gõ Tiểu Học' },
+        ]
+        for (const st of wheelStates) {
+          await p.locator(`[data-instrument-tab="${st.id}"]`).click()
+          await expect(p.locator('.fp-wheel-showcase-name')).toHaveText(st.fullName)
+          await expect
+            .poll(
+              async () =>
+                p.evaluate(() => {
+                  const card = document
+                    .querySelector<HTMLElement>('.fp-wheel-card')
+                    ?.getBoundingClientRect()
+                  const dock = document
+                    .querySelector<HTMLElement>('.fp-wheel-dock')
+                    ?.getBoundingClientRect()
+                  if (!card || !dock) return ['missing .fp-wheel-card or .fp-wheel-dock']
 
-        // 3. Switch to 4/4, select eighth note, write 8 eighth notes including F#4 into Bar 1 -> stays on 1 single line & vertically centered!
-        await p.getByRole('radio', { name: '4/4' }).click()
+                  const boxGap = (a: DOMRect, b: DOMRect) => {
+                    const dx = Math.max(a.left - b.right, b.left - a.right)
+                    const dy = Math.max(a.top - b.bottom, b.top - a.bottom)
+                    return Math.max(dx, dy)
+                  }
+
+                  const slots = [...document.querySelectorAll<HTMLElement>('.fp-wheel-slot')].map(
+                    (slot) => {
+                      const disc = slot
+                        .querySelector<HTMLElement>('.fp-wheel-disc')
+                        ?.getBoundingClientRect()
+                      const cap = slot
+                        .querySelector<HTMLElement>('.fp-wheel-caption')
+                        ?.getBoundingClientRect()
+                      return {
+                        id: slot.dataset.instrument ?? '',
+                        delta: slot.dataset.wheelSlot ?? '',
+                        disc,
+                        cap,
+                      }
+                    },
+                  )
+
+                  const issues: string[] = []
+                  if (
+                    dock.left < card.left - 0.5 ||
+                    dock.right > card.right + 0.5 ||
+                    dock.top < card.top - 0.5 ||
+                    dock.bottom > card.bottom + 0.5
+                  ) {
+                    issues.push(
+                      `dock clips outside .fp-wheel-card (dock bottom=${dock.bottom.toFixed(1)} vs card bottom=${card.bottom.toFixed(1)})`,
+                    )
+                  }
+                  const visibleCaps = slots.filter(
+                    (s) => s.cap && s.cap.width > 0 && s.cap.height > 0,
+                  )
+                  if (visibleCaps.length !== 4) {
+                    issues.push(`expected 4 visible captions, got ${visibleCaps.length}`)
+                  }
+                  for (const s of visibleCaps) {
+                    const c = s.cap as DOMRect
+                    if (
+                      c.left < card.left - 0.5 ||
+                      c.right > card.right + 0.5 ||
+                      c.top < card.top - 0.5 ||
+                      c.bottom > card.bottom + 0.5
+                    ) {
+                      issues.push(`caption ${s.id}(slot ${s.delta}) clips outside .fp-wheel-card`)
+                    }
+                    const dockGap = boxGap(c, dock)
+                    if (dockGap < 4) {
+                      issues.push(
+                        `caption ${s.id}(slot ${s.delta}) -> dock gap=${dockGap.toFixed(1)}px (< 4px)`,
+                      )
+                    }
+                    for (const other of slots) {
+                      if (other.id === s.id) continue
+                      if (other.disc) {
+                        const dg = boxGap(c, other.disc)
+                        if (dg < 4) {
+                          issues.push(
+                            `caption ${s.id}(slot ${s.delta}) -> disc ${other.id}(slot ${other.delta}) gap=${dg.toFixed(1)}px (< 4px)`,
+                          )
+                        }
+                      }
+                      if (other.cap && other.cap.width > 0 && other.cap.height > 0) {
+                        const cg = boxGap(c, other.cap)
+                        if (cg < 4) {
+                          issues.push(
+                            `caption ${s.id}(slot ${s.delta}) -> caption ${other.id}(slot ${other.delta}) gap=${cg.toFixed(1)}px (< 4px)`,
+                          )
+                        }
+                      }
+                    }
+                  }
+                  return issues
+                }),
+              { timeout: 2500 },
+            )
+            .toEqual([])
+        }
+        // Return to Đàn piano for engraving checks
+        await p.locator('[data-instrument-tab="piano"]').click()
+        await expect(p.locator('.full-piano')).toHaveAttribute('data-active-surface', 'piano')
+
+        // 3. Airy InstrumentToolbar mechanical spacing check (>=7.5px horizontal gap, >=8px row gap, 0 "+ Lặng")
+        await expect(p.locator('[data-draft-step-rest]')).toHaveCount(0)
+        await expect(p.locator('[data-draft-timesig-trigger="true"]')).toBeVisible()
+        await expect(p.locator('[data-play-mode-trigger="true"]')).toBeVisible()
+
+        // Verify Play Mode popover opens, switches to 'live' showing [data-live-rec-btn], then back to 'step'
+        await p.locator('[data-play-mode-trigger="true"]').click()
+        await expect(p.locator('[data-play-mode="live"]')).toBeVisible()
+        await p.locator('[data-play-mode="live"]').click()
+        await expect(p.locator('[data-live-rec-btn="true"]')).toBeVisible()
+        await p.locator('[data-play-mode-trigger="true"]').click()
+        await p.locator('[data-play-mode="step"]').click()
+        await expect(p.locator('[data-live-rec-btn="true"]')).toHaveCount(0)
+
+        const toolbarMetrics = await p.evaluate(() => {
+          const tb = document.querySelector<HTMLElement>('.fp-score-toolbar')
+          if (!tb) return { issues: ['missing .fp-score-toolbar'], count: 0, rowCount: 0 }
+          const btns = [...tb.querySelectorAll<HTMLButtonElement>('button')].filter(
+            (btn) => !btn.closest('.popover'),
+          )
+          const rects = btns
+            .map((btn) => ({
+              label: btn.textContent?.trim() || btn.getAttribute('aria-label') || 'btn',
+              r: btn.getBoundingClientRect(),
+            }))
+            .filter(({ r }) => r.width > 0 && r.height > 0)
+
+          // Group visible top-level buttons by visual row (y-center within 12px)
+          const rows: { label: string; r: DOMRect }[][] = []
+          for (const item of rects) {
+            const cy = (item.r.top + item.r.bottom) / 2
+            const match = rows.find((row) => {
+              const first = row[0]
+              if (!first) return false
+              const rcy = (first.r.top + first.r.bottom) / 2
+              return Math.abs(cy - rcy) <= 12
+            })
+            if (match) match.push(item)
+            else rows.push([item])
+          }
+          rows.sort(
+            (a, b) => Math.min(...a.map((x) => x.r.top)) - Math.min(...b.map((x) => x.r.top)),
+          )
+
+          const issues: string[] = []
+          for (let ri = 0; ri < rows.length; ri++) {
+            const row = rows[ri]
+            if (!row) continue
+            row.sort((a, b) => a.r.left - b.r.left)
+            for (let i = 1; i < row.length; i++) {
+              const prev = row[i - 1]
+              const cur = row[i]
+              if (!prev || !cur) continue
+              const gap = cur.r.left - prev.r.right
+              if (gap < 7.5) {
+                issues.push(
+                  `row ${ri} "${prev.label}" -> "${cur.label}" horiz gap=${gap.toFixed(1)}px (< 7.5px)`,
+                )
+              }
+            }
+            if (ri > 0) {
+              const prevRow = rows[ri - 1]
+              if (prevRow) {
+                const prevBottom = Math.max(...prevRow.map((x) => x.r.bottom))
+                const curTop = Math.min(...row.map((x) => x.r.top))
+                const rowGap = curTop - prevBottom
+                if (rowGap < 8) {
+                  issues.push(`row ${ri - 1}->${ri} vertical gap=${rowGap.toFixed(1)}px (< 8px)`)
+                }
+              }
+            }
+          }
+          return { issues, count: rects.length, rowCount: rows.length }
+        })
+        expect(toolbarMetrics.count).toBeGreaterThanOrEqual(13)
+        expect(toolbarMetrics.issues, JSON.stringify(toolbarMetrics, null, 2)).toEqual([])
+
+        // 4. Switch to 4/4 via popover, select eighth note, write 8 eighth notes including F#4 into Bar 1
+        //    -> 4 bars render cleanly as 2 aligned airy rows of 2 wide bars (systems === 2, |bar[2].x - bar[0].x| <= 0.5)
+        await p.locator('[data-draft-timesig-trigger="true"]').click()
+        await p.locator('[data-draft-timesig="4/4"]').click()
+        await expect(p.locator('[data-draft-timesig-trigger="true"]')).toContainText('Nhịp 4/4')
+
         await p.locator('[data-draft-base="2"]').click()
         for (const midi of [60, 62, 64, 65, 66, 67, 69, 72]) {
           await p.locator(`.fp-key[data-midi="${midi}"]`).click()
         }
         await expect(p.locator('[data-draft-note]')).toHaveCount(8)
-        await expect(p.locator('.fp-system')).toHaveCount(1)
+        await expect(p.locator('.fp-system')).toHaveCount(2)
 
-        const centerDelta = await p.evaluate(() => {
-          const scroll = document.querySelector<HTMLElement>('.fp-score-scroll')
-          const svg = document.querySelector<SVGSVGElement>('[data-draft-score-svg="true"]')
-          if (!scroll || !svg) return null
-          const sr = scroll.getBoundingClientRect()
-          const vr = svg.getBoundingClientRect()
-          const topSpace = vr.top - sr.top
-          const botSpace = sr.bottom - vr.bottom
+        const engravingMetrics = await p.evaluate(() => {
+          const issues: string[] = []
+          const clef = document.querySelector<SVGElement>('.fp-score-svg .fp-clef')
+          const openBar = document.querySelector<SVGLineElement>('.fp-score-svg .fp-barline-open')
+          const timeSig = document.querySelector<SVGGElement>('.fp-score-svg .fp-time-sig')
+          const heads = [
+            ...document.querySelectorAll<SVGElement>('.fp-score-svg .fp-note-head'),
+          ].map((el) => el.getBoundingClientRect())
+          const pills = [
+            ...document.querySelectorAll<SVGElement>('.fp-score-svg .fp-solfege-pill-bg'),
+          ].map((el) => el.getBoundingClientRect())
+
+          // Check opening barline lead-in >= 8px
+          let clefLeadIn = -1
+          if (clef && openBar) {
+            clefLeadIn = clef.getBoundingClientRect().left - openBar.getBoundingClientRect().left
+            if (clefLeadIn < 8) {
+              issues.push(`stage clef lead-in=${clefLeadIn.toFixed(1)}px (< 8px)`)
+            }
+          } else {
+            issues.push('missing .fp-clef or .fp-barline-open')
+          }
+
+          // Check Bar 2 (index 2 on Line 2) aligns dead-straight under Bar 0 (index 0 on Line 1)
+          const bar0 = document.querySelector<SVGGElement>('[data-draft-bar="0"]')
+          const bar2 = document.querySelector<SVGGElement>('[data-draft-bar="2"]')
+          let barAlignDelta = Number.POSITIVE_INFINITY
+          if (bar0 && bar2) {
+            const b0x = bar0.querySelector('text.fp-bar-num')?.getAttribute('x')
+            const b2x = bar2.querySelector('text.fp-bar-num')?.getAttribute('x')
+            if (b0x !== null && b0x !== undefined && b2x !== null && b2x !== undefined) {
+              barAlignDelta = Math.abs(Number(b2x) - Number(b0x))
+              if (barAlignDelta > 0.01) {
+                issues.push(`bar[2].x (${b2x}) != bar[0].x (${b0x}), delta=${barAlignDelta}`)
+              }
+            }
+          } else {
+            issues.push('missing [data-draft-bar="0"] or [data-draft-bar="2"]')
+          }
+
+          // Check clef -> timeSig -> note1 >= 10px at each step
+          let clefToTimeSig = -1
+          let timeSigToNote1 = -1
+          heads.sort((a, b) => a.left - b.left)
+          if (clef && timeSig && heads[0]) {
+            const cr = clef.getBoundingClientRect()
+            const tr = timeSig.getBoundingClientRect()
+            clefToTimeSig = tr.left - cr.right
+            timeSigToNote1 = heads[0].left - tr.right
+            if (clefToTimeSig < 10) {
+              issues.push(`Nhạc cụ clef->timeSig gap=${clefToTimeSig.toFixed(1)}px (< 10px)`)
+            }
+            if (timeSigToNote1 < 10) {
+              issues.push(`Nhạc cụ timeSig->note1 gap=${timeSigToNote1.toFixed(1)}px (< 10px)`)
+            }
+          } else {
+            issues.push('missing .fp-clef, .fp-time-sig, or first .fp-note-head')
+          }
+
+          // Check adjacent eighth-note heads gap >= 12px
+          let minHeadGap = Number.POSITIVE_INFINITY
+          for (let i = 1; i < heads.length; i++) {
+            const prev = heads[i - 1]
+            const cur = heads[i]
+            if (!prev || !cur) continue
+            const gap = cur.left - prev.right
+            minHeadGap = Math.min(minHeadGap, gap)
+            if (gap < 12) {
+              issues.push(`Nhạc cụ head[${i - 1}]->[${i}] gap=${gap.toFixed(1)}px (< 12px)`)
+            }
+          }
+
+          // Check adjacent solfège pills gap >= 6px
+          let minPillGap = Number.POSITIVE_INFINITY
+          pills.sort((a, b) => a.left - b.left)
+          for (let i = 1; i < pills.length; i++) {
+            const prev = pills[i - 1]
+            const cur = pills[i]
+            if (!prev || !cur) continue
+            const gap = cur.left - prev.right
+            minPillGap = Math.min(minPillGap, gap)
+            if (gap < 6) {
+              issues.push(`Nhạc cụ solfegePill[${i - 1}]->[${i}] gap=${gap.toFixed(1)}px (< 6px)`)
+            }
+          }
+
           return {
-            topSpace,
-            botSpace,
-            diff: Math.abs(topSpace - botSpace),
-            fitsInside: vr.top >= sr.top - 1 && vr.bottom <= sr.bottom + 1,
+            issues,
+            clefLeadIn,
+            barAlignDelta,
+            clefToTimeSig,
+            timeSigToNote1,
+            minHeadGap,
+            minPillGap,
+            headCount: heads.length,
+            pillCount: pills.length,
           }
         })
-        expect(centerDelta).not.toBeNull()
-        if (centerDelta) {
-          expect(centerDelta.fitsInside).toBe(true)
-          expect(centerDelta.diff, JSON.stringify(centerDelta)).toBeLessThanOrEqual(8)
-        }
 
-        // 4. Switch to Bộ gõ and confirm all 7 pads fit cleanly inside .fp-case-perc without clipping
+        expect(engravingMetrics.headCount).toBe(8)
+        expect(engravingMetrics.pillCount).toBe(8)
+        expect(engravingMetrics.issues, JSON.stringify(engravingMetrics, null, 2)).toEqual([])
+        expect(engravingMetrics.clefLeadIn).toBeGreaterThanOrEqual(8)
+        expect(engravingMetrics.barAlignDelta).toBe(0)
+        expect(engravingMetrics.clefToTimeSig).toBeGreaterThanOrEqual(10)
+        expect(engravingMetrics.timeSigToNote1).toBeGreaterThanOrEqual(10)
+        expect(engravingMetrics.minHeadGap).toBeGreaterThanOrEqual(12)
+        expect(engravingMetrics.minPillGap).toBeGreaterThanOrEqual(6)
+
+        // 5. Switch to Bộ gõ and confirm all 7 pads fit cleanly inside .fp-case-perc without clipping
         await p.locator('[data-instrument-tab="percussion"]').click()
         await expect(p.locator('.fp-case-perc')).toBeVisible()
         const percClip = await p.evaluate(() => {

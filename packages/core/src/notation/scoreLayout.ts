@@ -117,10 +117,10 @@ export interface ScoreLayoutOptions {
    */
   focusTrackId?: string
   /**
-   * Optional Master Column Grid density (`3` or `4` normal bars per system): aligns vertical
+   * Optional Master Column Grid density (`2`, `3`, or `4` normal bars per system): aligns vertical
    * barlines to 0.00px across all systems with page-wide dense-bar fallback (`4 -> 3 -> 2`).
    */
-  masterColumns?: ColumnGrid
+  masterColumns?: ColumnGrid | 2
   /**
    * Configurable tap hit-test pitch clamp (defaults to `{ min: MIN_PITCH (57), max: MAX_PITCH (79) }`).
    */

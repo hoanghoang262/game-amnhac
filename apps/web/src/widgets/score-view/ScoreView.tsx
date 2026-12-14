@@ -135,7 +135,7 @@ function laneGeometry(staffLeft: number): { cardX: number; laneLeft: number } {
 
 /** Real sheet-music staff lead-in left of Treble Clef (`|══ 𝄞`). */
 function staffDrawStart(staffLeft: number, paginated: boolean): number {
-  return !paginated && staffLeft >= G * 2 ? staffLeft - G * 0.65 : staffLeft
+  return !paginated && staffLeft >= G * 2 ? staffLeft - G * 0.78 : staffLeft
 }
 
 interface TrackRowBounds {
@@ -182,7 +182,7 @@ function computeTrackBounds(
       })
 
   const rhythms = sys.rhythmRows.map((rl) => {
-    const top = rl.top + G * 0.55
+    const top = rl.top + G * 0.72
     const bottom = rl.top + rl.height
     lastRowBottom = Math.max(lastRowBottom, bottom)
     return { rowId: rl.rowId, instrument: rl.instrument, top, bottom }
