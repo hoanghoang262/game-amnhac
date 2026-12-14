@@ -44,6 +44,7 @@ import './full-piano.css'
 export interface FullPianoProps {
   initialInstrument?: TimbreId | PlaygroundInstrumentId
   onNotePress?: (midi: number) => void
+  onOpenCompose?: () => void
 }
 
 const ZOOMS: readonly FullOctaveZoom[] = [1, 2, 3]
