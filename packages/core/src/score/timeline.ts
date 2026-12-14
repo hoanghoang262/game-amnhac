@@ -7,7 +7,7 @@ import {
   capacityOf,
   lastUsedBar,
   nextNoteRefInBars,
-  soundingMidi,
+  noteSoundingMidi,
   startTicks,
 } from './model'
 
@@ -101,13 +101,21 @@ export function buildPlayTimeline(score: Score, bpm: number): ScoreTimeline {
         let endBar = b
         let endIndex = i
         if (note.p !== null) {
+          const baseSounding = noteSoundingMidi(note, score.key, 0)
           let cur = note
           let cb = b
           let ci = i
           while (cur.tie) {
             const nx = nextNoteRefInBars(score, mTrack.bars, cb, ci)
             const target = nx ? mTrack.bars[nx.bar]?.[nx.index] : undefined
-            if (!nx || !target || target.p !== note.p) break
+            if (
+              !nx ||
+              !target ||
+              baseSounding === null ||
+              noteSoundingMidi(target, score.key, 0) !== baseSounding
+            ) {
+              break
+            }
             consumed.add(`${mTrack.id}:${nx.bar}:${nx.index}`)
             ticks += target.d
             endBar = nx.bar
@@ -125,7 +133,7 @@ export function buildPlayTimeline(score: Score, bpm: number): ScoreTimeline {
           ticks,
           track: mTrack.id,
           instrument: mTrack.instrument,
-          midi: note.p === null ? null : soundingMidi(note.p, score.key, score.transpose),
+          midi: noteSoundingMidi(note, score.key, score.transpose),
           bar: b,
           index: i,
         }

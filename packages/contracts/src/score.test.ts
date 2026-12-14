@@ -1,11 +1,26 @@
 import { describe, expect, it } from 'vitest'
 import { FORMAT_KIND } from './page'
 import {
+  type BookPage,
   defaultScoreDecor,
+  isAccidentalKind,
+  isColumnGrid,
+  isDraftSurface,
+  isWrittenPitch,
+  MAX_BOOK_PAGES,
+  MAX_BOOK_POINTS_PER_STROKE,
+  MAX_BOOK_POINTS_TOTAL,
+  MAX_BOOK_SHAPES_PER_PAGE,
+  MAX_BOOK_STICKERS_PER_PAGE,
+  MAX_BOOK_STROKES_PER_PAGE,
   MAX_DECOR_POINTS_PER_STROKE,
   MAX_DECOR_STICKERS,
   MAX_DECOR_STROKES,
   MAX_EXTRA_MELODIES,
+  MAX_PITCH,
+  MAX_WRITTEN_PITCH,
+  MIN_PITCH,
+  MIN_WRITTEN_PITCH,
   parseStoredScore,
   SCORE_FORMAT_VERSION,
   type Score,
@@ -14,7 +29,7 @@ import {
 import { JUNK, page } from './testing'
 
 const score = (): Score => ({
-  version: 4,
+  version: 5,
   title: 'Thử',
   preset: 'lop3',
   timeSig: '2/4',
@@ -54,13 +69,14 @@ const score = (): Score => ({
     ],
     stickers: [{ id: 'sk-1', kind: 'star', x: 120, y: 80, scale: 1.25, rot: -15 }],
   },
+  bookPages: [],
 })
 
-describe('parseStoredScore v4', () => {
+describe('parseStoredScore v5', () => {
   it('round-trips', () => {
     const r = parseStoredScore(JSON.parse(JSON.stringify(toStoredScore(score()))))
     expect(r).toEqual({ ok: true, score: score() })
-    expect(SCORE_FORMAT_VERSION).toBe(4)
+    expect(SCORE_FORMAT_VERSION).toBe(5)
   })
   it('rejects junk without throwing', () => {
     for (const j of JUNK) expect(parseStoredScore(j).ok).toBe(false)
@@ -80,7 +96,7 @@ describe('parseStoredScore v4', () => {
     ).toBe(false)
     expect(
       bad((s) => {
-        s.version = 5
+        s.version = 6
       }),
     ).toBe(false)
     expect(
@@ -115,7 +131,7 @@ describe('parseStoredScore v4', () => {
     ).toBe(false) // black key
     expect(
       bad((s) => {
-        s.melody.bars[1][0].p = 81
+        s.melody.bars[1][0].p = 86
       }),
     ).toBe(false)
     expect(
@@ -274,34 +290,64 @@ describe('parseStoredScore v4', () => {
   })
 })
 
-describe('migration from v3 / v2 / v1 to v4', () => {
-  it('v3 with lyrics migrates to v4 with showLyrics=true, showNoteNames=true, default decor', () => {
-    const { showLyrics: _sl, showNoteNames: _sn, decor: _d, ...v3Base } = toStoredScore(score())
+describe('migration from v4 / v3 / v2 / v1 to v5', () => {
+  it('v4 migrates to v5 keeping decor intact and defaulting bookPages to []', () => {
+    const { bookPages: _bp, ...v4Base } = toStoredScore(score())
+    const v4 = { ...v4Base, version: 4 }
+    const r = parseStoredScore(v4)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.score.version).toBe(5)
+    expect(r.score.decor).toEqual(score().decor)
+    expect(r.score.bookPages).toEqual([])
+  })
+  it('refuses v6 with newer-version message', () => {
+    const v6 = { ...toStoredScore(score()), version: 6 }
+    const r = parseStoredScore(v6)
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.error).toContain('phiên bản mới hơn')
+  })
+  it('v3 with lyrics migrates to v5 with showLyrics=true, showNoteNames=true, default decor, bookPages=[]', () => {
+    const {
+      showLyrics: _sl,
+      showNoteNames: _sn,
+      decor: _d,
+      bookPages: _bp,
+      ...v3Base
+    } = toStoredScore(score())
     const v3 = { ...v3Base, version: 3 }
     const r = parseStoredScore(v3)
     expect(r.ok).toBe(true)
     if (!r.ok) return
-    expect(r.score.version).toBe(4)
+    expect(r.score.version).toBe(5)
     expect(r.score.showLyrics).toBe(true)
     expect(r.score.showNoteNames).toBe(true)
     expect(r.score.decor).toEqual(defaultScoreDecor('meadow'))
+    expect(r.score.bookPages).toEqual([])
     expect(r.score.melody.bars[0]?.[0]?.lyric).toEqual(['a', 'b'])
     expect(r.score.extraMelodies).toEqual([])
   })
-  it('v3 without lyrics (or whitespace-only lyrics) migrates to v4 with showLyrics=false', () => {
+  it('v3 without lyrics (or whitespace-only lyrics) migrates to v5 with showLyrics=false', () => {
     const base = score()
     base.melody.bars = [[{ p: 60, d: 2, lyric: ['   ', null] }], [{ p: 64, d: 4 }], []]
-    const { showLyrics: _sl, showNoteNames: _sn, decor: _d, ...v3Base } = toStoredScore(base)
+    const {
+      showLyrics: _sl,
+      showNoteNames: _sn,
+      decor: _d,
+      bookPages: _bp,
+      ...v3Base
+    } = toStoredScore(base)
     const v3 = { ...v3Base, version: 3 }
     const r = parseStoredScore(v3)
     expect(r.ok).toBe(true)
     if (!r.ok) return
-    expect(r.score.version).toBe(4)
+    expect(r.score.version).toBe(5)
     expect(r.score.showLyrics).toBe(false)
     expect(r.score.showNoteNames).toBe(true)
     expect(r.score.decor).toEqual(defaultScoreDecor('meadow'))
+    expect(r.score.bookPages).toEqual([])
   })
-  it('v3 with pure solfège verse-0 lyrics migrates to v4 with showLyrics=false and preserves lyric data', () => {
+  it('v3 with pure solfège verse-0 lyrics migrates to v5 with showLyrics=false and preserves lyric data', () => {
     const base = score()
     base.verses = 1
     base.pickupTicks = 0
@@ -321,18 +367,24 @@ describe('migration from v3 / v2 / v1 to v4', () => {
         { p: 71, d: 4, lyric: ['Si'] },
       ],
     ]
-    const { showLyrics: _sl, showNoteNames: _sn, decor: _d, ...v3Base } = toStoredScore(base)
+    const {
+      showLyrics: _sl,
+      showNoteNames: _sn,
+      decor: _d,
+      bookPages: _bp,
+      ...v3Base
+    } = toStoredScore(base)
     const v3 = { ...v3Base, version: 3 }
     const r = parseStoredScore(v3)
     expect(r.ok).toBe(true)
     if (!r.ok) return
-    expect(r.score.version).toBe(4)
+    expect(r.score.version).toBe(5)
     expect(r.score.showLyrics).toBe(false)
     expect(r.score.showNoteNames).toBe(true)
     expect(r.score.melody.bars[0]?.[0]?.lyric).toEqual(['Mi'])
     expect(r.score.melody.bars[1]?.[0]?.lyric).toEqual(['Đô'])
   })
-  it('v3 with mixed solfège and real sung words migrates to v4 with showLyrics=true', () => {
+  it('v3 with mixed solfège and real sung words migrates to v5 with showLyrics=true', () => {
     const base = score()
     base.verses = 1
     base.pickupTicks = 0
@@ -344,18 +396,24 @@ describe('migration from v3 / v2 / v1 to v4', () => {
       [],
       [],
     ]
-    const { showLyrics: _sl, showNoteNames: _sn, decor: _d, ...v3Base } = toStoredScore(base)
+    const {
+      showLyrics: _sl,
+      showNoteNames: _sn,
+      decor: _d,
+      bookPages: _bp,
+      ...v3Base
+    } = toStoredScore(base)
     const v3 = { ...v3Base, version: 3 }
     const r = parseStoredScore(v3)
     expect(r.ok).toBe(true)
     if (!r.ok) return
     expect(r.score.showLyrics).toBe(true)
   })
-  it('v2: eighth ticks double, level becomes preset, bpm kept, migrated to v4', () => {
+  it('v2: eighth ticks double, level becomes preset, bpm kept, migrated to v5', () => {
     const r = parseStoredScore(page)
     expect(r.ok).toBe(true)
     if (!r.ok) return
-    expect(r.score.version).toBe(4)
+    expect(r.score.version).toBe(5)
     expect(r.score.preset).toBe('lop2')
     expect(r.score.bpm).toBe(90)
     expect(r.score.melody.bars[0]).toEqual([{ p: 60, d: 4 }])
@@ -367,9 +425,10 @@ describe('migration from v3 / v2 / v1 to v4', () => {
     expect(r.score.showLyrics).toBe(false)
     expect(r.score.showNoteNames).toBe(true)
     expect(r.score.decor).toEqual(defaultScoreDecor('meadow'))
+    expect(r.score.bookPages).toEqual([])
     expect(r.score.extraMelodies).toEqual([])
   })
-  it('v1: padded to a whole row, level 1 -> lop1, missing bpm gets a default, migrated to v4', () => {
+  it('v1: padded to a whole row, level 1 -> lop1, missing bpm gets a default, migrated to v5', () => {
     const r = parseStoredScore({
       kind: FORMAT_KIND,
       version: 1,
@@ -385,7 +444,7 @@ describe('migration from v3 / v2 / v1 to v4', () => {
     })
     expect(r.ok).toBe(true)
     if (!r.ok) return
-    expect(r.score.version).toBe(4)
+    expect(r.score.version).toBe(5)
     expect(r.score.preset).toBe('lop1')
     expect(r.score.timeSig).toBe('3/4')
     expect(r.score.melody.bars.length).toBe(4)
@@ -397,6 +456,7 @@ describe('migration from v3 / v2 / v1 to v4', () => {
     expect(r.score.showLyrics).toBe(false)
     expect(r.score.showNoteNames).toBe(true)
     expect(r.score.decor).toEqual(defaultScoreDecor('meadow'))
+    expect(r.score.bookPages).toEqual([])
   })
   it('refuses a v2 page with an out-of-range pitch', () => {
     expect(parseStoredScore({ ...page, measures: [[{ p: 40, d: 2 }], [], [], []] }).ok).toBe(false)
@@ -564,5 +624,258 @@ describe('extraMelodies validation and round-trip', () => {
     const r = parseStoredScore(raw)
     expect(r.ok).toBe(true)
     if (r.ok) expect(r.score.extraMelodies[0]?.bars[1]?.[0]?.tie).toBeUndefined()
+  })
+})
+
+describe('V9 contracts: M1 parse-safety, M2 pitch constants, M3 bookPages quota, M9 DraftSurface, sound-aware ties', () => {
+  it('M2: keeps MIN_PITCH=57 / MAX_PITCH=79 unchanged and widens written pitches to 48..84', () => {
+    expect(MIN_PITCH).toBe(57)
+    expect(MAX_PITCH).toBe(79)
+    expect(MIN_WRITTEN_PITCH).toBe(48)
+    expect(MAX_WRITTEN_PITCH).toBe(84)
+    expect(isWrittenPitch(48)).toBe(true)
+    expect(isWrittenPitch(84)).toBe(true)
+    expect(isWrittenPitch(47)).toBe(false)
+    expect(isWrittenPitch(85)).toBe(false)
+    expect(isWrittenPitch(49)).toBe(false) // C#3 black key
+    expect(isAccidentalKind('sharp')).toBe(true)
+    expect(isAccidentalKind('flat')).toBe(true)
+    expect(isAccidentalKind('natural')).toBe(true)
+    expect(isAccidentalKind('double')).toBe(false)
+    expect(isColumnGrid(3)).toBe(true)
+    expect(isColumnGrid(4)).toBe(true)
+    expect(isColumnGrid(2)).toBe(false)
+    expect(isDraftSurface('piano')).toBe(true)
+    expect(isDraftSurface('percussion')).toBe(true)
+    expect(isDraftSurface('drums')).toBe(false)
+  })
+
+  it('M1: parseStoredScore NEVER rejects stored songs on key/accidental sounding-range combinations', () => {
+    const base = score()
+    base.pickupTicks = 0
+    base.rhythm = []
+    base.volumes.rows = {}
+
+    // { key: 'D', p: 84 } sounds 85 (C#6) in D major -> MUST parse OK!
+    const dMajorHighC = {
+      ...toStoredScore(base),
+      key: 'D',
+      melody: { instrument: 'piano', bars: [[{ p: 84, d: 4 }]] },
+    }
+    const r1 = parseStoredScore(dMajorHighC)
+    expect(r1.ok).toBe(true)
+    if (r1.ok) expect(r1.score.melody.bars[0]?.[0]).toEqual({ p: 84, d: 4 })
+
+    // { p: 84, acc: 'sharp' } and { p: 48, acc: 'flat' } on disk -> MUST parse OK!
+    const sharpHighAndFlatLow = {
+      ...toStoredScore(base),
+      key: 'C',
+      melody: {
+        instrument: 'piano',
+        bars: [
+          [
+            { p: 84, d: 4, acc: 'sharp' },
+            { p: 48, d: 4, acc: 'flat' },
+          ],
+        ],
+      },
+    }
+    const r2 = parseStoredScore(sharpHighAndFlatLow)
+    expect(r2.ok).toBe(true)
+    if (r2.ok) {
+      expect(r2.score.melody.bars[0]).toEqual([
+        { p: 84, d: 4, acc: 'sharp' },
+        { p: 48, d: 4, acc: 'flat' },
+      ])
+    }
+  })
+
+  it('rests forbid acc, tie, and lyric in parseStoredScore', () => {
+    const mk = (note: Record<string, unknown>) => {
+      const c = JSON.parse(JSON.stringify(toStoredScore(score())))
+      c.pickupTicks = 0
+      c.rhythm = []
+      c.volumes.rows = {}
+      c.melody.bars = [[note]]
+      return parseStoredScore(c).ok
+    }
+    expect(mk({ p: null, d: 4 })).toBe(true)
+    expect(mk({ p: null, d: 4, acc: 'sharp' })).toBe(false)
+    expect(mk({ p: null, d: 4, tie: true })).toBe(false)
+    expect(mk({ p: null, d: 4, lyric: ['la'] })).toBe(false)
+  })
+
+  it('dropBrokenTies compares sounding pitch in key', () => {
+    const run = (key: 'C' | 'G', bars: unknown[][]) => {
+      const c = JSON.parse(JSON.stringify(toStoredScore(score())))
+      c.key = key
+      c.pickupTicks = 0
+      c.rhythm = []
+      c.volumes.rows = {}
+      c.melody.bars = bars
+      const r = parseStoredScore(c)
+      if (!r.ok) throw new Error(r.error)
+      return r.score.melody.bars
+    }
+    // C major: F#~ F# kept; F#~ F dropped
+    const cBars = run('C', [
+      [
+        { p: 65, d: 4, acc: 'sharp', tie: true },
+        { p: 65, d: 4, acc: 'sharp', tie: true },
+      ],
+      [{ p: 65, d: 8 }],
+    ])
+    expect(cBars[0]?.[0]?.tie).toBe(true)
+    expect(cBars[0]?.[1]?.tie).toBeUndefined()
+
+    // G major: F (key sharp = 66) tied to explicit F# (66) kept; tied to F♮ (65) dropped
+    const gBars = run('G', [
+      [
+        { p: 65, d: 4, tie: true },
+        { p: 65, d: 4, acc: 'sharp', tie: true },
+      ],
+      [{ p: 65, d: 8, acc: 'natural' }],
+    ])
+    expect(gBars[0]?.[0]?.tie).toBe(true)
+    expect(gBars[0]?.[1]?.tie).toBeUndefined()
+  })
+
+  it('round-trips columnGrid and bookPages, rounds integer coords, and enforces M3 quota caps', () => {
+    const s = score()
+    s.columnGrid = 3
+    s.bookPages = [
+      {
+        id: 'art-1',
+        kind: 'art',
+        title: 'Bức tranh hoa',
+        backdrop: 'floral-frame',
+        strokes: [
+          {
+            id: 'bs-1',
+            brush: 'watercolor',
+            color: '#e63946',
+            width: 12,
+            points: [
+              [10, 20],
+              [150, 320],
+            ],
+          },
+        ],
+        shapes: [
+          {
+            id: 'sh-1',
+            kind: 'star',
+            x1: 100,
+            y1: 120,
+            x2: 240,
+            y2: 260,
+            color: '#f59e0b',
+            fill: '#fde68a',
+            width: 4,
+          },
+        ],
+        stickers: [
+          {
+            id: 'bk-1',
+            kind: 'butterfly',
+            x: 500,
+            y: 300,
+            scale: 1.5,
+            rot: -20,
+            flipX: true,
+          },
+        ],
+      },
+    ]
+    const parsed = parseStoredScore(JSON.parse(JSON.stringify(toStoredScore(s))))
+    expect(parsed).toEqual({ ok: true, score: s })
+
+    // Invalid columnGrid rejected
+    const badGrid = { ...toStoredScore(s), columnGrid: 5 }
+    expect(parseStoredScore(badGrid).ok).toBe(false)
+
+    // Exceeding MAX_BOOK_PAGES rejected
+    const tooManyPages = {
+      ...toStoredScore(s),
+      bookPages: Array.from({ length: MAX_BOOK_PAGES + 1 }, (_, i) => ({
+        id: `p-${i}`,
+        kind: 'art',
+        title: `T${i}`,
+        backdrop: 'cream',
+        strokes: [],
+        shapes: [],
+        stickers: [],
+      })),
+    }
+    expect(parseStoredScore(tooManyPages).ok).toBe(false)
+
+    // Exceeding MAX_BOOK_POINTS_TOTAL across multiple pages rejected
+    const perStroke = MAX_BOOK_POINTS_PER_STROKE
+    const strokesNeeded = Math.floor(MAX_BOOK_POINTS_TOTAL / perStroke) + 1
+    const overflowPages: BookPage[] = [
+      {
+        id: 'p-big',
+        kind: 'art',
+        title: 'Big',
+        backdrop: 'cream',
+        strokes: Array.from({ length: strokesNeeded }, (_, i) => ({
+          id: `s-${i}`,
+          brush: 'pen',
+          color: '#112233',
+          width: 4,
+          points: Array.from({ length: perStroke }, (_, j) => [j, j % 700] as [number, number]),
+        })),
+        shapes: [],
+        stickers: [],
+      },
+    ]
+    expect(parseStoredScore({ ...toStoredScore(s), bookPages: overflowPages }).ok).toBe(false)
+  })
+
+  it('M3: worst-case full book with integer coords serializes to <= 650 KB', () => {
+    const s = score()
+    const ptsPerPage = Math.floor(MAX_BOOK_POINTS_TOTAL / MAX_BOOK_PAGES)
+    const strokesPerPage = Math.min(MAX_BOOK_STROKES_PER_PAGE, 100)
+    const ptsPerStroke = Math.floor(ptsPerPage / strokesPerPage)
+    s.bookPages = Array.from({ length: MAX_BOOK_PAGES }, (_, pi) => ({
+      id: `art-page-${pi + 1}`,
+      kind: 'art',
+      title: `Trang vẽ sáng tạo số ${pi + 1}`.slice(0, 40),
+      backdrop: 'floral-frame',
+      strokes: Array.from({ length: strokesPerPage }, (_, si) => ({
+        id: `st-${si}`,
+        brush: 'watercolor',
+        color: '#2d6a4f',
+        width: 14,
+        points: Array.from(
+          { length: ptsPerStroke },
+          (_, k) => [100 + ((k * 7) % 1000), 100 + ((k * 5) % 600)] as [number, number],
+        ),
+      })),
+      shapes: Array.from({ length: MAX_BOOK_SHAPES_PER_PAGE }, (_, hi) => ({
+        id: `sh-${hi}`,
+        kind: 'star',
+        x1: 120,
+        y1: 140,
+        x2: 480,
+        y2: 520,
+        color: '#b45309',
+        fill: '#fef3c7',
+        width: 6,
+      })),
+      stickers: Array.from({ length: MAX_BOOK_STICKERS_PER_PAGE }, (_, ki) => ({
+        id: `sk-${ki}`,
+        kind: 'butterfly',
+        x: 640,
+        y: 380,
+        scale: 1.25,
+        rot: -45,
+        flipX: true,
+      })),
+    }))
+    const stored = toStoredScore(s)
+    const serialized = JSON.stringify(stored)
+    expect(parseStoredScore(JSON.parse(serialized)).ok).toBe(true)
+    expect(serialized.length).toBeLessThanOrEqual(650 * 1024)
   })
 })

@@ -3,6 +3,7 @@ import { insertScoreNote, setLyric, setRhythmHit, toggleTie } from './edit'
 import { newScoreFromPreset } from './presets'
 import { must } from './testing'
 import {
+  distributeVietnameseLyrics,
   LYRIC_SKIP,
   rhythmSyllable,
   rowHasSyllables,
@@ -106,5 +107,24 @@ describe('verse text', () => {
     }
     const assigned = setVerseText(s, 0, 'Đô')
     expect(assigned.ok && assigned.score.showLyrics).toBe(true)
+  })
+})
+
+describe('distributeVietnameseLyrics', () => {
+  it('distributes Vietnamese prose 1 word = 1 syllable across spaces/hyphens/newlines with _ skip', () => {
+    const s = three()
+    const r = distributeVietnameseLyrics(s, 0, 'Kìa\n_ bướm-vàng bay')
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.assigned).toBe(2)
+    expect(r.leftover).toBe(2)
+    expect(r.score.showLyrics).toBe(true)
+    expect(r.score.melody.bars[0]?.[0]?.lyric).toEqual(['Kìa'])
+    expect(r.score.melody.bars[0]?.[2]?.lyric).toBeUndefined() // skipped by _
+    expect(r.score.melody.bars[1]?.[0]?.lyric).toEqual(['bướm'])
+
+    // Enforces MAX_SYLLABLE_LENGTH and verse bounds
+    expect(distributeVietnameseLyrics(s, 0, 'a'.repeat(25)).ok).toBe(false)
+    expect(distributeVietnameseLyrics(s, 5, 'Kìa').ok).toBe(false)
   })
 })

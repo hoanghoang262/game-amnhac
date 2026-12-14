@@ -12,9 +12,11 @@ import {
 } from '../score/edit'
 import { newScoreFromPreset } from '../score/presets'
 import { must, songScore } from '../score/testing'
+import { ACC_NATURAL } from './glyphPaths'
 import {
   barTickX,
   beamGroups,
+  displayAccidentals,
   hitTestScore,
   layoutScore,
   locateInSystem,
@@ -661,5 +663,159 @@ describe('V8 tall classical engraving & balanced bar spacing', () => {
       index: 1,
     })
     expect(locateInSystem(L, 0, b1n1.x, b1n1.y)).toMatchObject({ bar: 1, tick: 4 })
+  })
+})
+
+describe('V9 engraving: A2 C3..C6 dynamic padding, A3 displayAccidentals, A4 masterColumns & tapPitchRange', () => {
+  it('exports ACC_NATURAL glyph path', () => {
+    expect(ACC_NATURAL.length).toBeGreaterThan(20)
+    expect(ACC_NATURAL.startsWith('M')).toBe(true)
+  })
+
+  it('A2: C3 (48) + showNoteNames + 2 verses + rhythm row has ZERO collision, and C6 (84) grows topPad', () => {
+    let s = newScoreFromPreset('lop3', {
+      bars: 4,
+      timeSig: '2/4',
+      verses: 2,
+      rhythmRows: 1,
+      showLyrics: true,
+      showNoteNames: true,
+    })
+    s = must(insertScoreNote(s, 0, 0, { p: 48, d: 4 })) // C3 (step -9)
+    s = must(insertScoreNote(s, 0, 1, { p: 84, d: 4 })) // C6 (step 12)
+    s = must(setLyric(s, 0, 0, 0, 'Đô'))
+    s = must(setLyric(s, 0, 0, 1, 'thấp'))
+    s = must(setRhythmHit(s, 'r1', 0, 0, { d: 4 }))
+
+    const L = layoutScore(s, { width: 1200, gap: 20, scrollable: true })
+    const G = L.metrics.gap
+    const sys = L.systems[0] as (typeof L.systems)[number]
+    const c3 = sys.notes[0] as (typeof sys.notes)[number]
+    const c6 = sys.notes[1] as (typeof sys.notes)[number]
+
+    // C6 head & ledgers stay strictly inside system top (>= 0)
+    expect(c6.y - L.metrics.headRy).toBeGreaterThan(sys.y + G * 0.5)
+    expect(c6.ledgers.length).toBeGreaterThanOrEqual(2)
+
+    // C3 lowest ledger/head clears solfegeY, solfegeY clears lyric lane 0, lyric lane 1 clears rhythm row
+    const c3Lowest = Math.max(
+      c3.y + L.metrics.headRy,
+      ...c3.ledgers.map((ly) => ly + L.metrics.headRy),
+    )
+    expect(sys.staff.solfegeY - c3Lowest).toBeGreaterThanOrEqual(G * 0.9)
+    const lane0 = sys.lyricLanes[0] as { verse: number; y: number }
+    const lane1 = sys.lyricLanes[1] as { verse: number; y: number }
+    // Solfège pill bottom (~solfegeY + 0.55*G) clears lyric lane 0 top (~lane0.y - 0.45*G)
+    expect(lane0.y - G * 0.45 - (sys.staff.solfegeY + G * 0.55)).toBeGreaterThan(G * 0.5)
+    expect(lane1.y).toBeGreaterThan(lane0.y)
+    expect(sys.rhythmRows[0]?.top ?? 0).toBeGreaterThan(lane1.y + L.metrics.lyricLaneH * 0.4)
+  })
+
+  it('tapPitchRange defaults to 57..79 and opts into 48..84 when provided', () => {
+    const s = newScoreFromPreset('lop1', { bars: 4, rhythmRows: 0 })
+    const defLayout = layoutScore(s, { width: 1000, gap: 20 })
+    expect(defLayout.tapPitchRange).toBeUndefined()
+    const sys0 = defLayout.systems[0] as (typeof defLayout.systems)[number]
+    const bar0X = (sys0.bars[0]?.innerX ?? 0) + 20
+    // Very low tap clamps to 57 (A3) by default, 48 (C3) when tapPitchRange is 48..84
+    expect(locateInSystem(defLayout, 0, bar0X, sys0.staff.bottomY + 300)?.midi).toBe(57)
+    expect(locateInSystem(defLayout, 0, bar0X, sys0.staff.topY - 300)?.midi).toBe(79)
+
+    const wideLayout = layoutScore(s, { width: 1000, gap: 20, tapPitchRange: { min: 48, max: 84 } })
+    expect(wideLayout.tapPitchRange).toEqual({ min: 48, max: 84 })
+    const wSys0 = wideLayout.systems[0] as (typeof wideLayout.systems)[number]
+    expect(locateInSystem(wideLayout, 0, bar0X, wSys0.staff.bottomY + 300)?.midi).toBe(48)
+    expect(locateInSystem(wideLayout, 0, bar0X, wSys0.staff.topY - 300)?.midi).toBe(84)
+  })
+
+  it('A3: displayAccidentals handles carry-over, natural cancel, bar reset, F#~|F# F#, and G-major F♮->F#', () => {
+    // Carry-over within bar & natural cancel
+    expect(
+      displayAccidentals(
+        [
+          { p: 65, d: 2, acc: 'sharp' },
+          { p: 65, d: 2, acc: 'sharp' },
+          { p: 65, d: 2, acc: 'natural' },
+          { p: 65, d: 2 },
+        ],
+        'C',
+        null,
+      ),
+    ).toEqual(['sharp', null, 'natural', null])
+
+    // A3 critical case: C major F#~ | F# F# -> tied F# hides glyph, re-struck F# DOES show '#'
+    expect(
+      displayAccidentals(
+        [
+          { p: 65, d: 4, acc: 'sharp' },
+          { p: 65, d: 4, acc: 'sharp' },
+        ],
+        'C',
+        66,
+      ),
+    ).toEqual([null, 'sharp'])
+
+    // A3 critical case: G major F♮ then key-sig F (no explicit acc) -> ['natural', 'sharp']
+    expect(
+      displayAccidentals(
+        [
+          { p: 65, d: 4, acc: 'natural' },
+          { p: 65, d: 4 },
+        ],
+        'G',
+        null,
+      ),
+    ).toEqual(['natural', 'sharp'])
+
+    // Layout reserves m.gap * 1.1 pre-width and sets accidental/accidentalX only when drawn
+    let s = newScoreFromPreset('lop3', { bars: 2, timeSig: '2/4', rhythmRows: 0 })
+    s = must(insertScoreNote(s, 0, 0, { p: 65, d: 8, acc: 'sharp' }))
+    s = must(insertScoreNote(s, 1, 0, { p: 65, d: 4, acc: 'sharp' }))
+    s = must(insertScoreNote(s, 1, 1, { p: 65, d: 4, acc: 'sharp' }))
+    s = must(toggleTie(s, 0, 0))
+
+    const L = layoutScore(s, { width: 1000, gap: 20, scrollable: true })
+    const notes = L.systems[0]?.notes ?? []
+    expect(notes[0]?.accidental).toBe('sharp')
+    expect(notes[0]?.accidentalX).toBeDefined()
+    expect(notes[1]?.accidental).toBeUndefined() // tied-in F# hides glyph
+    expect(notes[1]?.accidentalX).toBeUndefined()
+    expect(notes[2]?.accidental).toBe('sharp') // re-struck F# in bar 1 shows '#'
+    expect((notes[2]?.accidentalX ?? 0) - (notes[1]?.x ?? 0)).toBeGreaterThan(L.metrics.headRx)
+  })
+
+  it('A4: masterColumns aligns vertical barlines to 0.00px across all systems (with & without pickup) and falls back 4->3->2 on dense bars', () => {
+    for (const withPickup of [false, true]) {
+      let s = newScoreFromPreset('lop3', { bars: 10, timeSig: '2/4', key: 'G', rhythmRows: 0 })
+      if (withPickup) s = must(setPickup(s, 2))
+      for (const cols of [4, 3] as const) {
+        const L = layoutScore(s, { width: 1200, gap: 20, scrollable: true, masterColumns: cols })
+        expect(L.barsPerSystem).toBe(cols)
+        const normalRows = L.systems.map((sys) => sys.bars.filter((b) => !b.isPickup))
+        const firstRow = normalRows[0] as (typeof normalRows)[number]
+        expect(firstRow).toHaveLength(cols)
+        for (let si = 1; si < normalRows.length; si++) {
+          const row = normalRows[si] as (typeof normalRows)[number]
+          for (let col = 0; col < row.length; col++) {
+            expect(row[col]?.x).toBe(firstRow[col]?.x)
+            expect(row[col]?.width).toBe(firstRow[col]?.width)
+          }
+        }
+      }
+    }
+
+    // Dense 16th-note bars in 4/4 at moderate width trigger page-wide fallback 4 -> 3 -> 2
+    let dense = newScoreFromPreset('lop3', { bars: 6, timeSig: '4/4', rhythmRows: 0 })
+    for (let b = 0; b < 6; b++) {
+      for (let i = 0; i < 16; i++) dense = must(insertScoreNote(dense, b, i, { p: 64, d: 1 }))
+    }
+    const Ldense = layoutScore(dense, { width: 1200, gap: 20, scrollable: true, masterColumns: 4 })
+    expect(Ldense.barsPerSystem).toBe(2)
+    expect(Ldense.systems).toHaveLength(3)
+    // All systems still align 0.00px vertically even after fallback!
+    for (let si = 1; si < Ldense.systems.length; si++) {
+      expect(Ldense.systems[si]?.bars[0]?.x).toBe(Ldense.systems[0]?.bars[0]?.x)
+      expect(Ldense.systems[si]?.bars[1]?.x).toBe(Ldense.systems[0]?.bars[1]?.x)
+    }
   })
 })

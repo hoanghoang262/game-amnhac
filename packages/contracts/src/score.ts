@@ -1,12 +1,12 @@
 import { FORMAT_KIND, MAX_TITLE_LENGTH, type ParsedStoredPage, parseStoredPage } from './page'
 
 /**
- * Score: stored format v4 of the creative music studio (see docs/contracts/score.md).
- * Ticks are SIXTEENTH notes (quarter = 4). v1/v2 notebook pages and v3 scores are migrated by
+ * Score: stored format v5 of the creative music studio (see docs/contracts/score.md).
+ * Ticks are SIXTEENTH notes (quarter = 4). v1/v2 notebook pages and v3/v4 scores are migrated by
  * `parseStoredScore`.
  * The old `TimeSig` ('2/4' | '3/4') of the notebook keeps its name; the score one is `ScoreTimeSig`.
  */
-export const SCORE_FORMAT_VERSION = 4
+export const SCORE_FORMAT_VERSION = 5
 export const DEFAULT_SCORE_TITLE = 'Bài hát mới'
 
 export type ScoreTimeSig = '2/4' | '3/4' | '4/4'
@@ -37,6 +37,15 @@ export const MELODY_INSTRUMENTS: readonly MelodyInstrument[] = [
   'xylophone',
   'dan-bau',
 ]
+/** Active surface in the instrument playground draft (melodic instrument or percussion). */
+export type DraftSurface = MelodyInstrument | 'percussion'
+export const DRAFT_SURFACES: readonly DraftSurface[] = [...MELODY_INSTRUMENTS, 'percussion']
+
+export type AccidentalKind = 'sharp' | 'flat' | 'natural'
+export const ACCIDENTAL_KINDS: readonly AccidentalKind[] = ['sharp', 'flat', 'natural']
+
+export type ColumnGrid = 3 | 4
+
 export type ScorePreset = 'lop1' | 'lop2' | 'lop3'
 export const SCORE_PRESETS: readonly ScorePreset[] = ['lop1', 'lop2', 'lop3']
 
@@ -103,12 +112,84 @@ export const defaultScoreDecor = (theme: DecorTheme = DEFAULT_DECOR_THEME): Scor
   stickers: [],
 })
 
+export const BOOK_PAGE_WIDTH = 1200
+export const BOOK_PAGE_HEIGHT = 760
+export const MIN_BOOK_X = -200
+export const MAX_BOOK_X = 1400
+export const MIN_BOOK_Y = -200
+export const MAX_BOOK_Y = 960
+
+export type BookBrushKind = 'pen' | 'crayon' | 'watercolor' | 'magic'
+export const BOOK_BRUSH_KINDS: readonly BookBrushKind[] = ['pen', 'crayon', 'watercolor', 'magic']
+
+export type BookShapeKind = 'line' | 'circle' | 'rect' | 'star' | 'heart' | 'cloud'
+export const BOOK_SHAPE_KINDS: readonly BookShapeKind[] = [
+  'line',
+  'circle',
+  'rect',
+  'star',
+  'heart',
+  'cloud',
+]
+
+export type BookBackdropId = 'cream' | 'floral-frame' | 'meadow' | 'festival' | 'dotted'
+export const BOOK_BACKDROP_IDS: readonly BookBackdropId[] = [
+  'cream',
+  'floral-frame',
+  'meadow',
+  'festival',
+  'dotted',
+]
+
+export interface BookStroke {
+  id: string
+  brush: BookBrushKind
+  color: string
+  width: number
+  /** Integer polyline coordinates `[x, y]` in `BOOK_PAGE_WIDTH x BOOK_PAGE_HEIGHT` space. */
+  points: [number, number][]
+}
+
+export interface BookShape {
+  id: string
+  kind: BookShapeKind
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+  color: string
+  fill?: string
+  width: number
+}
+
+export interface BookSticker {
+  id: string
+  kind: DecorStickerKind
+  x: number
+  y: number
+  scale: number
+  rot: number
+  flipX?: boolean
+}
+
+export interface BookPage {
+  id: string
+  kind: 'art'
+  title: string
+  backdrop: BookBackdropId
+  strokes: BookStroke[]
+  shapes: BookShape[]
+  stickers: BookSticker[]
+}
+
 export interface ScoreNote {
-  /** Written MIDI pitch (a natural, 57..79); the key is applied at playback. null = rest. */
+  /** Written MIDI pitch (a natural, 48..84); key signature or `acc` is applied at playback. null = rest. */
   p: number | null
   /** Duration in sixteenths. */
   d: number
-  /** Tied to the next note (same pitch). */
+  /** Explicit accidental override on this written pitch (forbidden on rests). */
+  acc?: AccidentalKind
+  /** Tied to the next note (same sounding pitch in key). */
   tie?: true
   /** One syllable per verse (null = none). */
   lyric?: (string | null)[]
@@ -129,7 +210,7 @@ export interface RhythmRow {
   bars: RhythmHit[][]
 }
 export interface Score {
-  version: 4
+  version: 5
   title: string
   preset: ScorePreset
   timeSig: ScoreTimeSig
@@ -151,6 +232,10 @@ export interface Score {
   showNoteNames: boolean
   /** Sheet theme, background watercolour brush strokes, and decorative stickers. */
   decor: ScoreDecor
+  /** Optional master column grid density (3 or 4 normal bars per line). */
+  columnGrid?: ColumnGrid
+  /** Multi-page creative art pages bound alongside the music sheet. */
+  bookPages: BookPage[]
 }
 /** What is written to disk / localStorage: a Score plus the shared file kind. */
 export type StoredScore = Score & { kind: typeof FORMAT_KIND }
@@ -159,8 +244,12 @@ export const MAX_SCORE_BARS = 32
 export const MAX_EXTRA_MELODIES = 2
 export const MAX_RHYTHM_ROWS = 3
 export const MAX_VERSES = 3
+/** Comfortable classroom treble-staff range (A3..G5); preserved unchanged for existing consumers (M2). */
 export const MIN_PITCH = 57
 export const MAX_PITCH = 79
+/** Full writable natural pitch range (C3..C6) accepted by Score v5 storage and core ops (M2). */
+export const MIN_WRITTEN_PITCH = 48
+export const MAX_WRITTEN_PITCH = 84
 export const MIN_TRANSPOSE = -6
 export const MAX_TRANSPOSE = 6
 export const MIN_SCORE_BPM = 30
@@ -186,6 +275,14 @@ export const MAX_DECOR_COLOR_LENGTH = 32
 export const MIN_DECOR_COORD = -2000
 export const MAX_DECOR_COORD = 20000
 
+export const MAX_BOOK_PAGES = 8
+export const MAX_BOOK_STROKES_PER_PAGE = 200
+export const MAX_BOOK_POINTS_PER_STROKE = 400
+export const MAX_BOOK_POINTS_TOTAL = 24_000
+export const MAX_BOOK_SHAPES_PER_PAGE = 80
+export const MAX_BOOK_STICKERS_PER_PAGE = 60
+export const MAX_BOOK_TITLE_LENGTH = 40
+
 const DECOR_ID_RX = /^[a-zA-Z0-9_-]{1,32}$/
 const DECOR_COLOR_RX = /^(#[0-9a-fA-F]{3,8}|(rgb|rgba|hsl|hsla)\([0-9.,%\s/]+\)|[a-zA-Z]{3,20})$/
 
@@ -205,6 +302,30 @@ export function isPercId(v: unknown): v is PercId {
 }
 export function isMelodyInstrument(v: unknown): v is MelodyInstrument {
   return typeof v === 'string' && (MELODY_INSTRUMENTS as readonly string[]).includes(v)
+}
+export function isDraftSurface(v: unknown): v is DraftSurface {
+  return v === 'percussion' || isMelodyInstrument(v)
+}
+export function isAccidentalKind(v: unknown): v is AccidentalKind {
+  return v === 'sharp' || v === 'flat' || v === 'natural'
+}
+export function isColumnGrid(v: unknown): v is ColumnGrid {
+  return v === 3 || v === 4
+}
+export function isBookBrushKind(v: unknown): v is BookBrushKind {
+  return typeof v === 'string' && (BOOK_BRUSH_KINDS as readonly string[]).includes(v)
+}
+export function isBookShapeKind(v: unknown): v is BookShapeKind {
+  return typeof v === 'string' && (BOOK_SHAPE_KINDS as readonly string[]).includes(v)
+}
+export function isBookBackdropId(v: unknown): v is BookBackdropId {
+  return typeof v === 'string' && (BOOK_BACKDROP_IDS as readonly string[]).includes(v)
+}
+export function isBookX(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= MIN_BOOK_X && v <= MAX_BOOK_X
+}
+export function isBookY(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= MIN_BOOK_Y && v <= MAX_BOOK_Y
 }
 export function isScorePreset(v: unknown): v is ScorePreset {
   return v === 'lop1' || v === 'lop2' || v === 'lop3'
@@ -227,9 +348,16 @@ export function isDecorCoord(v: unknown): v is number {
 export function isScoreDuration(v: unknown): v is number {
   return typeof v === 'number' && SCORE_DURATIONS.includes(v)
 }
-/** A writable pitch: a natural note (white key) in A3..G5. */
+/** A writable pitch: a natural note (white key) in C3..C6 (48..84). */
 export function isWrittenPitch(v: unknown): v is number {
-  if (typeof v !== 'number' || !Number.isInteger(v) || v < MIN_PITCH || v > MAX_PITCH) return false
+  if (
+    typeof v !== 'number' ||
+    !Number.isInteger(v) ||
+    v < MIN_WRITTEN_PITCH ||
+    v > MAX_WRITTEN_PITCH
+  ) {
+    return false
+  }
   return ![1, 3, 6, 8, 10].includes(((v % 12) + 12) % 12)
 }
 
@@ -278,8 +406,11 @@ const hasNonSolfegeLyric = (bars: readonly ScoreNote[][]): boolean => {
 }
 
 /**
- * Structural validation of unknown data (storage or an imported file) into a v4 Score. Accepts v4
- * and migrates v1/v2 notebook pages and v3 scores. Never throws.
+ * Structural validation of unknown data (storage or an imported file) into a v5 Score. Accepts v5
+ * and migrates v1/v2 notebook pages and v3/v4 scores. Never throws.
+ *
+ * M1: Validates written natural pitch `p` in 48..84 and `acc ∈ AccidentalKind` only; never rejects
+ * a stored score based on key-dependent or accidental sounding-range combinations.
  */
 export function parseStoredScore(data: unknown): ScoreParseResult {
   try {
@@ -301,7 +432,7 @@ function parseUnsafe(data: unknown): ScoreParseResult {
     const old = parseStoredPage(data)
     return old.ok ? migrateStoredPage(old.page) : fail(old.error)
   }
-  return parseV3OrV4(data, version)
+  return parseV3ToV5(data, version)
 }
 
 /** Migration of a parsed v1/v2 notebook page: eighth ticks x2, level -> preset, one melody track. */
@@ -344,6 +475,7 @@ export function migrateStoredPage(page: ParsedStoredPage): ScoreParseResult {
       showLyrics: false,
       showNoteNames: true,
       decor: defaultScoreDecor(),
+      bookPages: [],
     },
   }
 }
@@ -426,11 +558,188 @@ function parseDecor(raw: unknown): { ok: true; decor: ScoreDecor } | { ok: false
   return { ok: true, decor: { theme: raw.theme, strokes, stickers } }
 }
 
+function parseBookPages(
+  raw: unknown,
+): { ok: true; bookPages: BookPage[] } | { ok: false; error: string } {
+  if (!Array.isArray(raw) || raw.length > MAX_BOOK_PAGES) {
+    return { ok: false, error: 'Trang vẽ không hợp lệ.' }
+  }
+  const pages: BookPage[] = []
+  const pageIds = new Set<string>()
+  let totalPoints = 0
+  for (const item of raw as unknown[]) {
+    if (!isObject(item)) return { ok: false, error: 'Trang vẽ không hợp lệ.' }
+    if (!isDecorId(item.id) || pageIds.has(item.id)) {
+      return { ok: false, error: 'Trang vẽ không hợp lệ.' }
+    }
+    pageIds.add(item.id)
+    if (item.kind !== 'art') return { ok: false, error: 'Loại trang vẽ không hợp lệ.' }
+    if (typeof item.title !== 'string')
+      return { ok: false, error: 'Tiêu đề trang vẽ không hợp lệ.' }
+    if (!isBookBackdropId(item.backdrop)) return { ok: false, error: 'Nền trang vẽ không hợp lệ.' }
+
+    if (!Array.isArray(item.strokes) || item.strokes.length > MAX_BOOK_STROKES_PER_PAGE) {
+      return { ok: false, error: 'Nét vẽ trang vẽ không hợp lệ.' }
+    }
+    const strokes: BookStroke[] = []
+    const strokeIds = new Set<string>()
+    for (const rawStroke of item.strokes as unknown[]) {
+      if (!isObject(rawStroke)) return { ok: false, error: 'Nét vẽ trang vẽ không hợp lệ.' }
+      if (!isDecorId(rawStroke.id) || strokeIds.has(rawStroke.id)) {
+        return { ok: false, error: 'Nét vẽ trang vẽ không hợp lệ.' }
+      }
+      strokeIds.add(rawStroke.id)
+      if (!isBookBrushKind(rawStroke.brush)) return { ok: false, error: 'Loại cọ không hợp lệ.' }
+      if (!isDecorColor(rawStroke.color)) return { ok: false, error: 'Màu nét vẽ không hợp lệ.' }
+      if (
+        !isNum(rawStroke.width) ||
+        rawStroke.width < MIN_DECOR_STROKE_WIDTH ||
+        rawStroke.width > MAX_DECOR_STROKE_WIDTH
+      ) {
+        return { ok: false, error: 'Cỡ nét vẽ không hợp lệ.' }
+      }
+      if (
+        !Array.isArray(rawStroke.points) ||
+        rawStroke.points.length < 1 ||
+        rawStroke.points.length > MAX_BOOK_POINTS_PER_STROKE
+      ) {
+        return { ok: false, error: 'Toạ độ nét vẽ không hợp lệ.' }
+      }
+      totalPoints += rawStroke.points.length
+      if (totalPoints > MAX_BOOK_POINTS_TOTAL) {
+        return { ok: false, error: 'Vượt giới hạn nét vẽ của vở.' }
+      }
+      const points: [number, number][] = []
+      for (const pt of rawStroke.points as unknown[]) {
+        if (!Array.isArray(pt) || pt.length !== 2 || !isBookX(pt[0]) || !isBookY(pt[1])) {
+          return { ok: false, error: 'Toạ độ nét vẽ không hợp lệ.' }
+        }
+        const rx = Math.round(pt[0])
+        const ry = Math.round(pt[1])
+        if (!isBookX(rx) || !isBookY(ry)) {
+          return { ok: false, error: 'Toạ độ nét vẽ không hợp lệ.' }
+        }
+        points.push([rx, ry])
+      }
+      strokes.push({
+        id: rawStroke.id,
+        brush: rawStroke.brush,
+        color: rawStroke.color,
+        width: rawStroke.width,
+        points,
+      })
+    }
+
+    if (!Array.isArray(item.shapes) || item.shapes.length > MAX_BOOK_SHAPES_PER_PAGE) {
+      return { ok: false, error: 'Hình vẽ không hợp lệ.' }
+    }
+    const shapes: BookShape[] = []
+    const shapeIds = new Set<string>()
+    for (const rawShape of item.shapes as unknown[]) {
+      if (!isObject(rawShape)) return { ok: false, error: 'Hình vẽ không hợp lệ.' }
+      if (!isDecorId(rawShape.id) || shapeIds.has(rawShape.id)) {
+        return { ok: false, error: 'Hình vẽ không hợp lệ.' }
+      }
+      shapeIds.add(rawShape.id)
+      if (!isBookShapeKind(rawShape.kind)) return { ok: false, error: 'Loại hình vẽ không hợp lệ.' }
+      if (
+        !isBookX(rawShape.x1) ||
+        !isBookY(rawShape.y1) ||
+        !isBookX(rawShape.x2) ||
+        !isBookY(rawShape.y2)
+      ) {
+        return { ok: false, error: 'Toạ độ hình vẽ không hợp lệ.' }
+      }
+      if (!isDecorColor(rawShape.color)) return { ok: false, error: 'Màu hình vẽ không hợp lệ.' }
+      if (rawShape.fill !== undefined && !isDecorColor(rawShape.fill)) {
+        return { ok: false, error: 'Màu tô hình vẽ không hợp lệ.' }
+      }
+      if (
+        !isNum(rawShape.width) ||
+        rawShape.width < MIN_DECOR_STROKE_WIDTH ||
+        rawShape.width > MAX_DECOR_STROKE_WIDTH
+      ) {
+        return { ok: false, error: 'Cỡ nét hình vẽ không hợp lệ.' }
+      }
+      const shape: BookShape = {
+        id: rawShape.id,
+        kind: rawShape.kind,
+        x1: Math.round(rawShape.x1),
+        y1: Math.round(rawShape.y1),
+        x2: Math.round(rawShape.x2),
+        y2: Math.round(rawShape.y2),
+        color: rawShape.color,
+        width: rawShape.width,
+      }
+      if (rawShape.fill !== undefined) shape.fill = rawShape.fill
+      shapes.push(shape)
+    }
+
+    if (!Array.isArray(item.stickers) || item.stickers.length > MAX_BOOK_STICKERS_PER_PAGE) {
+      return { ok: false, error: 'Hình dán trang vẽ không hợp lệ.' }
+    }
+    const stickers: BookSticker[] = []
+    const stickerIds = new Set<string>()
+    for (const rawSticker of item.stickers as unknown[]) {
+      if (!isObject(rawSticker)) return { ok: false, error: 'Hình dán trang vẽ không hợp lệ.' }
+      if (!isDecorId(rawSticker.id) || stickerIds.has(rawSticker.id)) {
+        return { ok: false, error: 'Hình dán trang vẽ không hợp lệ.' }
+      }
+      stickerIds.add(rawSticker.id)
+      if (!isDecorStickerKind(rawSticker.kind)) {
+        return { ok: false, error: 'Loại hình dán không hợp lệ.' }
+      }
+      if (!isBookX(rawSticker.x) || !isBookY(rawSticker.y)) {
+        return { ok: false, error: 'Vị trí hình dán không hợp lệ.' }
+      }
+      if (
+        !isNum(rawSticker.scale) ||
+        rawSticker.scale < MIN_DECOR_STICKER_SCALE ||
+        rawSticker.scale > MAX_DECOR_STICKER_SCALE
+      ) {
+        return { ok: false, error: 'Kích thước hình dán không hợp lệ.' }
+      }
+      if (
+        !isNum(rawSticker.rot) ||
+        rawSticker.rot < MIN_DECOR_STICKER_ROT ||
+        rawSticker.rot > MAX_DECOR_STICKER_ROT
+      ) {
+        return { ok: false, error: 'Góc xoay hình dán không hợp lệ.' }
+      }
+      if (rawSticker.flipX !== undefined && typeof rawSticker.flipX !== 'boolean') {
+        return { ok: false, error: 'Hình dán trang vẽ không hợp lệ.' }
+      }
+      const sticker: BookSticker = {
+        id: rawSticker.id,
+        kind: rawSticker.kind,
+        x: Math.round(rawSticker.x),
+        y: Math.round(rawSticker.y),
+        scale: Math.round(rawSticker.scale * 100) / 100,
+        rot: Math.round(rawSticker.rot * 100) / 100,
+      }
+      if (rawSticker.flipX === true) sticker.flipX = true
+      stickers.push(sticker)
+    }
+
+    pages.push({
+      id: item.id,
+      kind: 'art',
+      title: item.title.slice(0, MAX_BOOK_TITLE_LENGTH),
+      backdrop: item.backdrop,
+      strokes,
+      shapes,
+      stickers,
+    })
+  }
+  return { ok: true, bookPages: pages }
+}
+
 function parseNoteBars(
   rawBars: unknown[],
   barTotal: number,
   capOf: (i: number) => number,
   verses: number,
+  key: KeySig,
 ): { ok: true; bars: ScoreNote[][] } | { ok: false; error: string } {
   if (rawBars.length !== barTotal) return { ok: false, error: 'Số ô nhịp không khớp.' }
   const bars: ScoreNote[][] = []
@@ -446,11 +755,18 @@ function parseNoteBars(
       if (p !== null && !isWrittenPitch(p)) return { ok: false, error: 'Cao độ nốt không hợp lệ.' }
       used += raw.d
       const note: ScoreNote = { p: p as number | null, d: raw.d }
+      if (raw.acc !== undefined) {
+        if (p === null || !isAccidentalKind(raw.acc)) {
+          return { ok: false, error: 'Dấu hóa không hợp lệ.' }
+        }
+        note.acc = raw.acc
+      }
       if (raw.tie === true) {
         if (p === null) return { ok: false, error: 'Dấu nối không hợp lệ.' }
         note.tie = true
       }
       if (raw.lyric !== undefined) {
+        if (p === null) return { ok: false, error: 'Lời bài hát không hợp lệ.' }
         const ly = raw.lyric
         if (!Array.isArray(ly) || ly.length > verses) {
           return { ok: false, error: 'Lời bài hát không hợp lệ.' }
@@ -468,11 +784,11 @@ function parseNoteBars(
     if (used > capOf(i)) return { ok: false, error: 'Ô nhịp quá đầy.' }
     bars.push(notes)
   }
-  dropBrokenTies(bars, capOf)
+  dropBrokenTies(bars, capOf, key)
   return { ok: true, bars }
 }
 
-function parseV3OrV4(data: Record<string, unknown>, version: number): ScoreParseResult {
+function parseV3ToV5(data: Record<string, unknown>, version: number): ScoreParseResult {
   const { timeSig, key, preset } = data
   if (!isScoreTimeSig(timeSig)) return fail('Nhịp không hợp lệ.')
   if (!isKeySig(key)) return fail('Giọng không hợp lệ.')
@@ -504,7 +820,7 @@ function parseV3OrV4(data: Record<string, unknown>, version: number): ScoreParse
   if (normalBars < 1 || normalBars > MAX_SCORE_BARS) return fail('Số ô nhịp không hợp lệ.')
   const capOf = (i: number) => (pickup > 0 && i === 0 ? pickup : cap)
 
-  const parsedMelody = parseNoteBars(rawBars, barTotal, capOf, verses)
+  const parsedMelody = parseNoteBars(rawBars, barTotal, capOf, verses, key)
   if (!parsedMelody.ok) return fail(parsedMelody.error)
   const bars = parsedMelody.bars
 
@@ -531,7 +847,7 @@ function parseV3OrV4(data: Record<string, unknown>, version: number): ScoreParse
       if (!Array.isArray(raw.bars) || raw.bars.length !== barTotal) {
         return fail('Bè giai điệu phụ phải có cùng số ô nhịp với giai điệu chính.')
       }
-      const parsedExtra = parseNoteBars(raw.bars as unknown[], barTotal, capOf, verses)
+      const parsedExtra = parseNoteBars(raw.bars as unknown[], barTotal, capOf, verses, key)
       if (!parsedExtra.ok) return fail(parsedExtra.error)
       extraMelodies.push({ id, instrument: raw.instrument, bars: parsedExtra.bars })
     }
@@ -608,6 +924,20 @@ function parseV3OrV4(data: Record<string, unknown>, version: number): ScoreParse
     }
   }
 
+  let columnGrid: ColumnGrid | undefined
+  let bookPages: BookPage[] = []
+  if (version >= 5) {
+    if (data.columnGrid !== undefined) {
+      if (!isColumnGrid(data.columnGrid)) return fail('Lưới cột không hợp lệ.')
+      columnGrid = data.columnGrid
+    }
+    if (data.bookPages !== undefined) {
+      const bp = parseBookPages(data.bookPages)
+      if (!bp.ok) return fail(bp.error)
+      bookPages = bp.bookPages
+    }
+  }
+
   const title = data.title
   const score: Score = {
     version: SCORE_FORMAT_VERSION,
@@ -626,18 +956,42 @@ function parseV3OrV4(data: Record<string, unknown>, version: number): ScoreParse
     showLyrics,
     showNoteNames,
     decor,
+    bookPages,
   }
+  if (columnGrid !== undefined) score.columnGrid = columnGrid
   if (typeof data.tempoWord === 'string' && data.tempoWord !== '') {
     score.tempoWord = data.tempoWord.slice(0, 40)
   }
   return { ok: true, score }
 }
 
+function keyAccidentalOffset(key: KeySig, midi: number): -1 | 0 | 1 {
+  const pc = ((midi % 12) + 12) % 12
+  if (key === 'F') return pc === 11 ? -1 : 0
+  if (key === 'G') return pc === 5 ? 1 : 0
+  if (key === 'D') return pc === 5 || pc === 0 ? 1 : 0
+  return 0
+}
+
+function soundingPitchInKey(n: ScoreNote, key: KeySig): number | null {
+  if (n.p === null) return null
+  const acc =
+    n.acc === 'sharp'
+      ? 1
+      : n.acc === 'flat'
+        ? -1
+        : n.acc === 'natural'
+          ? 0
+          : keyAccidentalOffset(key, n.p)
+  return n.p + acc
+}
+
 /**
- * A tie only joins a note to the note at the very next tick with the same pitch: the next note of
- * the bar, or the first note of the next bar when this bar is full. Any other tie is dropped.
+ * A tie only joins a note to the note at the very next tick with the same sounding pitch in `key`:
+ * the next note of the bar, or the first note of the next bar when this bar is full. Any other tie
+ * is dropped.
  */
-function dropBrokenTies(bars: ScoreNote[][], capOf: (i: number) => number): void {
+function dropBrokenTies(bars: ScoreNote[][], capOf: (i: number) => number, key: KeySig): void {
   bars.forEach((bar, b) => {
     bar.forEach((n, i) => {
       if (!n.tie) return
@@ -645,7 +999,9 @@ function dropBrokenTies(bars: ScoreNote[][], capOf: (i: number) => number): void
       if (!next && i === bar.length - 1 && bar.reduce((t, x) => t + x.d, 0) === capOf(b)) {
         next = bars[b + 1]?.[0]
       }
-      if (!next || next.p !== n.p) delete n.tie
+      const curSound = soundingPitchInKey(n, key)
+      const nextSound = next ? soundingPitchInKey(next, key) : null
+      if (!next || curSound === null || nextSound !== curSound) delete n.tie
     })
   })
 }

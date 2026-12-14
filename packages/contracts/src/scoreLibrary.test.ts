@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { emptyScoreLibrary, isScoreId, parseScoreLibraryIndex } from './scoreLibrary'
+import {
+  emptyScoreLibrary,
+  INSTRUMENT_DRAFT_KEY,
+  isScoreId,
+  parseScoreLibraryIndex,
+  SCORE_KEY_PREFIX,
+  SCORE_LIBRARY_KEY,
+} from './scoreLibrary'
 
 describe('parseScoreLibraryIndex', () => {
   it('reads a valid index and keeps the current id', () => {
@@ -44,5 +51,11 @@ describe('parseScoreLibraryIndex', () => {
     expect(isScoreId('')).toBe(false)
     expect(isScoreId('A')).toBe(false)
     expect(isScoreId('x'.repeat(41))).toBe(false)
+  })
+
+  it('keeps INSTRUMENT_DRAFT_KEY isolated outside SCORE_KEY_PREFIX and SCORE_LIBRARY_KEY', () => {
+    expect(INSTRUMENT_DRAFT_KEY).toBe('vonhac:dan:nhap:v1')
+    expect(INSTRUMENT_DRAFT_KEY.startsWith(SCORE_KEY_PREFIX)).toBe(false)
+    expect(INSTRUMENT_DRAFT_KEY).not.toBe(SCORE_LIBRARY_KEY)
   })
 })

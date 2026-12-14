@@ -8,6 +8,8 @@ import { isScorePreset, type ScorePreset } from './score'
  */
 export const SCORE_LIBRARY_KEY = 'vonhac:thu-vien:v1'
 export const SCORE_KEY_PREFIX = 'vonhac:bai:'
+/** Isolated storage key for the instrument playground draft (strictly outside `SCORE_KEY_PREFIX`). */
+export const INSTRUMENT_DRAFT_KEY = 'vonhac:dan:nhap:v1'
 export const SCORE_LIBRARY_VERSION = 1
 export const MAX_LIBRARY_ITEMS = 500
 

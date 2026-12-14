@@ -1,9 +1,15 @@
 import {
+  type AccidentalKind,
   barCapacity,
+  type ColumnGrid,
   DEFAULT_VOLUME,
   type DecorSticker,
   type DecorStroke,
   type DecorTheme,
+  type DraftSurface,
+  defaultScoreDecor,
+  isAccidentalKind,
+  isColumnGrid,
   isDecorColor,
   isDecorCoord,
   isDecorId,
@@ -19,20 +25,20 @@ import {
   MAX_DECOR_STROKE_WIDTH,
   MAX_DECOR_STROKES,
   MAX_EXTRA_MELODIES,
-  MAX_PITCH,
   MAX_RHYTHM_ROWS,
   MAX_SCORE_BARS,
   MAX_SCORE_BPM,
   MAX_SYLLABLE_LENGTH,
   MAX_TRANSPOSE,
+  MAX_WRITTEN_PITCH,
   type MelodyInstrument,
   type MelodyTrack,
   MIN_DECOR_STICKER_ROT,
   MIN_DECOR_STICKER_SCALE,
   MIN_DECOR_STROKE_WIDTH,
-  MIN_PITCH,
   MIN_SCORE_BPM,
   MIN_TRANSPOSE,
+  MIN_WRITTEN_PITCH,
   type PercId,
   type RhythmHit,
   type RhythmRow,
@@ -45,10 +51,13 @@ import {
   barCount,
   capacityOf,
   hasPickup,
+  lastUsedBar,
   lyricSlots,
   melodyTrackBars,
   type NoteRef,
   nextNoteRefInBars,
+  noteSoundingMidi,
+  respellNote,
   startTicks,
   stepPitch,
   ticksUsed,
@@ -74,12 +83,14 @@ const refuse = (reason: ScoreRefusal): ScoreResult => ({ ok: false, reason })
 export interface NewNote {
   p: number | null
   d: number
+  acc?: AccidentalKind
   tie?: true
   lyric?: (string | null)[]
 }
 
 const cleanNote = (n: ScoreNote, verses: number): ScoreNote => {
   const out: ScoreNote = { p: n.p, d: n.d }
+  if (n.p !== null && n.acc !== undefined) out.acc = n.acc
   if (n.p !== null && n.tie) out.tie = true
   if (n.p !== null && n.lyric) {
     const ly = n.lyric.slice(0, verses)
@@ -90,7 +101,7 @@ const cleanNote = (n: ScoreNote, verses: number): ScoreNote => {
 }
 
 function normalizeNoteBars(
-  s: Pick<Score, 'timeSig' | 'pickupTicks' | 'verses'>,
+  s: Pick<Score, 'timeSig' | 'pickupTicks' | 'verses' | 'key'>,
   rawBars: readonly ScoreNote[][],
 ): ScoreNote[][] {
   const bars = rawBars.map((b) => b.map((n) => cleanNote(n, s.verses)))
@@ -102,7 +113,9 @@ function normalizeNoteBars(
       if (!n.tie) continue
       const next = nextNoteRefInBars(s, bars, b, i)
       const target = next ? bars[next.bar]?.[next.index] : undefined
-      if (!target || target.p !== n.p) delete n.tie
+      const curSound = noteSoundingMidi(n, s.key, 0)
+      const nextSound = target ? noteSoundingMidi(target, s.key, 0) : null
+      if (!target || curSound === null || nextSound !== curSound) delete n.tie
     }
   }
   return bars
@@ -141,9 +154,24 @@ const setTrackBar = (
   }
 }
 
+function explicitAccOffset(acc: AccidentalKind | undefined): -1 | 0 | 1 {
+  return acc === 'sharp' ? 1 : acc === 'flat' ? -1 : 0
+}
+
 function checkNote(s: Score, n: NewNote): ScoreRefusal | null {
-  if (n.p !== null && !isWrittenPitch(n.p)) {
-    return Number.isInteger(n.p) && (n.p < MIN_PITCH || n.p > MAX_PITCH) ? 'range' : 'invalid'
+  if (n.p !== null) {
+    if (!isWrittenPitch(n.p)) {
+      return Number.isInteger(n.p) && (n.p < MIN_WRITTEN_PITCH || n.p > MAX_WRITTEN_PITCH)
+        ? 'range'
+        : 'invalid'
+    }
+    if (n.acc !== undefined) {
+      if (!isAccidentalKind(n.acc)) return 'invalid'
+      const sounded = n.p + explicitAccOffset(n.acc)
+      if (sounded < MIN_WRITTEN_PITCH || sounded > MAX_WRITTEN_PITCH) return 'range'
+    }
+  } else if (n.acc !== undefined) {
+    return 'invalid'
   }
   if (!isScoreDuration(n.d)) return 'invalid'
   if (!isValueAllowed(s.preset, n.d, n.p === null)) return 'not-allowed'
@@ -245,7 +273,7 @@ export function setNoteDurationOnTrack(
   return replaceNoteOnTrack(s, trackId, bar, index, { ...old, d })
 }
 
-/** Set a note's written MIDI pitch on any melodic track (clears tie, keeps lyric). */
+/** Set a note's written MIDI pitch on any melodic track (clears tie and explicit acc, keeps lyric). */
 export function moveNotePitchOnTrack(
   s: Score,
   trackId: 'melody' | string,
@@ -255,28 +283,69 @@ export function moveNotePitchOnTrack(
 ): ScoreResult {
   const old = melodyTrackBars(s, trackId)?.[bar]?.[index]
   if (!old) return refuse('not-found')
-  const { tie: _t, ...rest } = old
+  const { tie: _t, acc: _a, ...rest } = old
   return replaceNoteOnTrack(s, trackId, bar, index, { ...rest, p: midi })
 }
 
-/** Move a note up (+) or down (-) by diatonic steps on any melodic track. */
+/** Move a note up (+) or down (-) by diatonic steps on any melodic track (clears acc and tie). */
 export function stepNotePitchOnTrack(
   s: Score,
   trackId: 'melody' | string,
   bar: number,
   index: number,
   steps: number,
+  range: { min: number; max: number } = { min: MIN_WRITTEN_PITCH, max: MAX_WRITTEN_PITCH },
 ): ScoreResult {
   const old = melodyTrackBars(s, trackId)?.[bar]?.[index]
   if (!old) return refuse('not-found')
   if (old.p === null || !Number.isInteger(steps) || steps === 0) return refuse('invalid')
   const p = stepPitch(old.p, steps)
   if (p === null) return refuse('invalid')
-  if (p < MIN_PITCH || p > MAX_PITCH) return refuse('range')
+  if (p < range.min || p > range.max) return refuse('range')
   return moveNotePitchOnTrack(s, trackId, bar, index, p)
 }
 
-/** Tie a note to the next one on any melodic track (same pitch required), or remove the tie. */
+/** Set or clear an explicit accidental on any melodic track; refuses rests ('invalid') and out-of-range C6+♯ / C3+♭ ('range'). */
+export function setNoteAccidentalOnTrack(
+  s: Score,
+  trackId: 'melody' | string,
+  bar: number,
+  index: number,
+  acc: AccidentalKind | undefined,
+): ScoreResult {
+  const bars = melodyTrackBars(s, trackId)
+  const notes = bars?.[bar]
+  const old = notes?.[index]
+  if (!bars || !notes || !old) return refuse('not-found')
+  if (old.p === null) return refuse('invalid')
+  if (acc !== undefined) {
+    if (!isAccidentalKind(acc)) return refuse('invalid')
+    const sounded = old.p + explicitAccOffset(acc)
+    if (sounded < MIN_WRITTEN_PITCH || sounded > MAX_WRITTEN_PITCH) return refuse('range')
+  }
+  const { acc: _oldAcc, ...base } = old
+  const next: ScoreNote = acc === undefined ? base : { ...base, acc }
+  return ok(
+    setTrackBar(
+      s,
+      trackId,
+      bar,
+      notes.map((n, i) => (i === index ? next : n)),
+    ),
+  )
+}
+
+/** Set or clear an explicit accidental on a note (defaults to primary `'melody'` track). */
+export function setNoteAccidental(
+  s: Score,
+  ref: NoteRef,
+  acc: AccidentalKind | undefined,
+  trackId: 'melody' | string = 'melody',
+): ScoreResult {
+  return setNoteAccidentalOnTrack(s, trackId, ref.bar, ref.index, acc)
+}
+
+/** Tie a note to the next one on any melodic track (same sounding pitch in key required), or remove the tie. */
 export function toggleTieOnTrack(
   s: Score,
   trackId: 'melody' | string,
@@ -302,7 +371,9 @@ export function toggleTieOnTrack(
   if (!PRESETS[s.preset].ties) return refuse('not-allowed')
   const next = nextNoteRefInBars(s, bars, bar, index)
   const target = next ? bars[next.bar]?.[next.index] : undefined
-  if (!target || target.p !== old.p) return refuse('invalid')
+  const curSound = noteSoundingMidi(old, s.key, 0)
+  const nextSound = target ? noteSoundingMidi(target, s.key, 0) : null
+  if (!target || curSound === null || nextSound !== curSound) return refuse('invalid')
   return ok(
     setTrackBar(
       s,
@@ -620,6 +691,7 @@ export function duplicateBar(s: Score, bar: number): ScoreResult {
   if (normalBars(s) >= MAX_SCORE_BARS) return refuse('limit')
   const cloneNote = (n: ScoreNote): ScoreNote => {
     const out: ScoreNote = { p: n.p, d: n.d }
+    if (n.acc) out.acc = n.acc
     if (n.tie) out.tie = true
     if (n.lyric) out.lyric = [...n.lyric]
     return out
@@ -748,6 +820,16 @@ export const setShowNoteNames = (s: Score, showNoteNames: boolean): Score => ({
   ...s,
   showNoteNames,
 })
+
+/** Set or clear the master column grid density (`3 | 4`, or `undefined` to clear). */
+export function setColumnGrid(s: Score, grid: ColumnGrid | undefined): Score {
+  if (grid === undefined) {
+    const { columnGrid: _old, ...rest } = s
+    return rest
+  }
+  if (!isColumnGrid(grid)) return s
+  return { ...s, columnGrid: grid }
+}
 
 export const setDecorTheme = (s: Score, theme: DecorTheme): Score => ({
   ...s,
@@ -903,4 +985,320 @@ export function setLyricLine(
     k++
   }
   return { ok: true, score: cur, assigned: k, leftover: words.length - k }
+}
+
+// ---- instrument draft <-> score bridge operations (M4 + M5) ----
+
+export type BridgeResult =
+  | { ok: true; score: Score }
+  | { ok: false; reason: 'range'; outOfRangeCount: number }
+  | { ok: false; reason: Exclude<ScoreRefusal, 'range'> }
+
+function cloneNoteItem(n: ScoreNote): ScoreNote {
+  const out: ScoreNote = { p: n.p, d: n.d }
+  if (n.acc !== undefined) out.acc = n.acc
+  if (n.tie) out.tie = true
+  if (n.lyric) out.lyric = [...n.lyric]
+  return out
+}
+
+function cloneHitItem(h: RhythmHit): RhythmHit {
+  return { ...h }
+}
+
+function allocateFreshId(prefix: 'm' | 'r', used: Set<string>, startNum: number): string {
+  let n = startNum
+  while (used.has(`${prefix}${n}`)) n++
+  const id = `${prefix}${n}`
+  used.add(id)
+  return id
+}
+
+function respellBarsStrict(
+  bars: readonly ScoreNote[][],
+  fromKey: KeySig,
+  toKey: KeySig,
+  transposeDelta: number,
+): { bars: ScoreNote[][]; outOfRangeCount: number } {
+  let outOfRangeCount = 0
+  const out: ScoreNote[][] = []
+  for (const bar of bars) {
+    const nextBar: ScoreNote[] = []
+    for (const n of bar) {
+      const r = respellNote(n, fromKey, toKey, transposeDelta)
+      if (r === null) {
+        outOfRangeCount++
+      } else {
+        nextBar.push(r)
+      }
+    }
+    out.push(nextBar)
+  }
+  return { bars: out, outOfRangeCount }
+}
+
+function padNoteBars(bars: readonly ScoreNote[][], targetLen: number): ScoreNote[][] {
+  const out = bars.map((b) => b.map(cloneNoteItem))
+  while (out.length < targetLen) out.push([])
+  return out
+}
+
+function padHitBars(bars: readonly RhythmHit[][], targetLen: number): RhythmHit[][] {
+  const out = bars.map((b) => b.map(cloneHitItem))
+  while (out.length < targetLen) out.push([])
+  return out
+}
+
+/**
+ * Append a playground draft onto the end of `target` as a new phrase (M4 + M5):
+ * - Refuses `'not-allowed'` on `timeSig` mismatch, draft `pickupTicks !== 0`, or completely empty draft.
+ * - Respells all pitched notes from `draft.key` into `target.key` with `draft.transpose - target.transpose`;
+ *   if ANY note respells outside `48..84`, refuses the whole transfer `{ ok: false, reason: 'range', outOfRangeCount }`.
+ * - Transfers only non-empty draft extra melodies and rhythm rows with fresh unique IDs and `volumes.rows` entries.
+ * - Pads all melodic tracks and rhythm rows to equal bar count, preserving target's `bpm`, `tempoWord`, `verses`, `bookPages`, and `decor`.
+ */
+export function appendDraftAsPhrase(target: Score, draft: Score): BridgeResult {
+  if (draft.timeSig !== target.timeSig || draft.pickupTicks !== 0) {
+    return { ok: false, reason: 'not-allowed' }
+  }
+  if (lastUsedBar(draft) < 0) return { ok: false, reason: 'not-allowed' }
+
+  const addCount = barCount(draft)
+  if (normalBars(target) + addCount > MAX_SCORE_BARS) {
+    return { ok: false, reason: 'limit' }
+  }
+
+  const nonEmptyDraftExtra = draft.extraMelodies.filter((t) => t.bars.some((b) => b.length > 0))
+  const nonEmptyDraftRhythm = draft.rhythm.filter((r) => r.bars.some((b) => b.length > 0))
+  if (target.extraMelodies.length + nonEmptyDraftExtra.length > MAX_EXTRA_MELODIES) {
+    return { ok: false, reason: 'limit' }
+  }
+  if (target.rhythm.length + nonEmptyDraftRhythm.length > MAX_RHYTHM_ROWS) {
+    return { ok: false, reason: 'limit' }
+  }
+
+  const transposeDelta = draft.transpose - target.transpose
+  const primaryRespelled = respellBarsStrict(
+    draft.melody.bars,
+    draft.key,
+    target.key,
+    transposeDelta,
+  )
+  let outOfRangeCount = primaryRespelled.outOfRangeCount
+  const extraRespelled = nonEmptyDraftExtra.map((t) => {
+    const r = respellBarsStrict(t.bars, draft.key, target.key, transposeDelta)
+    outOfRangeCount += r.outOfRangeCount
+    return { instrument: t.instrument, bars: r.bars }
+  })
+  if (outOfRangeCount > 0) {
+    return { ok: false, reason: 'range', outOfRangeCount }
+  }
+
+  const targetBarTotal = barCount(target)
+  const newTotal = targetBarTotal + addCount
+  const usedIds = new Set<string>([
+    ...target.extraMelodies.map((m) => m.id),
+    ...target.rhythm.map((r) => r.id),
+  ])
+  const nextRowVols: Record<string, number> = { ...target.volumes.rows }
+
+  const melodyBars = [
+    ...target.melody.bars.map((b) => b.map(cloneNoteItem)),
+    ...primaryRespelled.bars,
+  ]
+
+  const extraMelodies: MelodyTrack[] = [
+    ...target.extraMelodies.map((m) => ({
+      ...m,
+      bars: padNoteBars(m.bars, newTotal),
+    })),
+    ...extraRespelled.map((t) => {
+      const id = allocateFreshId('m', usedIds, 2)
+      nextRowVols[id] = DEFAULT_VOLUME
+      return {
+        id,
+        instrument: t.instrument,
+        bars: [...Array.from({ length: targetBarTotal }, () => [] as ScoreNote[]), ...t.bars],
+      }
+    }),
+  ]
+
+  const rhythm: RhythmRow[] = [
+    ...target.rhythm.map((r) => ({
+      ...r,
+      bars: padHitBars(r.bars, newTotal),
+    })),
+    ...nonEmptyDraftRhythm.map((r) => {
+      const id = allocateFreshId('r', usedIds, 1)
+      nextRowVols[id] = DEFAULT_VOLUME
+      return {
+        id,
+        instrument: r.instrument,
+        bars: [
+          ...Array.from({ length: targetBarTotal }, () => [] as RhythmHit[]),
+          ...r.bars.map((b) => b.map(cloneHitItem)),
+        ],
+      }
+    }),
+  ]
+
+  return {
+    ok: true,
+    score: normalize({
+      ...target,
+      melody: { ...target.melody, bars: melodyBars },
+      extraMelodies,
+      rhythm,
+      volumes: { ...target.volumes, rows: nextRowVols },
+    }),
+  }
+}
+
+/**
+ * Merge a playground draft's `surface` into `target` as a parallel part (M4 + M5):
+ * - Refuses `'not-allowed'` on `timeSig` or `pickupTicks` mismatch, or if `draft` has no non-empty content for `surface`.
+ * - Assigns fresh unique IDs disjoint across both `target.extraMelodies` and `target.rhythm`, plus `volumes.rows[id] = DEFAULT_VOLUME`.
+ * - Respells melodic notes with strict whole-transfer `'range'` refusal + `outOfRangeCount`.
+ * - Pads shorter bar arrays on either side across all tracks/rows; preserves target `bpm`/`tempoWord`/`verses`/`bookPages`/`decor`.
+ */
+export function mergeDraftAsParallelPart(
+  target: Score,
+  draft: Score,
+  surface: DraftSurface,
+): BridgeResult {
+  if (draft.timeSig !== target.timeSig || draft.pickupTicks !== target.pickupTicks) {
+    return { ok: false, reason: 'not-allowed' }
+  }
+
+  const newTotal = Math.max(barCount(target), barCount(draft))
+  const newNormal = newTotal - (hasPickup(target) ? 1 : 0)
+  if (newNormal > MAX_SCORE_BARS) {
+    return { ok: false, reason: 'limit' }
+  }
+
+  const usedIds = new Set<string>([
+    ...target.extraMelodies.map((m) => m.id),
+    ...target.rhythm.map((r) => r.id),
+  ])
+  const nextRowVols: Record<string, number> = { ...target.volumes.rows }
+
+  if (surface === 'percussion') {
+    const nonEmptyRows = draft.rhythm.filter((r) => r.bars.some((b) => b.length > 0))
+    if (nonEmptyRows.length === 0) return { ok: false, reason: 'not-allowed' }
+    if (target.rhythm.length + nonEmptyRows.length > MAX_RHYTHM_ROWS) {
+      return { ok: false, reason: 'limit' }
+    }
+    const addedRows: RhythmRow[] = nonEmptyRows.map((r) => {
+      const id = allocateFreshId('r', usedIds, 1)
+      nextRowVols[id] = DEFAULT_VOLUME
+      return { id, instrument: r.instrument, bars: padHitBars(r.bars, newTotal) }
+    })
+    return {
+      ok: true,
+      score: normalize({
+        ...target,
+        melody: { ...target.melody, bars: padNoteBars(target.melody.bars, newTotal) },
+        extraMelodies: target.extraMelodies.map((m) => ({
+          ...m,
+          bars: padNoteBars(m.bars, newTotal),
+        })),
+        rhythm: [
+          ...target.rhythm.map((r) => ({ ...r, bars: padHitBars(r.bars, newTotal) })),
+          ...addedRows,
+        ],
+        volumes: { ...target.volumes, rows: nextRowVols },
+      }),
+    }
+  }
+
+  if (!isMelodyInstrument(surface)) return { ok: false, reason: 'invalid' }
+
+  // Find non-empty melodic bars for `surface`: prefer matching instrument track, else draft primary melody.
+  const matchingExtra = draft.extraMelodies.find(
+    (m) => m.instrument === surface && m.bars.some((b) => b.length > 0),
+  )
+  const sourceBars =
+    draft.melody.instrument === surface && draft.melody.bars.some((b) => b.length > 0)
+      ? draft.melody.bars
+      : matchingExtra
+        ? matchingExtra.bars
+        : draft.melody.bars.some((b) => b.length > 0)
+          ? draft.melody.bars
+          : null
+
+  if (!sourceBars) return { ok: false, reason: 'not-allowed' }
+  if (target.extraMelodies.length >= MAX_EXTRA_MELODIES) {
+    return { ok: false, reason: 'limit' }
+  }
+
+  const transposeDelta = draft.transpose - target.transpose
+  const respelled = respellBarsStrict(sourceBars, draft.key, target.key, transposeDelta)
+  if (respelled.outOfRangeCount > 0) {
+    return { ok: false, reason: 'range', outOfRangeCount: respelled.outOfRangeCount }
+  }
+
+  const id = allocateFreshId('m', usedIds, 2)
+  nextRowVols[id] = DEFAULT_VOLUME
+  const addedTrack: MelodyTrack = {
+    id,
+    instrument: surface,
+    bars: padNoteBars(respelled.bars, newTotal),
+  }
+
+  return {
+    ok: true,
+    score: normalize({
+      ...target,
+      melody: { ...target.melody, bars: padNoteBars(target.melody.bars, newTotal) },
+      extraMelodies: [
+        ...target.extraMelodies.map((m) => ({ ...m, bars: padNoteBars(m.bars, newTotal) })),
+        addedTrack,
+      ],
+      rhythm: target.rhythm.map((r) => ({ ...r, bars: padHitBars(r.bars, newTotal) })),
+      volumes: { ...target.volumes, rows: nextRowVols },
+    }),
+  }
+}
+
+/**
+ * Prepare a deep-cloned copy of `source` for the instrument playground draft (M5):
+ * - Strips `bookPages: []` and resets `decor: defaultScoreDecor()` so draft storage never doubles quota.
+ * - Enforces `pickupTicks: 0` (dropping pickup bar 0 if present while keeping at least 1 bar).
+ */
+export function prepareScoreForInstrumentDraft(source: Score): Score {
+  const dropPickup = source.pickupTicks > 0
+  const sliceNoteBars = (bars: readonly ScoreNote[][]): ScoreNote[][] => {
+    const sliced = (dropPickup ? bars.slice(1) : bars).map((b) => b.map(cloneNoteItem))
+    return sliced.length > 0 ? sliced : [[]]
+  }
+  const sliceHitBars = (bars: readonly RhythmHit[][]): RhythmHit[][] => {
+    const sliced = (dropPickup ? bars.slice(1) : bars).map((b) => b.map(cloneHitItem))
+    return sliced.length > 0 ? sliced : [[]]
+  }
+
+  const cloned: Score = {
+    ...source,
+    pickupTicks: 0,
+    melody: {
+      instrument: source.melody.instrument,
+      bars: sliceNoteBars(source.melody.bars),
+    },
+    extraMelodies: source.extraMelodies.map((m) => ({
+      id: m.id,
+      instrument: m.instrument,
+      bars: sliceNoteBars(m.bars),
+    })),
+    rhythm: source.rhythm.map((r) => ({
+      id: r.id,
+      instrument: r.instrument,
+      bars: sliceHitBars(r.bars),
+    })),
+    volumes: {
+      melody: source.volumes.melody,
+      rows: { ...source.volumes.rows },
+    },
+    decor: defaultScoreDecor(),
+    bookPages: [],
+  }
+  return normalize(cloned)
 }

@@ -88,3 +88,60 @@ export function setVerseText(s: Score, verse: number, text: string): VerseTextRe
     leftover: Math.max(0, words.length - slots.length),
   }
 }
+
+export type DistributeLyricsResult =
+  | {
+      ok: true
+      score: Score
+      /** Number of non-skip syllables written to note slots. */
+      assigned: number
+      /** Extra words beyond the available syllable slots. */
+      leftover: number
+    }
+  | { ok: false }
+
+/**
+ * Distribute a Vietnamese lyric sentence across `lyricSlots(score)` for `verse`:
+ * 1 word = 1 syllable (split on whitespace and hyphens), `_` skips a slot, sets `showLyrics: true`
+ * whenever at least one syllable is written, and enforces `MAX_SYLLABLE_LENGTH`. Pure.
+ */
+export function distributeVietnameseLyrics(
+  score: Score,
+  verse: number,
+  text: string,
+): DistributeLyricsResult {
+  if (!Number.isInteger(verse) || verse < 0 || verse >= score.verses) return { ok: false }
+  const words = text
+    .trim()
+    .split(/[\s-]+/)
+    .filter((w) => w !== '')
+  if (words.some((w) => w.length > MAX_SYLLABLE_LENGTH)) return { ok: false }
+  const slots = lyricSlots(score)
+  const want = new Map<string, string | null>()
+  let assigned = 0
+  slots.forEach((r, k) => {
+    const w = words[k]
+    const val = w === undefined || w === LYRIC_SKIP ? null : w
+    if (val !== null) assigned++
+    want.set(`${r.bar}:${r.index}`, val)
+  })
+  const bars = score.melody.bars.map((bar, b) =>
+    bar.map((n, i) => {
+      const { lyric: old, ...rest } = n
+      const ly = Array.from({ length: score.verses }, (_, v) => old?.[v] ?? null)
+      ly[verse] = want.get(`${b}:${i}`) ?? null
+      while (ly.length > 0 && ly[ly.length - 1] === null) ly.pop()
+      return ly.length > 0 && n.p !== null ? { ...rest, lyric: ly } : rest
+    }),
+  )
+  return {
+    ok: true,
+    score: {
+      ...score,
+      melody: { ...score.melody, bars },
+      showLyrics: assigned > 0 ? true : score.showLyrics,
+    },
+    assigned,
+    leftover: Math.max(0, words.length - slots.length),
+  }
+}

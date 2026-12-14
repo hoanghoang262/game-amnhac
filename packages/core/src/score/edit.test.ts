@@ -1,14 +1,26 @@
 import {
   barCapacity,
-  MAX_PITCH,
-  MIN_PITCH,
+  defaultScoreDecor,
+  MAX_WRITTEN_PITCH,
+  MIN_WRITTEN_PITCH,
   parseStoredScore,
   type Score,
   toStoredScore,
 } from '@vonhac/contracts'
 import { describe, expect, it } from 'vitest'
+import { addBookPage } from './bookPages'
 import * as E from './edit'
-import { allMelodyTracks, barCount, capacityOf, lastUsedBar, ticksUsed } from './model'
+import {
+  allMelodyTracks,
+  barCount,
+  capacityOf,
+  lastUsedBar,
+  noteAccidentalSemitones,
+  noteSoundingMidi,
+  respellNote,
+  spellMidi,
+  ticksUsed,
+} from './model'
 import { newScoreFromPreset } from './presets'
 import { must, rng, songScore } from './testing'
 
@@ -34,14 +46,16 @@ function invariants(s: Score) {
   for (const m of allMelodyTracks(s)) {
     m.bars.forEach((bar, b) => {
       bar.forEach((note, i) => {
-        if (note.p === null) expect(note.tie || note.lyric).toBeFalsy()
+        if (note.p === null) expect(note.tie || note.lyric || note.acc).toBeFalsy()
         else {
-          expect(note.p).toBeGreaterThanOrEqual(MIN_PITCH)
-          expect(note.p).toBeLessThanOrEqual(MAX_PITCH)
+          expect(note.p).toBeGreaterThanOrEqual(MIN_WRITTEN_PITCH)
+          expect(note.p).toBeLessThanOrEqual(MAX_WRITTEN_PITCH)
         }
         if (note.tie) {
           const next = bar[i + 1] ?? m.bars.slice(b + 1).find((x) => x.length)?.[0]
-          expect(next?.p).toBe(note.p)
+          expect(next ? noteSoundingMidi(next, s.key, 0) : null).toBe(
+            noteSoundingMidi(note, s.key, 0),
+          )
         }
       })
     })
@@ -56,14 +70,15 @@ function invariants(s: Score) {
 }
 
 describe('presets (grades 1-5 unlocked)', () => {
-  it('new scores default to v4 with showLyrics=false, showNoteNames=true, meadow decor', () => {
+  it('new scores default to v5 with showLyrics=false, showNoteNames=true, meadow decor, bookPages=[]', () => {
     const a = newScoreFromPreset('lop1')
-    expect(a.version).toBe(4)
+    expect(a.version).toBe(5)
     expect(a.timeSig).toBe('2/4')
     expect(a.rhythm).toHaveLength(1)
     expect(a.showLyrics).toBe(false)
     expect(a.showNoteNames).toBe(true)
     expect(a.decor).toEqual({ theme: 'meadow', strokes: [], stickers: [] })
+    expect(a.bookPages).toEqual([])
     expect(newScoreFromPreset('lop3', { timeSig: '4/4' }).timeSig).toBe('4/4')
     expect(newScoreFromPreset('lop1', { timeSig: '4/4' }).timeSig).toBe('4/4')
     expect(newScoreFromPreset('lop1', { timeSig: '3/4' }).timeSig).toBe('3/4')
@@ -92,7 +107,16 @@ describe('melody edits', () => {
     expect(E.insertScoreNote(s, 0, 2, { p: 64, d: 1 })).toEqual({ ok: false, reason: 'full' })
     expect(E.insertScoreNote(s, 9, 0, { p: 64, d: 1 })).toEqual({ ok: false, reason: 'not-found' })
     expect(E.insertScoreNote(s, 1, 0, { p: 70, d: 4 })).toEqual({ ok: false, reason: 'invalid' })
-    expect(E.insertScoreNote(s, 1, 0, { p: 81, d: 4 })).toEqual({ ok: false, reason: 'range' })
+    expect(E.insertScoreNote(s, 1, 0, { p: 86, d: 4 })).toEqual({ ok: false, reason: 'range' })
+    expect(E.insertScoreNote(s, 1, 0, { p: 47, d: 4 })).toEqual({ ok: false, reason: 'range' })
+    expect(E.insertScoreNote(s, 1, 0, { p: 84, d: 4, acc: 'sharp' })).toEqual({
+      ok: false,
+      reason: 'range',
+    })
+    expect(E.insertScoreNote(s, 1, 0, { p: 48, d: 4, acc: 'flat' })).toEqual({
+      ok: false,
+      reason: 'range',
+    })
     expect(E.setDuration(s, 0, 0, 8)).toEqual({ ok: false, reason: 'full' })
     expect(must(E.setDuration(s, 0, 0, 2)).melody.bars[0]?.[0]?.d).toBe(2)
   })
@@ -109,9 +133,9 @@ describe('melody edits', () => {
     expect(s.melody.bars[0]?.[0]?.p).toBe(65)
     s = must(E.movePitch(s, 0, 0, -2))
     expect(s.melody.bars[0]?.[0]?.p).toBe(62)
-    const top = must(E.setScorePitch(s, 0, 0, 79))
+    const top = must(E.setScorePitch(s, 0, 0, 84))
     expect(E.movePitch(top, 0, 0, 1)).toEqual({ ok: false, reason: 'range' })
-    const low = must(E.setScorePitch(s, 0, 0, 57))
+    const low = must(E.setScorePitch(s, 0, 0, 48))
     expect(E.movePitch(low, 0, 0, -1)).toEqual({ ok: false, reason: 'range' })
   })
   it('ties need the same next pitch and vanish when it changes; allowed in all presets', () => {
@@ -479,4 +503,167 @@ describe('property: random edits never break invariants', () => {
     })
   }
   it('the song fixture is valid', () => invariants(songScore()))
+})
+
+describe('V9 chromatic spelling, accidentals, columnGrid, and bridge ops (M1, M4, M5)', () => {
+  it('spellMidi & respellNote handle all keys C/G/F/D across 48..84 deterministically', () => {
+    for (const key of ['C', 'G', 'F', 'D'] as const) {
+      for (let midi = 48; midi <= 84; midi++) {
+        const sp = spellMidi(midi, key)
+        expect(sp).not.toBeNull()
+        expect(noteSoundingMidi(sp as never, key, 0)).toBe(midi)
+      }
+      expect(spellMidi(47, key)).toBeNull()
+      expect(spellMidi(85, key)).toBeNull()
+    }
+    expect(spellMidi(66, 'G')).toEqual({ p: 65 }) // F# diatonic in G
+    expect(spellMidi(65, 'G')).toEqual({ p: 65, acc: 'natural' })
+    expect(spellMidi(70, 'F')).toEqual({ p: 71 }) // Bb diatonic in F
+    expect(spellMidi(71, 'F')).toEqual({ p: 71, acc: 'natural' })
+    expect(spellMidi(63, 'F')).toEqual({ p: 64, acc: 'flat' })
+    expect(spellMidi(63, 'C')).toEqual({ p: 62, acc: 'sharp' })
+    expect(noteAccidentalSemitones({ p: 65, acc: 'natural' }, 'G')).toBe(0)
+    expect(respellNote({ p: 84, d: 4 }, 'C', 'C', 1)).toBeNull() // 85 out of range
+    expect(respellNote({ p: 65, d: 4, acc: 'sharp' }, 'C', 'G', 0)).toEqual({ p: 65, d: 4 })
+  })
+
+  it('setNoteAccidental, stepNotePitchOnTrack (clears acc & tie), sound-aware ties, and setColumnGrid', () => {
+    let s = blank('lop3', 2)
+    s = must(E.insertScoreNote(s, 0, 0, { p: 65, d: 4 }))
+    s = must(E.insertScoreNote(s, 0, 1, { p: 65, d: 4 }))
+    s = must(E.setNoteAccidental(s, { bar: 0, index: 0 }, 'sharp'))
+    // Cannot tie F# to F in C major
+    expect(E.toggleTie(s, 0, 0)).toEqual({ ok: false, reason: 'invalid' })
+    s = must(E.setNoteAccidental(s, { bar: 0, index: 1 }, 'sharp'))
+    s = must(E.toggleTie(s, 0, 0))
+    expect(s.melody.bars[0]?.[0]?.tie).toBe(true)
+
+    // Stepping pitch clears both acc and tie
+    const stepped = must(E.stepNotePitchOnTrack(s, 'melody', 0, 0, 1))
+    expect(stepped.melody.bars[0]?.[0]).toEqual({ p: 67, d: 4 })
+
+    // Refuses C6+sharp and C3+flat at edit time (M1), while setKey stays always-allowed
+    let hi = must(E.insertScoreNote(blank('lop3', 1), 0, 0, { p: 84, d: 4 }))
+    expect(E.setNoteAccidental(hi, { bar: 0, index: 0 }, 'sharp')).toEqual({
+      ok: false,
+      reason: 'range',
+    })
+    hi = E.setKey(hi, 'D')
+    expect(hi.key).toBe('D')
+    expect(parseStoredScore(toStoredScore(hi)).ok).toBe(true)
+
+    const lo = must(E.insertScoreNote(blank('lop3', 1), 0, 0, { p: 48, d: 4 }))
+    expect(E.setNoteAccidental(lo, { bar: 0, index: 0 }, 'flat')).toEqual({
+      ok: false,
+      reason: 'range',
+    })
+
+    // setColumnGrid
+    const g3 = E.setColumnGrid(s, 3)
+    expect(g3.columnGrid).toBe(3)
+    expect(E.setColumnGrid(g3, undefined).columnGrid).toBeUndefined()
+  })
+
+  it('M4 & M5: appendDraftAsPhrase & mergeDraftAsParallelPart enforce range counts, fresh IDs, empty-row skip & target metadata', () => {
+    let target = newScoreFromPreset('lop3', {
+      bars: 2,
+      timeSig: '2/4',
+      key: 'G',
+      bpm: 108,
+      verses: 2,
+    })
+    target = E.setTempoWord(target, 'Vui tươi')
+    target = must(E.insertScoreNote(target, 0, 0, { p: 67, d: 8 }))
+    target = must(addBookPage(target, { id: 'art-1', title: 'Tranh' }))
+
+    // Draft in C major with F# (66 -> diatonic F in G), empty default 'trong' row (MUST NOT copy!), + non-empty 'thanh-phach' row
+    let draft = newScoreFromPreset('lop1', {
+      bars: 2,
+      timeSig: '2/4',
+      key: 'C',
+      bpm: 72,
+      rhythmRows: 1,
+    })
+    draft = must(E.insertScoreNote(draft, 0, 0, { p: 65, d: 4, acc: 'sharp' }))
+    draft = must(E.addRhythmRow(draft, 'thanh-phach'))
+    draft = must(E.setRhythmHit(draft, 'r2', 0, 0, { d: 4 }))
+
+    const appended = E.appendDraftAsPhrase(target, draft)
+    expect(appended.ok).toBe(true)
+    if (!appended.ok) return
+    expect(barCount(appended.score)).toBe(4)
+    // Respelled F# in C -> diatonic {p: 65} in G
+    expect(appended.score.melody.bars[2]).toEqual([{ p: 65, d: 4 }])
+    // Empty draft 'trong' row skipped; non-empty 'thanh-phach' got fresh ID 'r2' + volume entry
+    expect(appended.score.rhythm.map((r) => [r.id, r.instrument])).toEqual([
+      ['r1', 'trong'],
+      ['r2', 'thanh-phach'],
+    ])
+    expect(appended.score.volumes.rows.r2).toBeDefined()
+    // Target metadata preserved
+    expect(appended.score.bpm).toBe(108)
+    expect(appended.score.tempoWord).toBe('Vui tươi')
+    expect(appended.score.verses).toBe(2)
+    expect(appended.score.bookPages).toHaveLength(1)
+    invariants(appended.score)
+
+    // M4: Out-of-range respell refuses whole transfer with exact outOfRangeCount
+    let highDraft = newScoreFromPreset('lop1', { bars: 1, timeSig: '2/4', key: 'C' })
+    highDraft = E.setTranspose(highDraft, 3)
+    highDraft = must(E.insertScoreNote(highDraft, 0, 0, { p: 84, d: 4 })) // 84 + 3 = 87 -> OOR
+    highDraft = must(E.insertScoreNote(highDraft, 0, 1, { p: 83, d: 4 })) // 83 + 3 = 86 -> OOR
+    expect(E.appendDraftAsPhrase(target, highDraft)).toEqual({
+      ok: false,
+      reason: 'range',
+      outOfRangeCount: 2,
+    })
+    expect(E.mergeDraftAsParallelPart(target, highDraft, 'sao')).toEqual({
+      ok: false,
+      reason: 'range',
+      outOfRangeCount: 2,
+    })
+
+    // Parallel merge: melodic track + percussion rows, padding unequal bar counts
+    const mergedMel = E.mergeDraftAsParallelPart(target, draft, 'sao')
+    expect(mergedMel.ok).toBe(true)
+    if (!mergedMel.ok) return
+    expect(mergedMel.score.extraMelodies).toHaveLength(1)
+    expect(mergedMel.score.extraMelodies[0]?.id).toBe('m2')
+    expect(mergedMel.score.extraMelodies[0]?.bars[0]).toEqual([{ p: 65, d: 4 }])
+    invariants(mergedMel.score)
+
+    const mergedPerc = E.mergeDraftAsParallelPart(mergedMel.score, draft, 'percussion')
+    expect(mergedPerc.ok).toBe(true)
+    if (!mergedPerc.ok) return
+    expect(mergedPerc.score.rhythm.map((r) => [r.id, r.instrument])).toEqual([
+      ['r1', 'trong'],
+      ['r2', 'thanh-phach'],
+    ])
+    invariants(mergedPerc.score)
+
+    // TimeSig mismatch & empty draft refused
+    const wrongSig = newScoreFromPreset('lop1', { bars: 1, timeSig: '3/4' })
+    expect(E.appendDraftAsPhrase(target, wrongSig)).toEqual({ ok: false, reason: 'not-allowed' })
+    expect(E.mergeDraftAsParallelPart(target, wrongSig, 'piano')).toEqual({
+      ok: false,
+      reason: 'not-allowed',
+    })
+  })
+
+  it('M5: prepareScoreForInstrumentDraft strips bookPages & decor and normalizes pickupTicks to 0', () => {
+    let s = newScoreFromPreset('lop3', { bars: 2, timeSig: '2/4', rhythmRows: 1 })
+    s = must(E.setPickup(s, 2))
+    s = must(E.insertScoreNote(s, 0, 0, { p: 60, d: 2 }))
+    s = must(E.insertScoreNote(s, 1, 0, { p: 64, d: 8 }))
+    s = E.setDecorTheme(s, 'festival')
+    s = must(addBookPage(s, { id: 'p1' }))
+
+    const draft = E.prepareScoreForInstrumentDraft(s)
+    expect(draft.pickupTicks).toBe(0)
+    expect(draft.bookPages).toEqual([])
+    expect(draft.decor).toEqual(defaultScoreDecor())
+    expect(barCount(draft)).toBe(2)
+    expect(draft.melody.bars[0]).toEqual([{ p: 64, d: 8 }])
+    expect(parseStoredScore(toStoredScore(draft)).ok).toBe(true)
+  })
 })
