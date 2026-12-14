@@ -1,4 +1,6 @@
+import type { AccidentalKind } from '@vonhac/contracts'
 import {
+  ACC_NATURAL,
   G_CLEF,
   REST_EIGHTH,
   REST_HALF,
@@ -57,10 +59,20 @@ export function TimeSig({
   )
 }
 
-export function Accidental({ kind, x, y }: { kind: 'sharp' | 'flat'; x: number; y: number }) {
+export function Accidental({ kind, x, y }: { kind: AccidentalKind; x: number; y: number }) {
+  if (kind === 'natural') {
+    return (
+      <path
+        className="ink-fill"
+        data-acc="natural"
+        d={ACC_NATURAL}
+        transform={`translate(${x - 85 * FS} ${y}) scale(${FS})`}
+      />
+    )
+  }
   if (kind === 'flat') {
     return (
-      <g transform={`translate(${x} ${y})`}>
+      <g transform={`translate(${x} ${y})`} data-acc="flat">
         <path
           className="ink-stroke"
           d={`M-4 ${-G * 1.6}V${G * 0.45}`}
@@ -75,7 +87,13 @@ export function Accidental({ kind, x, y }: { kind: 'sharp' | 'flat'; x: number; 
     )
   }
   return (
-    <g transform={`translate(${x} ${y})`} className="ink-stroke" fill="none" strokeLinecap="round">
+    <g
+      transform={`translate(${x} ${y})`}
+      data-acc="sharp"
+      className="ink-stroke"
+      fill="none"
+      strokeLinecap="round"
+    >
       <path d={`M-2.5 ${-G * 1.05}V${G * 1.05}M2.5 ${-G * 1.2}V${G * 0.9}`} strokeWidth={1.6} />
       <path d={`M-6 ${-G * 0.2}L6 ${-G * 0.5}M-6 ${G * 0.5}L6 ${G * 0.2}`} strokeWidth={3.2} />
     </g>
@@ -83,14 +101,25 @@ export function Accidental({ kind, x, y }: { kind: 'sharp' | 'flat'; x: number; 
 }
 
 /** Rest glyph centred on (x, midY): midY is the middle staff line (or the row centre). */
-export function Rest({ base, x, midY }: { base: number; x: number; midY: number }) {
+export function Rest({
+  base,
+  x,
+  midY,
+  scale = 1,
+}: {
+  base: number
+  x: number
+  midY: number
+  scale?: number
+}) {
+  const fs = FS * scale
   if (base >= 16) {
     // whole rest hangs under the 4th line
     return (
       <path
         className="ink-fill"
         d={REST_HALF}
-        transform={`translate(${x - 141 * FS} ${midY - G + 144 * FS}) scale(${FS})`}
+        transform={`translate(${x - 141 * fs} ${midY - G * scale + 144 * fs}) scale(${fs})`}
       />
     )
   }
@@ -99,7 +128,7 @@ export function Rest({ base, x, midY }: { base: number; x: number; midY: number 
       <path
         className="ink-fill"
         d={REST_HALF}
-        transform={`translate(${x - 141 * FS} ${midY}) scale(${FS})`}
+        transform={`translate(${x - 141 * fs} ${midY}) scale(${fs})`}
       />
     )
   }
@@ -108,7 +137,7 @@ export function Rest({ base, x, midY }: { base: number; x: number; midY: number 
       <path
         className="ink-fill"
         d={REST_QUARTER}
-        transform={`translate(${x - 135 * FS} ${midY}) scale(${FS})`}
+        transform={`translate(${x - 135 * fs} ${midY}) scale(${fs})`}
       />
     )
   }
@@ -116,7 +145,7 @@ export function Rest({ base, x, midY }: { base: number; x: number; midY: number 
     <path
       className="ink-fill"
       d={REST_EIGHTH}
-      transform={`translate(${x - 124 * FS + dx} ${midY + dy}) scale(${FS})`}
+      transform={`translate(${x - 124 * fs + dx * scale} ${midY + dy * scale}) scale(${fs})`}
     />
   )
   return base >= 2 ? (

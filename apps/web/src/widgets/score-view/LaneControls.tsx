@@ -1,8 +1,11 @@
 import {
+  type ColumnGrid,
   MAX_SCORE_BARS,
   MAX_SCORE_BPM,
+  MAX_TRANSPOSE,
   type MelodyInstrument,
   MIN_SCORE_BPM,
+  MIN_TRANSPOSE,
   type PercId,
 } from '@vonhac/contracts'
 import {
@@ -12,13 +15,15 @@ import {
   barCount,
   hasPickup,
   setBpm,
+  setColumnGrid,
+  setShowNoteNames,
+  setTranspose,
 } from '@vonhac/core'
 import { useEffect, useRef, useState } from 'react'
 import {
   assembleAll,
   commit,
   getEditor,
-  newBlankScore,
   type PointerMode,
   setActiveMelody,
   setFocusMode,
@@ -185,19 +190,20 @@ function HandModeSvg() {
 const POINTER_MODES: readonly {
   id: PointerMode
   label: string
+  ariaLabel: string
   title: string
 }[] = [
-  { id: 'write', label: 'Viết nốt', title: 'Viết nốt lên khuông' },
-  { id: 'select', label: 'Chọn', title: 'Chọn & chỉnh nốt (không viết nhầm)' },
-  { id: 'hand', label: 'Di chuyển', title: 'Bàn tay kéo cuộn trang nhạc' },
+  { id: 'write', label: 'Viết', ariaLabel: 'Viết nốt', title: 'Viết nốt lên khuông' },
+  { id: 'select', label: 'Chọn', ariaLabel: 'Chọn', title: 'Chọn & chỉnh nốt (không viết nhầm)' },
+  { id: 'hand', label: 'Kéo', ariaLabel: 'Kéo cuộn', title: 'Bàn tay kéo cuộn trang nhạc' },
 ]
 
 /**
- * V8 Ultra-Clean Top Sheet Strip (NO floating bottom capsule, NO 10-section Song Settings popover,
- * NO duplicate Note Ribbon!):
- * - Left: Glossy 3D red `▶ Phát` (`■ Dừng` / `▶ Câu N`), `Dừng từng câu` toggle, compact
- *   `Tốc độ 96 ▾` popover (Tempo slider, Lặp lại, Nhịp máy, Điệu nền), live `Ô X / Y` readout.
- * - Right: 3-mode Canvas Cursor Switcher (`Viết nốt | Chọn | Di chuyển`), `+ Trang trắng`, `+ Câu mới`,
+ * V9 Streamlined Top Sheet Strip:
+ * - Left: Glossy 3D red Phát/Dừng button, Phát từng câu toggle, upgraded `Nhịp & Đệm ▾`
+ *   teacher popover (Tempo, Lặp lại, Gõ nhịp đều, Đếm 1-2 vào nhịp, Đổi giọng -6..+6,
+ *   Tên nốt Đô Rê Mi, Khung 4 ô / 3 ô, Nhạc đệm), live `Ô X / Y` readout.
+ * - Right: Labeled 3-mode Canvas Cursor Switcher (`Viết · Chọn · Kéo`), `+ Câu mới`,
  *   and `Chỉ 1 dòng` ONLY when multi-melody.
  */
 export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) {
@@ -345,13 +351,13 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
             type="button"
             className="sv-top-pill sv-tune-btn"
             aria-expanded={tuneOpen}
-            aria-label={`Tốc độ ${score.bpm} và điệu nền`}
+            aria-label={`Nhịp và đệm · Tốc độ ${score.bpm}`}
             data-beat-on={activeBeatLabel ? 'true' : undefined}
-            title="Chỉnh tốc độ, lặp lại, nhịp máy và điệu nền"
+            title="Chỉnh tốc độ, đếm 1-2 vào nhịp, đổi giọng, khung cột và nhạc đệm"
             onClick={() => setTuneOpen((o) => !o)}
           >
             {activeBeatLabel && <span className="sv-beat-dot" aria-hidden="true" />}
-            <span className="sv-tune-bpm">Tốc độ {score.bpm}</span>
+            <span className="sv-tune-bpm">Nhịp &amp; Đệm · {score.bpm}</span>
             {activeBeatLabel && <span className="sv-tune-beat-tag">· {activeBeatLabel}</span>}
             <span className="sv-meta-caret" aria-hidden="true">
               ▾
@@ -359,7 +365,11 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
           </button>
 
           {tuneOpen && (
-            <div className="sv-popover sv-tune-pop" role="dialog" aria-label="Tốc độ và điệu nền">
+            <div
+              className="sv-popover sv-tune-pop"
+              role="dialog"
+              aria-label="Nhịp, giọng và nhạc đệm"
+            >
               <div className="sv-pop-sec">
                 <div className="sv-tune-row-head">
                   <span className="sv-pop-label">Tốc độ</span>
@@ -406,6 +416,79 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
                   <Icon name="nhip-may" size={17} />
                   <span>Gõ nhịp đều</span>
                 </button>
+                <button
+                  type="button"
+                  className="sv-tune-toggle"
+                  aria-label="Đếm 1-2 vào nhịp"
+                  aria-pressed={prefs.countIn}
+                  onClick={() => setPrefs({ countIn: !prefs.countIn })}
+                >
+                  <span>Đếm 1-2 vào nhịp</span>
+                </button>
+                <button
+                  type="button"
+                  className="sv-tune-toggle"
+                  aria-label="Tên nốt Đô Rê Mi"
+                  aria-pressed={score.showNoteNames}
+                  onClick={() => commit(setShowNoteNames(getEditor().score, !score.showNoteNames))}
+                >
+                  <span>Tên nốt Đô Rê Mi</span>
+                </button>
+              </div>
+
+              <div className="sv-pop-sec">
+                <div className="sv-tune-row-head">
+                  <span className="sv-pop-label">Đổi giọng (-6..+6)</span>
+                  <div className="sv-transpose-ctrl" role="group" aria-label="Đổi giọng">
+                    <button
+                      type="button"
+                      className="sv-step-btn"
+                      aria-label="Hạ nửa cung"
+                      disabled={score.transpose <= MIN_TRANSPOSE}
+                      onClick={() => commit(setTranspose(getEditor().score, score.transpose - 1))}
+                    >
+                      −
+                    </button>
+                    <button
+                      type="button"
+                      className="sv-step-val"
+                      title="Bấm để về giọng gốc (0)"
+                      onClick={() => commit(setTranspose(getEditor().score, 0))}
+                    >
+                      {score.transpose > 0 ? `+${score.transpose}` : score.transpose}
+                    </button>
+                    <button
+                      type="button"
+                      className="sv-step-btn"
+                      aria-label="Tăng nửa cung"
+                      disabled={score.transpose >= MAX_TRANSPOSE}
+                      onClick={() => commit(setTranspose(getEditor().score, score.transpose + 1))}
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="sv-pop-sec">
+                <span className="sv-pop-label">Khung cột ô nhịp</span>
+                <div className="sv-grid-toggle" role="radiogroup" aria-label="Chọn khung cột">
+                  {([4, 3] as readonly ColumnGrid[]).map((cols) => {
+                    const active = (score.columnGrid ?? 4) === cols
+                    return (
+                      <button
+                        key={cols}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        className="sv-beat-opt"
+                        onClick={() => commit(setColumnGrid(getEditor().score, cols))}
+                      >
+                        Khung {cols} ô
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
 
               <div className="sv-pop-sec">
@@ -443,7 +526,7 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
         </span>
       </div>
 
-      {/* Right: 3-mode Pointer Switcher + Trang trắng + Câu mới + Chỉ 1 dòng */}
+      {/* Right: Labeled 3-mode Pointer Switcher (Viết · Chọn · Kéo) + Câu mới + Chỉ 1 dòng */}
       <div className="sv-util-right">
         <div className="sv-cursor-seg" role="radiogroup" aria-label="Chế độ chuột">
           {POINTER_MODES.map((pm) => {
@@ -454,7 +537,7 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
                 type="button"
                 role="radio"
                 aria-checked={active}
-                aria-label={pm.label}
+                aria-label={pm.ariaLabel}
                 title={pm.title}
                 className="sv-cursor-btn"
                 data-pointer-mode={pm.id}
@@ -467,23 +550,11 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
                 ) : (
                   <HandModeSvg />
                 )}
+                <span className="sv-cursor-lbl">{pm.label}</span>
               </button>
             )
           })}
         </div>
-
-        <button
-          type="button"
-          className="sv-top-pill sv-blank-btn"
-          title="Mở một trang giấy trắng mới để tự ghép khung nhạc"
-          onClick={() => {
-            newBlankScore()
-            setActiveBeatId(null)
-            showToast('Đã mở trang trắng mới!', 1600)
-          }}
-        >
-          <span>+ Trang trắng</span>
-        </button>
 
         {assembly.hasStaff && (
           <button

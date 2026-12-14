@@ -1,6 +1,8 @@
 import {
   MAX_SCORE_BARS,
+  MAX_WRITTEN_PITCH,
   type MelodyInstrument,
+  MIN_WRITTEN_PITCH,
   type PercId,
   type ScoreTimeSig,
 } from '@vonhac/contracts'
@@ -73,10 +75,13 @@ import {
 } from '@/features/place-note'
 import {
   getPlayback,
+  phraseRanges,
   play,
   playPhrase,
   setLiveTrack,
+  setLoop,
   setRange,
+  stop,
   subscribePlayhead,
   usePlayback,
 } from '@/features/playback'
@@ -305,11 +310,11 @@ function BlankStaffIllustration() {
 }
 
 /**
- * V8 Jigsaw Storybook Sheet Stage:
- * - Clean top playback + blank/phrase header (NO floating bottom capsule, NO bloated settings popover!)
- * - Blank-sheet & mid-assembly drag-and-drop canvas with snap chimes, sparkle bursts & assembly fanfare
- * - Crystal-clear `▶ Câu N` phrase badges vs `Ô M` bar labels with beat-fill dots
- * - Tall balanced classical engraving with vibrant tilted rainbow noteheads, calligraphic flags & solfège pills.
+ * V9 Jigsaw Storybook Sheet Stage:
+ * - Clean top playback + teacher popover + labeled Viết/Chọn/Kéo header
+ * - Blank-sheet & mid-assembly 5 magnetic drop slots with snap chimes & sparkle bursts
+ * - `phraseRanges`-derived clickable Câu N play/stop/loop badges vs Ô M bar labels
+ * - Master Column Grid classical engraving with accidentals, rainbow noteheads & Karaoke lyrics.
  */
 export function ScoreView({
   paginated = false,
@@ -349,6 +354,8 @@ export function ScoreView({
   const [panning, setPanning] = useState(false)
   const [sparkles, setSparkles] = useState<SparkleBurst[]>([])
   const [lyric, setLyric] = useState<LyricSlot | null>(null)
+  const [activePhraseIdx, setActivePhraseIdx] = useState<number | null>(null)
+  const [loopingPhraseIdx, setLoopingPhraseIdx] = useState<number | null>(null)
   const [barMenu, setBarMenu] = useState<{ bar: number; left: number; top: number } | null>(null)
   const [pitchDrag, setPitchDrag] = useState<{
     y: number
@@ -370,6 +377,13 @@ export function ScoreView({
   } | null>(null)
 
   useEffect(() => subscribeDragKind(setActiveDragKind), [])
+
+  useEffect(() => {
+    if (!playing) {
+      setActivePhraseIdx(null)
+      setLoopingPhraseIdx(null)
+    }
+  }, [playing])
 
   const effectiveAssembly: SheetAssembly = paginated ? FULL_ASSEMBLY : assembly
   const assemblyReady = isAssemblyReady(effectiveAssembly)
@@ -401,6 +415,8 @@ export function ScoreView({
     if (!el) return
     const measure = () => {
       const r = el.getBoundingClientRect()
+      // A1 keep-mounted guard: when hidden via content-visibility:hidden (Art page), keep prior valid size!
+      if (r.width < 10 || r.height < 10) return
       const compact = window.innerWidth <= 900
       const laneColW = compact ? LANE_COL_W_COMPACT : LANE_COL_W_DESKTOP
       const laneReserve = showLaneColumn ? laneColW : 0
@@ -499,6 +515,7 @@ export function ScoreView({
   // ---- Zero-React-Render Playback Sync (DOM attributes + GPU translate3d only!) ----
   const barHiMapRef = useRef<Map<number, Element>>(new Map())
   const noteMapRef = useRef<Map<string, Element>>(new Map())
+  const lyricMapRef = useRef<Map<string, Element[]>>(new Map())
   const hitMapRef = useRef<Map<string, { x: number; y: number; inst: PercId }>>(new Map())
   const badgeMapRef = useRef<Map<string, HTMLElement[]>>(new Map())
 
@@ -506,6 +523,7 @@ export function ScoreView({
     const canvas = canvasRef.current
     const barMap = new Map<number, Element>()
     const noteMap = new Map<string, Element>()
+    const lyricMap = new Map<string, Element[]>()
     const hitMap = new Map<string, { x: number; y: number; inst: PercId }>()
     const badgeMap = new Map<string, HTMLElement[]>()
 
@@ -516,6 +534,13 @@ export function ScoreView({
       for (const el of canvas.querySelectorAll('.note[data-n]')) {
         const k = el.getAttribute('data-n')
         if (k) noteMap.set(k, el)
+      }
+      for (const el of canvas.querySelectorAll('.lyric[data-lyric]')) {
+        const k = el.getAttribute('data-lyric')
+        if (!k) continue
+        const list = lyricMap.get(k)
+        if (list) list.push(el)
+        else lyricMap.set(k, [el])
       }
       for (const el of canvas.querySelectorAll('.hit[data-h]')) {
         const k = el.getAttribute('data-h')
@@ -538,6 +563,7 @@ export function ScoreView({
     }
     barHiMapRef.current = barMap
     noteMapRef.current = noteMap
+    lyricMapRef.current = lyricMap
     hitMapRef.current = hitMap
     badgeMapRef.current = badgeMap
   }, [])
@@ -611,7 +637,8 @@ export function ScoreView({
         const target = pendingScrollSys
         pendingScrollSys = null
         const sc = scrollRef.current
-        if (!target || !sc || !fit) return
+        if (!target || !sc || !fit || sc.clientHeight === 0) return
+        if (stageRef.current?.closest('[aria-hidden="true"], [inert]')) return
         const top = Math.max(0, target.y * fit.s)
         const bottom = SCROLL_TOP_PAD_PX + (target.y + target.height) * fit.s
         if (top < sc.scrollTop || bottom > sc.scrollTop + sc.clientHeight - 32) {
@@ -647,6 +674,11 @@ export function ScoreView({
         soundingCounts.clear()
         for (const el of noteMapRef.current.values()) {
           if (el.hasAttribute('data-on')) el.removeAttribute('data-on')
+        }
+        for (const list of lyricMapRef.current.values()) {
+          for (const el of list) {
+            if (el.hasAttribute('data-on')) el.removeAttribute('data-on')
+          }
         }
         for (const list of badgeMapRef.current.values()) {
           for (const el of list) el.removeAttribute('data-sounding')
@@ -695,6 +727,15 @@ export function ScoreView({
         const el = noteMapRef.current.get(key)
         if (ev.kind === 'on') el?.setAttribute('data-on', 'true')
         else el?.removeAttribute('data-on')
+        if (e.track === 'melody') {
+          const lyricEls = lyricMapRef.current.get(`${e.bar}:${e.index}`)
+          if (lyricEls) {
+            for (const le of lyricEls) {
+              if (ev.kind === 'on') le.setAttribute('data-on', 'true')
+              else le.removeAttribute('data-on')
+            }
+          }
+        }
         return
       }
 
@@ -995,7 +1036,12 @@ export function ScoreView({
           if (!sys) return
           const tid = pr.hit.trackId
           const em = tid ? sys.extraMelodies.find((x) => x.id === tid) : undefined
-          const t = locateInSystem(layout, pr.hit.system, v.x, v.y, tid)
+          // M2 explicit opt-in: vertical pitch drag covers full C3..C6 (48..84), while staff tap stays 57..79
+          const dragLayout = {
+            ...layout,
+            tapPitchRange: { min: MIN_WRITTEN_PITCH, max: MAX_WRITTEN_PITCH },
+          }
+          const t = locateInSystem(dragLayout, pr.hit.system, v.x, v.y, tid)
           const notes = em ? em.notes : sys.notes
           const n = notes.find(
             (x) =>
@@ -1528,6 +1574,32 @@ export function ScoreView({
 
   const isEmptyScore = totalNotes === 0 && totalHits === 0
   const normalBars = barCount(score) - (hasPickup(score) ? 1 : 0)
+  const phrases = useMemo(() => phraseRanges(score), [score])
+  const pgForAnchors = layout?.pages[shown]
+  const scaleForAnchors = fit?.s ?? 1
+
+  // Map phraseRanges (A4) onto exact bar & system coordinates so 3-column mode labels phrases accurately!
+  const phraseAnchors = useMemo(() => {
+    if (!layout || !pgForAnchors) return []
+    return phrases.flatMap((pr, idx) => {
+      const startBar = layout.bars[pr.from]
+      if (!startBar) return []
+      const sys = pgForAnchors.systems.find((sy) => sy.index === startBar.system)
+      if (!sys) return []
+      const isFirstInSys = sys.bars[0]?.index === startBar.index
+      const leftPx = isFirstInSys
+        ? Math.max(8, (sys.staff.left - 10) * scaleForAnchors)
+        : (startBar.x + 4) * scaleForAnchors
+      const topPx = Math.max(4, (sys.y + 9) * scaleForAnchors)
+      return [{ idx, from: pr.from, to: pr.to, barIndex: startBar.index, leftPx, topPx }]
+    })
+  }, [layout, pgForAnchors, phrases, scaleForAnchors])
+
+  const phraseAnchorByBar = useMemo(() => {
+    const map = new Map<number, number>()
+    for (const pa of phraseAnchors) map.set(pa.barIndex, pa.leftPx)
+    return map
+  }, [phraseAnchors])
 
   if (!fit || !layout) {
     return <div ref={stageRef} className="sv-stage" data-paginated={paginated ? 'true' : 'false'} />
@@ -1649,6 +1721,7 @@ export function ScoreView({
   const firstSys = pg?.systems[0]
   const lastSys = pg?.systems[pg.systems.length - 1]
   const lastBarOfSheet = lastSys?.bars[lastSys.bars.length - 1]
+  const draggingAnyPiece = activeDragKind?.kind === 'piece'
 
   // Paginated presentation mode (Stage / TV)
   if (paginated) {
@@ -2085,17 +2158,23 @@ export function ScoreView({
                     </svg>
                   </div>
 
-                  {/* Interactive clickable Mid-Assembly Slots + ALWAYS-ON Active Drag Beacons */}
+                  {/* Interactive clickable Mid-Assembly Slots + 5 Magnetic Drop Beacons */}
                   {!playing && !decorActive && !layout.melodyHidden && firstSys && (
                     <div className="sv-slot-layer">
-                      {(!effectiveAssembly.hasClef ||
-                        (activeDragKind?.kind === 'piece' && activeDragKind.piece === 'clef')) && (
+                      {(!effectiveAssembly.hasClef || draggingAnyPiece) && (
                         <button
                           type="button"
                           className="sv-slot-btn sv-slot-clef"
+                          data-drop-slot="clef"
                           data-hot={dragZone?.kind === 'clef-slot' ? 'true' : undefined}
                           data-beacon={
                             activeDragKind?.kind === 'piece' && activeDragKind.piece === 'clef'
+                              ? 'true'
+                              : undefined
+                          }
+                          data-guide={
+                            draggingAnyPiece &&
+                            !(activeDragKind?.kind === 'piece' && activeDragKind.piece === 'clef')
                               ? 'true'
                               : undefined
                           }
@@ -2124,15 +2203,22 @@ export function ScoreView({
                         </button>
                       )}
 
-                      {(!effectiveAssembly.hasTimeSig ||
-                        (activeDragKind?.kind === 'piece' &&
-                          activeDragKind.piece === 'timesig')) && (
+                      {(!effectiveAssembly.hasTimeSig || draggingAnyPiece) && (
                         <button
                           type="button"
                           className="sv-slot-btn sv-slot-timesig"
+                          data-drop-slot="timesig"
                           data-hot={dragZone?.kind === 'timesig-slot' ? 'true' : undefined}
                           data-beacon={
                             activeDragKind?.kind === 'piece' && activeDragKind.piece === 'timesig'
+                              ? 'true'
+                              : undefined
+                          }
+                          data-guide={
+                            draggingAnyPiece &&
+                            !(
+                              activeDragKind?.kind === 'piece' && activeDragKind.piece === 'timesig'
+                            )
                               ? 'true'
                               : undefined
                           }
@@ -2166,35 +2252,53 @@ export function ScoreView({
                         </button>
                       )}
 
-                      {activeDragKind?.kind === 'piece' &&
-                        activeDragKind.piece === 'barline' &&
-                        lastSys &&
-                        lastBarOfSheet && (
-                          <div
-                            className="sv-slot-btn sv-slot-barline"
-                            data-hot={dragZone?.kind === 'barline-edge' ? 'true' : undefined}
-                            data-beacon="true"
-                            style={{
-                              left: (lastBarOfSheet.x + lastBarOfSheet.width - G * 0.5) * s,
-                              top: (lastSys.staff.topY - G * 0.35) * s,
-                              width: G * 1.1 * s,
-                              height: (4 * G + G * 0.7) * s,
-                            }}
-                          >
-                            <span className="sv-slot-pill sv-slot-pill-blue">+ Thêm 1 Ô nhịp</span>
-                          </div>
-                        )}
+                      {draggingAnyPiece && lastSys && lastBarOfSheet && (
+                        <div
+                          className="sv-slot-btn sv-slot-barline"
+                          data-drop-slot="barline"
+                          data-hot={dragZone?.kind === 'barline-edge' ? 'true' : undefined}
+                          data-beacon={
+                            activeDragKind?.kind === 'piece' && activeDragKind.piece === 'barline'
+                              ? 'true'
+                              : undefined
+                          }
+                          data-guide={
+                            !(
+                              activeDragKind?.kind === 'piece' && activeDragKind.piece === 'barline'
+                            )
+                              ? 'true'
+                              : undefined
+                          }
+                          style={{
+                            left: (lastBarOfSheet.x + lastBarOfSheet.width - G * 0.5) * s,
+                            top: (lastSys.staff.topY - G * 0.35) * s,
+                            width: G * 1.1 * s,
+                            height: (4 * G + G * 0.7) * s,
+                          }}
+                        >
+                          <span className="sv-slot-pill sv-slot-pill-blue">+ Ô nhịp</span>
+                        </div>
+                      )}
 
-                      {(!effectiveAssembly.hasEndBar ||
-                        (activeDragKind?.kind === 'piece' && activeDragKind.piece === 'endbar')) &&
+                      {(!effectiveAssembly.hasEndBar || draggingAnyPiece) &&
                         lastSys &&
                         lastBarOfSheet && (
                           <button
                             type="button"
                             className="sv-slot-btn sv-slot-endbar"
+                            data-drop-slot="endbar"
                             data-hot={dragZone?.kind === 'endbar-slot' ? 'true' : undefined}
                             data-beacon={
                               activeDragKind?.kind === 'piece' && activeDragKind.piece === 'endbar'
+                                ? 'true'
+                                : undefined
+                            }
+                            data-guide={
+                              draggingAnyPiece &&
+                              !(
+                                activeDragKind?.kind === 'piece' &&
+                                activeDragKind.piece === 'endbar'
+                              )
                                 ? 'true'
                                 : undefined
                             }
@@ -2227,41 +2331,83 @@ export function ScoreView({
                     <div ref={playheadRef} className="band-playhead" />
                   </div>
 
-                  {/* Phrase badges (▶ Câu 1, Câu 2...) + Bar labels (Ô 1, Ô 2...) + Spatial +/− bar edge buttons */}
+                  {/* Phrase badges (derived from phraseRanges — A4) + Bar labels (Ô 1, Ô 2...) + Spatial +/− bar edge buttons */}
                   {!decorActive && !layout.melodyHidden && (
                     <div
                       className="sv-bar-triggers"
                       data-playing={playing ? 'true' : undefined}
-                      aria-hidden={playing || undefined}
+                      aria-hidden={(playing && activePhraseIdx === null) || undefined}
                     >
-                      {pg?.systems.map((sys) => {
-                        const firstB = sys.bars[0]?.index ?? 0
-                        const lastB = sys.bars[sys.bars.length - 1]?.index ?? firstB
+                      {phraseAnchors.map((pa) => {
+                        const isPlayingThis = playing && activePhraseIdx === pa.idx
+                        const isLoopingThis = playing && loopingPhraseIdx === pa.idx
                         return (
-                          <button
-                            key={`phrase-${sys.index}`}
-                            type="button"
-                            className="sv-phrase-btn"
-                            data-phrase-alt={sys.index % 2 === 1 ? 'true' : undefined}
-                            style={{
-                              left: Math.max(8, (sys.staff.left - 10) * s),
-                              top: Math.max(4, (sys.y + 9) * s),
-                            }}
-                            aria-label={`Nghe Câu ${sys.index + 1}`}
-                            title={`Bấm để nghe riêng Câu ${sys.index + 1}`}
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              playPhrase(firstB, lastB)
-                            }}
+                          <div
+                            key={`phrase-${pa.idx}`}
+                            className="sv-phrase-group"
+                            data-active-phrase={isPlayingThis ? 'true' : undefined}
+                            style={{ left: pa.leftPx, top: pa.topPx }}
                           >
-                            <Icon name="phat" size={11} />
-                            <span>Câu {sys.index + 1}</span>
-                          </button>
+                            <button
+                              type="button"
+                              className="sv-phrase-btn"
+                              data-phrase-index={pa.idx}
+                              data-phrase-alt={pa.idx % 2 === 1 ? 'true' : undefined}
+                              data-playing={isPlayingThis ? 'true' : undefined}
+                              aria-label={
+                                isPlayingThis ? `Dừng Câu ${pa.idx + 1}` : `Nghe Câu ${pa.idx + 1}`
+                              }
+                              title={
+                                isPlayingThis
+                                  ? `Bấm để dừng Câu ${pa.idx + 1}`
+                                  : `Bấm để nghe riêng Câu ${pa.idx + 1}`
+                              }
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                if (isPlayingThis) {
+                                  stop()
+                                  setActivePhraseIdx(null)
+                                  setLoopingPhraseIdx(null)
+                                  return
+                                }
+                                setActivePhraseIdx(pa.idx)
+                                setLoopingPhraseIdx(null)
+                                playPhrase(pa.from, pa.to)
+                              }}
+                            >
+                              <Icon name={isPlayingThis ? 'dung' : 'phat'} size={11} />
+                              <span>Câu {pa.idx + 1}</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="sv-phrase-loop-btn"
+                              aria-label={`Lặp Câu ${pa.idx + 1}`}
+                              aria-pressed={isLoopingThis}
+                              title={`Lặp lại riêng Câu ${pa.idx + 1}`}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                if (isLoopingThis) {
+                                  stop()
+                                  setRange(null)
+                                  setLoop(false)
+                                  setActivePhraseIdx(null)
+                                  setLoopingPhraseIdx(null)
+                                  return
+                                }
+                                setActivePhraseIdx(pa.idx)
+                                setLoopingPhraseIdx(pa.idx)
+                                setRange({ from: pa.from, to: pa.to })
+                                setLoop(true)
+                                play()
+                              }}
+                            >
+                              <Icon name="lap-lai" size={11} />
+                            </button>
+                          </div>
                         )
                       })}
 
                       {pg?.systems.flatMap((sys) => {
-                        const phraseLeft = Math.max(8, (sys.staff.left - 10) * s)
                         const normalBarsInSys = sys.bars.filter((b) => !b.isPickup)
                         return normalBarsInSys.map((b, biInSys) => {
                           const displayNum = b.index + (score.pickupTicks > 0 ? 0 : 1)
@@ -2269,8 +2415,16 @@ export function ScoreView({
                           const totalBeats = Math.max(1, Math.round(cap / 4))
                           const used = ticksUsed(primaryBars[b.index] ?? [])
                           const filledBeats = Math.min(totalBeats, Math.floor(used / 4 + 0.001))
+                          const anchorLeft = phraseAnchorByBar.get(b.index)
                           const barLeft =
-                            biInSys === 0 ? Math.max((b.x + 4) * s, phraseLeft + 78) : (b.x + 4) * s
+                            anchorLeft !== undefined
+                              ? Math.max((b.x + 4) * s, anchorLeft + 98)
+                              : biInSys === 0 && phraseAnchorByBar.has(sys.bars[0]?.index ?? -1)
+                                ? Math.max(
+                                    (b.x + 4) * s,
+                                    (phraseAnchorByBar.get(sys.bars[0]?.index ?? -1) ?? 0) + 98,
+                                  )
+                                : (b.x + 4) * s
                           return (
                             <button
                               key={b.index}
@@ -2920,6 +3074,9 @@ function MelodyNotesLayer({
               </g>
             ) : (
               <>
+                {n.accidental && n.accidentalX !== undefined && (
+                  <Accidental kind={n.accidental} x={n.accidentalX} y={n.y} />
+                )}
                 {n.stemEndY !== null && (
                   <line
                     className="stem"
@@ -3529,11 +3686,13 @@ function SystemImpl({
         />
       )}
 
-      {/* Sung lyrics ONLY when score.showLyrics === true (ZERO ghost "Lời 1"!) */}
+      {/* Clean Textbook Karaoke Lyrics (ZERO box clutter; DOM data-on highlight during playback) */}
       {visibleLyrics.map((l) => (
         <text
           key={`${l.verse}:${l.bar}:${l.index}`}
           className="lyric"
+          data-lyric={`${l.bar}:${l.index}`}
+          data-verse={l.verse}
           x={l.x}
           y={l.y + m.lyricFontPx * 0.36}
           fontSize={m.lyricFontPx}
@@ -3572,7 +3731,8 @@ function SystemImpl({
         if (!row) return null
         const accent = percMeta(row.instrument).accent
         const head = rl.headY
-        const sylY = rl.top + rl.height * 0.93
+        const restMidY = rl.top + rl.height * 0.4
+        const sylY = rl.top + rl.height * 0.94
         const hits = sys.hits.filter((h) => h.rowId === rl.rowId)
         const lineLeft = hidden ? sys.header.startX - G * 0.4 : sys.staff.left
         const bandX = hidden ? sys.header.startX - G * 0.4 : laneLeft
@@ -3624,8 +3784,8 @@ function SystemImpl({
                   data-py={head}
                 >
                   {h.rest ? (
-                    <g className="pop">
-                      <Rest base={h.restBase ?? 4} x={h.x} midY={head - G * 0.15} />
+                    <g className="pop" data-rest-glyph="true">
+                      <Rest base={h.restBase ?? 4} x={h.x} midY={restMidY} scale={0.74} />
                     </g>
                   ) : (
                     <>

@@ -1,9 +1,9 @@
-import type { KeySig } from '@vonhac/contracts'
-import { setKey, setShowNoteNames } from '@vonhac/core'
+import type { AccidentalKind, KeySig } from '@vonhac/contracts'
+import { setKey, setNoteAccidentalOnTrack, setShowNoteNames } from '@vonhac/core'
 import { type PointerEvent as ReactPointerEvent, useState } from 'react'
-import { commit, getEditor, setEraseMode, setTool, useEditor } from '@/entities/score'
+import { apply, commit, getEditor, setEraseMode, setTool, useEditor } from '@/entities/score'
 import { setDecorTool } from '@/features/canvas-decor'
-import { selectedNote, toggleTieSelected } from '@/features/edit-note'
+import { hearSelected, selectedNote, toggleTieSelected } from '@/features/edit-note'
 import { beginDockPress, type DragKind } from '@/features/place-note'
 import { audio } from '@/shared/audio'
 import { showToast } from '@/shared/lib/toast'
@@ -41,6 +41,12 @@ const KEY_SIGS: readonly { key: KeySig; badge: string; title: string }[] = [
   { key: 'G', badge: '1♯', title: 'Son trưởng (1 dấu thăng Fa♯)' },
   { key: 'F', badge: '1♭', title: 'Pha trưởng (1 dấu giáng Si♭)' },
   { key: 'D', badge: '2♯', title: 'Rê trưởng (2 dấu thăng Fa♯ Đô♯)' },
+]
+
+const NOTE_ACCIDENTALS: readonly { kind: AccidentalKind; glyph: string; label: string }[] = [
+  { kind: 'sharp', glyph: '♯', label: 'Thăng' },
+  { kind: 'flat', glyph: '♭', label: 'Giáng' },
+  { kind: 'natural', glyph: '♮', label: 'Bình' },
 ]
 
 function DragGripSvg() {
@@ -222,6 +228,29 @@ export function NotesTab() {
       return
     }
     toggleTieSelected()
+  }
+
+  const handleToggleAccidental = (kind: AccidentalKind) => {
+    setDecorTool({ mode: 'off' })
+    if (!selNote || selNote.p === null) {
+      showToast('Chọn 1 nốt nhạc trên khuông để đặt dấu hóa!', 2000)
+      return
+    }
+    const nextAcc = selNote.acc === kind ? undefined : kind
+    if (
+      apply(
+        setNoteAccidentalOnTrack(
+          getEditor().score,
+          selNote.trackId,
+          selNote.bar,
+          selNote.index,
+          nextAcc,
+        ),
+        { bar: selNote.bar },
+      )
+    ) {
+      hearSelected()
+    }
   }
 
   return (
@@ -424,6 +453,33 @@ export function NotesTab() {
               </span>
               <span className="nt-erase-tag">Xóa</span>
             </button>
+          </div>
+        </section>
+
+        {/* Compact Note Accidental Modifier Row (♯ / ♭ / ♮) for selected note */}
+        <section className="jigsaw-section" aria-label="Dấu hóa cho nốt đang chọn">
+          <span className="jigsaw-sec-label">DẤU HÓA NỐT (♯ · ♭ · ♮)</span>
+          <div className="nt-acc-row" role="group" aria-label="Đặt dấu hóa nốt">
+            {NOTE_ACCIDENTALS.map((a) => {
+              const active = selNote !== null && selNote.p !== null && selNote.acc === a.kind
+              return (
+                <button
+                  key={a.kind}
+                  type="button"
+                  className="nt-acc-btn"
+                  aria-label={`Dấu ${a.label.toLowerCase()} (${a.glyph})`}
+                  aria-pressed={active}
+                  data-active={active ? 'true' : undefined}
+                  title={`Bấm để đặt hoặc bỏ dấu ${a.label.toLowerCase()} cho nốt đang chọn`}
+                  onClick={() => handleToggleAccidental(a.kind)}
+                >
+                  <span className="nt-acc-glyph" aria-hidden="true">
+                    {a.glyph}
+                  </span>
+                  <span className="nt-acc-lbl">{a.label}</span>
+                </button>
+              )
+            })}
           </div>
         </section>
 

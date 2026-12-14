@@ -4,24 +4,19 @@
  */
 
 .studio-app {
-  /* Five Global Z-Layers */
-  --z-backdrop: 0;
+  /* Legacy aliases mapped to unified V9 --z-* scale from tokens.css */
   --z-flora: 1;
-  --z-page: 10;
+  --z-page: var(--z-sheet);
   --z-overlay: 20;
-  --z-chrome: 30;
-  --z-popover: 40;
-  --z-tooltip: 50;
-  --z-drawer: 60;
-  --z-dialog: 1000;
-  --z-toast: 1100;
-  --z-fx: 90;
+  --z-chrome: var(--z-topbar);
+  --z-tooltip: 55;
+  --z-fx: 92;
   --z-ghost: 95;
 
-  /* Default theme: meadow — vivid watercolour sky & wildflowers clearly visible */
+  /* Default theme: meadow — lush V9 sunlit wildflower & rainbow watercolour garden */
   --bg-canvas:
-    linear-gradient(180deg, rgba(255, 253, 246, 0.1), rgba(255, 250, 238, 0.14)),
-    var(--art-backdrop) center bottom / cover no-repeat;
+    linear-gradient(180deg, rgba(255, 253, 246, 0.08), rgba(255, 250, 238, 0.12)),
+    var(--art-v9-meadow, var(--art-backdrop)) center bottom / cover no-repeat;
   --paper: #fffdf6;
   --paper-edge: #dfc99e;
   --paper-border: #dfc99e;
@@ -85,8 +80,8 @@
 
 .studio-app[data-theme="festival"] {
   --bg-canvas:
-    linear-gradient(180deg, rgba(255, 240, 214, 0.16), rgba(253, 224, 210, 0.22)),
-    var(--art-backdrop-dusk) center bottom / cover no-repeat;
+    linear-gradient(180deg, rgba(255, 240, 214, 0.12), rgba(253, 224, 210, 0.18)),
+    var(--art-v9-festival-stage, var(--art-backdrop-dusk)) center bottom / cover no-repeat;
   --paper: #fffcf5;
   --paper-edge: #e7b98a;
   --paper-border: #e7b98a;
@@ -234,13 +229,13 @@
 
 .studio-top {
   position: relative;
-  z-index: var(--z-chrome);
+  z-index: var(--z-topbar);
 }
 
 /* Flush left push sidebar (76px collapsed <-> 304px expanded) + right stage centering the notebook */
 .studio-workspace {
   position: relative;
-  z-index: var(--z-page);
+  z-index: var(--z-sheet);
   width: 100%;
   height: 100%;
   margin: 0;
@@ -268,7 +263,7 @@
 
 .studio-full-area {
   position: relative;
-  z-index: var(--z-page);
+  z-index: var(--z-sheet);
   min-height: 0;
   overflow: hidden;
   display: flex;
@@ -313,7 +308,7 @@
   position: fixed;
   left: 0;
   top: 0;
-  z-index: 95;
+  z-index: var(--z-ghost);
   pointer-events: none;
   padding: 6px 10px;
   border-radius: 14px;

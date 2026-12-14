@@ -129,4 +129,17 @@
   --v8-wood-surface: linear-gradient(180deg, #faebc9 0%, #f1d7a4 52%, #e7c281 100%);
   --v8-wood-border: #8d5520;
   --v8-wood-lip: #744215;
+
+  /* Unified V9 Z-Layer Scale */
+  --z-backdrop: 0;
+  --z-sheet: 10;
+  --z-lane-badges: 16;
+  --z-pet: 20;
+  --z-sticky-header: 22;
+  --z-drawer: 40;
+  --z-topbar: 50;
+  --z-popover: 60;
+  --z-stage: 90;
+  --z-dialog: 1000;
+  --z-toast: 1100;
 }

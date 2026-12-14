@@ -169,6 +169,28 @@ function FloatingNoteSvg({
   )
 }
 
+/** Clean custom inline SVG external-link arrow (zero Extended_Pictographic glyph). */
+function ExternalArrowSvg({ size = 13 }: { size?: number }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      className="hh-svg-inline"
+    >
+      <path d="M5 11L11 5" />
+      <path d="M6.2 5H11V9.8" />
+    </svg>
+  )
+}
+
 /** Sound toggle speaker SVG (zero OS emojis). */
 function SoundIconSvg({ on }: { on: boolean }) {
   return (
@@ -2103,7 +2125,10 @@ export function HomeHub({
               >
                 <span className="hh-card-stripe" aria-hidden="true" />
                 <div className="hh-card-stage">
-                  <span className="hh-ext-badge">amnhac.hoangnh.online ↗</span>
+                  <span className="hh-ext-badge">
+                    <span>amnhac.hoangnh.online</span>
+                    <ExternalArrowSvg size={12} />
+                  </span>
                   <DanTrungArt />
                 </div>
                 <div className="hh-card-body">
@@ -2113,7 +2138,10 @@ export function HomeHub({
                     Âm nhạc 4.0.
                   </p>
                 </div>
-                <span className="hh-cta">Mở Góc Nhạc Cụ ↗</span>
+                <span className="hh-cta">
+                  <span>Mở Góc Nhạc Cụ</span>
+                  <ExternalArrowSvg size={14} />
+                </span>
               </a>
             </div>
           </nav>
