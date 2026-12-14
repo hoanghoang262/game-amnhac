@@ -183,6 +183,8 @@
   background: var(--paper);
   color: var(--ink);
   font: 800 0.92rem var(--font-display);
+  display: grid;
+  place-items: center;
   cursor: pointer;
 }
 .stage-pill-icon:disabled {
@@ -195,6 +197,65 @@
 }
 
 .stage-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stage-score-pane {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stage-body[data-spread="true"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.stage-art-pane {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stage-art-picker {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.stage-art-chip {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1.5px solid var(--nav-border);
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 0.8rem var(--font-display);
+  cursor: pointer;
+}
+
+.stage-art-chip[aria-selected="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.stage-art-frame {
   flex: 1;
   min-height: 0;
   display: flex;

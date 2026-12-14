@@ -1,7 +1,8 @@
+import { BOOK_PAGE_HEIGHT, BOOK_PAGE_WIDTH, type BookPage } from '@vonhac/contracts'
 import { newCreativeScore } from '@vonhac/core'
 import { describe, expect, it, vi } from 'vitest'
-import { drawSheetFooter, EXPORT_CREDIT_LINE } from './drawDecor'
-import { exportScoreToPng } from './exportPng'
+import { drawBookPage, drawSheetFooter, EXPORT_CREDIT_LINE } from './drawDecor'
+import { exportArtPageToPng, exportScoreToPng } from './exportPng'
 import { computeExportLayout, exportFilename, sanitizeFilename, themeExportPalette } from './layout'
 
 describe('export-png filename sanitization', () => {
@@ -86,5 +87,80 @@ describe('export-png canvas layout math & themes', () => {
     expect(fillText).toHaveBeenCalledTimes(1)
     expect(fillText.mock.calls[0]?.[0]).toBe(EXPORT_CREDIT_LINE)
     expect(EXPORT_CREDIT_LINE).toBe('Trường Tiểu học Lê Chân · Giáo viên: Nguyễn Thị Thúy')
+  })
+
+  it('draws a 1200x760 BookPage with strokes, shapes, and stickers cleanly onto Canvas2D', async () => {
+    const score = newCreativeScore({ title: 'Tranh âm nhạc' })
+    const artPage: BookPage = {
+      id: 'art-1',
+      kind: 'art',
+      title: 'Trang vẽ 1',
+      backdrop: 'dotted',
+      strokes: [
+        {
+          id: 'st-1',
+          brush: 'magic',
+          color: '#e53935',
+          width: 10,
+          points: [
+            [100, 100],
+            [300, 200],
+            [500, 150],
+          ],
+        },
+      ],
+      shapes: [
+        {
+          id: 'sh-1',
+          kind: 'circle',
+          x1: 200,
+          y1: 200,
+          x2: 360,
+          y2: 360,
+          color: '#2563eb',
+          fill: '#dbeafe',
+          width: 6,
+        },
+      ],
+      stickers: [{ id: 'sk-1', kind: 'star', x: 600, y: 380, scale: 1.2, rot: 15, flipX: true }],
+    }
+
+    const stroke = vi.fn()
+    const fill = vi.fn()
+    const arc = vi.fn()
+    const ctx = {
+      save: vi.fn(),
+      restore: vi.fn(),
+      clip: vi.fn(),
+      translate: vi.fn(),
+      scale: vi.fn(),
+      rotate: vi.fn(),
+      beginPath: vi.fn(),
+      closePath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      quadraticCurveTo: vi.fn(),
+      bezierCurveTo: vi.fn(),
+      arc,
+      fillRect: vi.fn(),
+      drawImage: vi.fn(),
+      stroke,
+      fill,
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      lineCap: 'butt',
+      lineJoin: 'miter',
+      globalAlpha: 1,
+    } as unknown as CanvasRenderingContext2D
+
+    const layout = computeExportLayout(BOOK_PAGE_WIDTH, BOOK_PAGE_HEIGHT, 2)
+    drawBookPage(ctx, artPage, layout.scoreRect, null, new Map())
+    expect(stroke).toHaveBeenCalled()
+    expect(fill).toHaveBeenCalled()
+    expect(arc).toHaveBeenCalled()
+
+    await expect(exportArtPageToPng(score, artPage)).resolves.toBeUndefined()
+    await expect(exportScoreToPng(null, score, { artPage })).resolves.toBeUndefined()
   })
 })
