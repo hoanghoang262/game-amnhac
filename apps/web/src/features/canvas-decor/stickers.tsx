@@ -20,6 +20,13 @@ export const STICKER_CATALOG: readonly StickerCatalogItem[] = [
   { kind: 'piano', label: 'Đũa phép' },
   { kind: 'heart', label: 'Trái tim' },
   { kind: 'leaf', label: 'Hoa đỏ' },
+  { kind: 'hand-do', label: 'Tay Đô' },
+  { kind: 'hand-re', label: 'Tay Rê' },
+  { kind: 'hand-mi', label: 'Tay Mi' },
+  { kind: 'hand-pha', label: 'Tay Pha' },
+  { kind: 'hand-son', label: 'Tay Son' },
+  { kind: 'hand-la', label: 'Tay La' },
+  { kind: 'hand-si', label: 'Tay Si' },
 ]
 
 export interface StickerArtProps {

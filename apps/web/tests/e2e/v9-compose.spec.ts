@@ -161,23 +161,44 @@ test.describe('V9 Wave 2C: Shortcut Isolation, Context TopBar, Master Grid, Lyri
     await expect(p.locator('[data-pointer-mode="select"] .sv-cursor-lbl')).toHaveText('Chọn')
     await expect(p.locator('[data-pointer-mode="hand"] .sv-cursor-lbl')).toHaveText('Kéo')
 
-    // Upgraded Nhịp & Đệm teacher popover
+    // Upgraded Nhịp & Đệm teacher popover: zero crooked wrapped text on toggle switches!
     const pop = await openTunePopover(p)
     await expect(pop.getByRole('button', { name: 'Đếm 1-2 vào nhịp' })).toBeVisible()
     await expect(pop.getByRole('button', { name: 'Tên nốt Đô Rê Mi' })).toBeVisible()
+    await expect(pop.getByRole('button', { name: 'Kí hiệu bàn tay' })).toBeVisible()
     await expect(pop.getByRole('group', { name: 'Đổi giọng' })).toBeVisible()
-    await expect(pop.getByRole('radio', { name: 'Khung 4 ô' })).toHaveAttribute(
-      'aria-checked',
-      'true',
+    const switchHeights = await pop
+      .locator('.sv-tune-toggle')
+      .evaluateAll((els) =>
+        els.map((el) => ({ h: el.getBoundingClientRect().height, sh: el.scrollHeight })),
+      )
+    expect(switchHeights.length).toBeGreaterThanOrEqual(6)
+    for (const item of switchHeights) {
+      expect(item.h).toBeLessThanOrEqual(42)
+      expect(item.sh).toBeLessThanOrEqual(42)
+    }
+
+    // Enable Kodály hand signs (SGK p.22) and verify vector hand cards render below pitched notes
+    await pop.getByRole('button', { name: 'Kí hiệu bàn tay' }).click()
+    await p.keyboard.press('Escape')
+    await expect(p.locator('.kodaly-hand-g').first()).toBeVisible()
+
+    // Per-line flexible bar controls (+ / −) on Câu 1 and multi-music-page workbook tabs
+    const cau1ZonesBefore = await p.locator('.system[data-system="0"] [data-bar-zone]').count()
+    await p.locator('[data-sys-add-bar="0"]').click()
+    await expect(p.locator('.system[data-system="0"] [data-bar-zone]')).toHaveCount(
+      cau1ZonesBefore + 1,
     )
-    // Switch to Khung 3 ô -> verify phraseRanges still produces 4 phrases (16 bars / 4 = Câu 1..Câu 4), NOT 6 raw lines!
-    await pop.getByRole('radio', { name: 'Khung 3 ô' }).click()
-    await p.keyboard.press('Escape')
-    await expect(p.locator('.sv-phrase-btn')).toHaveCount(4)
-    // Switch back to Khung 4 ô
-    const pop2 = await openTunePopover(p)
-    await pop2.getByRole('radio', { name: 'Khung 4 ô' }).click()
-    await p.keyboard.press('Escape')
+    await p.locator('[data-sys-remove-bar="0"]').click()
+    await expect(p.locator('.system[data-system="0"] [data-bar-zone]')).toHaveCount(cau1ZonesBefore)
+
+    // Multi-music-page add, switch, and delete
+    await p.locator('[data-book-add-music="true"]').click()
+    await expect(p.locator('[data-music-page-tab]')).toHaveCount(2)
+    await p.locator('[data-music-page-tab]').first().click()
+    await expect(p.locator('[data-n="0:0"] .head').first()).toBeVisible()
+    await p.locator('[data-music-del]').nth(1).click()
+    await expect(p.locator('[data-music-page-tab]')).toHaveCount(1)
 
     // Click Câu 1 plays phrase 1, clicking again stops it cleanly
     const cau1 = p.locator('.sv-phrase-btn[data-phrase-index="0"]')
@@ -218,16 +239,22 @@ test.describe('V9 Wave 2C: Shortcut Isolation, Context TopBar, Master Grid, Lyri
 test.describe('V9 Master 4-Column Grid 6-bar vertical barline alignment', () => {
   test.use({ viewport: { width: 1440, height: 900 }, initialMode: 'compose' })
 
-  test('6-bar score wraps 4 + 2 on Master 4-Column Grid with |bar[4].x - bar[0].x| <= 0.5px', async ({
+  test('per-line flexible bar controls (+ / −) allow 5 bars on Câu 1 AND 4 + 2 aligned Master 4-Column Grid (|bar[4].x - bar[0].x| <= 0.5px)', async ({
     app: p,
   }) => {
     await clickStaff(p, 0, 60, 0.25)
     await clickStaff(p, 0, 64, 0.75)
 
-    // Add 2 bars (4 -> 6 bars) using the right-edge + button
-    const addEdge = p.getByRole('button', { name: 'Thêm 1 ô nhịp' })
-    await addEdge.click()
-    await addEdge.click()
+    // 1. Flexible single-line expansion: Câu 1 grows to 5 bars on the same line, then trims back to 4
+    await p.locator('[data-sys-add-bar="0"]').click()
+    await expect(p.locator('.system[data-system="0"] [data-bar-zone]')).toHaveCount(5)
+    await p.locator('[data-sys-remove-bar="0"]').click()
+    await expect(p.locator('.system[data-system="0"] [data-bar-zone]')).toHaveCount(4)
+
+    // 2. Append Câu 2 (+ Câu mới) and trim Câu 2 to 2 bars -> 4 + 2 (6 bars) with 0.00px vertical column alignment
+    await p.getByRole('button', { name: '+ Câu mới' }).click()
+    await p.locator('[data-sys-remove-bar="1"]').click()
+    await p.locator('[data-sys-remove-bar="1"]').click()
     await expect(p.locator('[data-bar-zone]')).toHaveCount(6)
 
     const bar0Box = await p.locator('[data-bar-zone="0"]').boundingBox()

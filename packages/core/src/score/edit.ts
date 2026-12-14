@@ -25,6 +25,7 @@ import {
   MAX_DECOR_STROKE_WIDTH,
   MAX_DECOR_STROKES,
   MAX_EXTRA_MELODIES,
+  MAX_LINE_BARS,
   MAX_RHYTHM_ROWS,
   MAX_SCORE_BARS,
   MAX_SCORE_BPM,
@@ -121,9 +122,39 @@ function normalizeNoteBars(
   return bars
 }
 
+function reconcileLineBars(lineBars: readonly number[], targetNormal: number): number[] {
+  const next: number[] = []
+  let rem = Math.max(1, targetNormal)
+  for (let i = 0; i < lineBars.length && rem > 0; i++) {
+    const raw = Math.max(1, Math.min(MAX_LINE_BARS, Math.round(lineBars[i] ?? 1)))
+    if (i === lineBars.length - 1) {
+      // Absorb small +1/-1 edits on the final line up to MAX_LINE_BARS, then chunk any excess into 4s
+      const first = Math.min(MAX_LINE_BARS, rem)
+      next.push(first)
+      rem -= first
+      while (rem > 0) {
+        const chunk = Math.min(4, rem)
+        next.push(chunk)
+        rem -= chunk
+      }
+    } else {
+      const take = Math.min(raw, rem)
+      next.push(take)
+      rem -= take
+    }
+  }
+  while (rem > 0) {
+    const chunk = Math.min(4, rem)
+    next.push(chunk)
+    rem -= chunk
+  }
+  return next
+}
+
 /**
  * Invariants kept after every edit: ties point at a next note with the same pitch, rests carry no
- * tie or lyric, lyrics never exceed the verse count, row volumes match the rows.
+ * tie or lyric, lyrics never exceed the verse count, row volumes match the rows, and optional
+ * `lineBars` always sums to the normal bar count.
  */
 export function normalize(s: Score): Score {
   const bars = normalizeNoteBars(s, s.melody.bars)
@@ -131,7 +162,18 @@ export function normalize(s: Score): Score {
     ...m,
     bars: normalizeNoteBars(s, m.bars),
   }))
-  return { ...s, melody: { ...s.melody, bars }, extraMelodies }
+  const normCount = Math.max(1, bars.length - (s.pickupTicks > 0 ? 1 : 0))
+  const out: Score = { ...s, melody: { ...s.melody, bars }, extraMelodies }
+  if (s.lineBars !== undefined) {
+    out.lineBars = reconcileLineBars(s.lineBars, normCount)
+  }
+  if (s.lineInstruments !== undefined) {
+    const lineCount = (out.lineBars ?? effectiveLineBars(out)).length
+    if (s.lineInstruments.length > lineCount) {
+      out.lineInstruments = s.lineInstruments.slice(0, lineCount)
+    }
+  }
+  return out
 }
 
 const setMelodyBar = (s: Score, bar: number, notes: ScoreNote[]): Score => ({
@@ -821,6 +863,212 @@ export const setShowNoteNames = (s: Score, showNoteNames: boolean): Score => ({
   showNoteNames,
 })
 
+export const setShowHandSigns = (s: Score, showHandSigns: boolean): Score => ({
+  ...s,
+  showHandSigns,
+})
+
+export const setShowPercIcons = (s: Score, showPercIcons: boolean): Score => ({
+  ...s,
+  showPercIcons,
+})
+
+export const setHideMelodyBadge = (s: Score, hideMelodyBadge: boolean): Score => ({
+  ...s,
+  hideMelodyBadge,
+})
+
+/** Resolved normal bar counts per line (`Câu`), defaulting to chunks of `defaultPerLine` (4). */
+export function effectiveLineBars(s: Score, defaultPerLine?: number): number[] {
+  const norm = Math.max(1, normalBars(s))
+  if (s.lineBars && s.lineBars.length > 0) {
+    const sum = s.lineBars.reduce((a, b) => a + b, 0)
+    if (sum === norm) return [...s.lineBars]
+    return reconcileLineBars(s.lineBars, norm)
+  }
+  const step = Math.max(1, defaultPerLine ?? s.columnGrid ?? 4)
+  const out: number[] = []
+  let rem = norm
+  while (rem > 0) {
+    const take = Math.min(step, rem)
+    out.push(take)
+    rem -= take
+  }
+  return out
+}
+
+/** Half-open bar index range `[from, to)` (including pickup on line 0) for `lineIndex`. */
+export function lineBarRange(
+  s: Score,
+  lineIndex: number,
+  defaultPerLine?: number,
+): { from: number; to: number; normalCount: number } | null {
+  const lines = effectiveLineBars(s, defaultPerLine)
+  if (!Number.isInteger(lineIndex) || lineIndex < 0 || lineIndex >= lines.length) return null
+  const pickupOffset = hasPickup(s) ? 1 : 0
+  let normalBefore = 0
+  for (let i = 0; i < lineIndex; i++) normalBefore += lines[i] ?? 0
+  const normalCount = lines[lineIndex] ?? 1
+  const from = lineIndex === 0 ? 0 : pickupOffset + normalBefore
+  const to = pickupOffset + normalBefore + normalCount
+  return { from, to, normalCount }
+}
+
+/** Add 1 empty measure directly onto `lineIndex` (up to `MAX_LINE_BARS` on that line). */
+export function addBarToLine(s: Score, lineIndex: number): ScoreResult {
+  if (normalBars(s) >= MAX_SCORE_BARS) return refuse('limit')
+  const lines = effectiveLineBars(s)
+  if (!Number.isInteger(lineIndex) || lineIndex < 0 || lineIndex >= lines.length) {
+    return refuse('not-found')
+  }
+  const curCount = lines[lineIndex] ?? 1
+  if (curCount >= MAX_LINE_BARS) return refuse('limit')
+  const range = lineBarRange(s, lineIndex)
+  if (!range) return refuse('not-found')
+  const ins = <T>(bars: T[][]): T[][] => [...bars.slice(0, range.to), [], ...bars.slice(range.to)]
+  const nextLineBars = lines.map((c, idx) => (idx === lineIndex ? c + 1 : c))
+  return ok({
+    ...s,
+    melody: { ...s.melody, bars: ins(s.melody.bars) },
+    extraMelodies: s.extraMelodies.map((m) => ({ ...m, bars: ins(m.bars) })),
+    rhythm: s.rhythm.map((r) => ({ ...r, bars: ins(r.bars) })),
+    lineBars: nextLineBars,
+  })
+}
+
+/** Remove the last measure of `lineIndex` (if `lineIndex` has 1 bar and >1 lines exist, removes the line). */
+export function removeBarFromLine(s: Score, lineIndex: number): ScoreResult {
+  const lines = effectiveLineBars(s)
+  if (!Number.isInteger(lineIndex) || lineIndex < 0 || lineIndex >= lines.length) {
+    return refuse('not-found')
+  }
+  const curCount = lines[lineIndex] ?? 1
+  if (curCount <= 1) {
+    if (lines.length <= 1) return refuse('invalid')
+    return removeLine(s, lineIndex)
+  }
+  const range = lineBarRange(s, lineIndex)
+  if (!range) return refuse('not-found')
+  const barToDelete = range.to - 1
+  const del = <T>(bars: T[][]): T[][] => bars.filter((_, i) => i !== barToDelete)
+  const nextLineBars = lines.map((c, idx) => (idx === lineIndex ? c - 1 : c))
+  return ok({
+    ...s,
+    melody: { ...s.melody, bars: del(s.melody.bars) },
+    extraMelodies: s.extraMelodies.map((m) => ({ ...m, bars: del(m.bars) })),
+    rhythm: s.rhythm.map((r) => ({ ...r, bars: del(r.bars) })),
+    lineBars: nextLineBars,
+  })
+}
+
+/** Append a new line (`Câu mới`) with `barsInLine` empty measures and optional per-line instrument. */
+export function appendLine(
+  s: Score,
+  barsInLine = 4,
+  instrument: MelodyInstrument | null = null,
+): ScoreResult {
+  const rem = MAX_SCORE_BARS - normalBars(s)
+  if (rem <= 0) return refuse('limit')
+  const count = Math.max(1, Math.min(MAX_LINE_BARS, Math.min(rem, Math.round(barsInLine))))
+  const lines = effectiveLineBars(s)
+  const emptyNotes = () => Array.from({ length: count }, () => [] as ScoreNote[])
+  const emptyHits = () => Array.from({ length: count }, () => [] as RhythmHit[])
+  const nextLineBars = [...lines, count]
+  let nextLineInstruments = s.lineInstruments
+  if (instrument !== null || s.lineInstruments !== undefined) {
+    const base = Array.from(
+      { length: lines.length },
+      (_, i) => s.lineInstruments?.[i] ?? (s.hideMelodyBadge ? null : s.melody.instrument),
+    )
+    nextLineInstruments = [...base, instrument]
+  }
+  return ok({
+    ...s,
+    melody: { ...s.melody, bars: [...s.melody.bars, ...emptyNotes()] },
+    extraMelodies: s.extraMelodies.map((m) => ({ ...m, bars: [...m.bars, ...emptyNotes()] })),
+    rhythm: s.rhythm.map((r) => ({ ...r, bars: [...r.bars, ...emptyHits()] })),
+    lineBars: nextLineBars,
+    ...(nextLineInstruments ? { lineInstruments: nextLineInstruments } : {}),
+  })
+}
+
+/** Delete an entire line (`Câu`). When deleting the last remaining line, clears it to a clean 4-bar sheet. */
+export function removeLine(s: Score, lineIndex: number): ScoreResult {
+  const lines = effectiveLineBars(s)
+  if (!Number.isInteger(lineIndex) || lineIndex < 0 || lineIndex >= lines.length) {
+    return refuse('not-found')
+  }
+  if (lines.length <= 1) {
+    return ok(clearCurrentMusicPage(s))
+  }
+  const range = lineBarRange(s, lineIndex)
+  if (!range) return refuse('not-found')
+  // Preserve pickup bar 0 if removing line 0 when a pickup exists
+  const sliceFrom = lineIndex === 0 && hasPickup(s) ? 1 : range.from
+  const dropRange = <T>(bars: T[][]): T[][] => [
+    ...bars.slice(0, sliceFrom),
+    ...bars.slice(range.to),
+  ]
+  const nextLineBars = lines.filter((_, i) => i !== lineIndex)
+  const nextLineInstruments = s.lineInstruments
+    ? s.lineInstruments.filter((_, i) => i !== lineIndex)
+    : undefined
+  const out: Score = {
+    ...s,
+    melody: { ...s.melody, bars: dropRange(s.melody.bars) },
+    extraMelodies: s.extraMelodies.map((m) => ({ ...m, bars: dropRange(m.bars) })),
+    rhythm: s.rhythm.map((r) => ({ ...r, bars: dropRange(r.bars) })),
+    lineBars: nextLineBars,
+  }
+  if (nextLineInstruments) out.lineInstruments = nextLineInstruments
+  return ok(out)
+}
+
+/** Assign or unassign (`null`) the melodic instrument of a specific line (`Câu`). */
+export function setLineInstrument(
+  s: Score,
+  lineIndex: number,
+  instrument: MelodyInstrument | null,
+): ScoreResult {
+  if (instrument !== null && !isMelodyInstrument(instrument)) return refuse('invalid')
+  const lines = effectiveLineBars(s)
+  if (!Number.isInteger(lineIndex) || lineIndex < 0 || lineIndex >= lines.length) {
+    return refuse('not-found')
+  }
+  const base = Array.from(
+    { length: lines.length },
+    (_, i) => s.lineInstruments?.[i] ?? (s.hideMelodyBadge ? null : s.melody.instrument),
+  )
+  base[lineIndex] = instrument
+  const anyAssigned = base.some((x) => x !== null)
+  const nextPrimaryInst =
+    instrument ?? base.find((x): x is MelodyInstrument => x !== null) ?? s.melody.instrument
+  return ok({
+    ...s,
+    melody: { ...s.melody, instrument: nextPrimaryInst },
+    lineBars: lines,
+    lineInstruments: base,
+    hideMelodyBadge: !anyAssigned && s.extraMelodies.length === 0,
+  })
+}
+
+/** Reset the active music sheet cleanly to 4 empty bars without disturbing other workbook pages. */
+export function clearCurrentMusicPage(s: Score): Score {
+  const out: Score = {
+    ...s,
+    pickupTicks: 0,
+    melody: { instrument: 'piano', bars: [[], [], [], []] },
+    extraMelodies: [],
+    rhythm: [],
+    volumes: { melody: s.volumes.melody, rows: {} },
+    showLyrics: false,
+    hideMelodyBadge: true,
+  }
+  delete out.lineBars
+  delete out.lineInstruments
+  return normalize(out)
+}
+
 /** Set or clear the master column grid density (`3 | 4`, or `undefined` to clear). */
 export function setColumnGrid(s: Score, grid: ColumnGrid | undefined): Score {
   if (grid === undefined) {
@@ -1300,5 +1548,10 @@ export function prepareScoreForInstrumentDraft(source: Score): Score {
     decor: defaultScoreDecor(),
     bookPages: [],
   }
+  delete cloned.musicPages
+  delete cloned.activeMusicPageId
+  delete cloned.lineBars
+  delete cloned.lineInstruments
+  delete cloned.hideMelodyBadge
   return normalize(cloned)
 }

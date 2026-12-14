@@ -330,9 +330,7 @@ export function Toolbox({ openTab, onOpenTab, mobileOpen = false, onMobileClose 
 
             {openTab === 'decor' && (
               <div className="tbx-stack">
-                <DecorPalette />
-
-                <section className="tbx-sec tbx-lyrics-card" aria-label="Lời bài hát">
+                <section className="tbx-sec" aria-label="Lời bài hát">
                   <button
                     type="button"
                     className="tbx-switch-row"
@@ -366,6 +364,10 @@ export function Toolbox({ openTab, onOpenTab, mobileOpen = false, onMobileClose 
                     </div>
                   )}
                 </section>
+
+                <div className="tbx-lyrics-card">
+                  <DecorPalette />
+                </div>
               </div>
             )}
           </div>

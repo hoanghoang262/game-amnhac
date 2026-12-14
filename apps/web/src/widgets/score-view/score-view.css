@@ -297,6 +297,13 @@
   color: #0369a1;
 }
 
+.sv-handsign-pill[aria-pressed="true"] {
+  background: #dcfce7;
+  border-color: #16a34a;
+  box-shadow: 0 2px 0 #15803d;
+  color: #166534;
+}
+
 .sv-tune-wrap {
   position: relative;
 }
@@ -421,7 +428,7 @@
 }
 .sv-tune-pop {
   left: 0;
-  width: 296px;
+  width: 326px;
 }
 .sv-transpose-ctrl {
   display: inline-flex;
@@ -506,29 +513,55 @@
   accent-color: #0ea5e9;
   cursor: pointer;
 }
-.sv-tune-toggles {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+.sv-tune-switch-list {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
 }
 .sv-tune-toggle {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
   height: 38px;
-  padding: 0 8px;
-  border: 1.5px solid #dfd0b4;
+  padding: 0 11px;
+  border: 1.5px solid #e2d4ba;
   border-radius: 12px;
   background: #fffdf8;
-  color: #4a3c31;
-  font: 700 0.84rem var(--font-display);
+  color: #3f3126;
+  font: 700 0.84rem / 1.2 var(--font-display);
+  white-space: nowrap;
   cursor: pointer;
+  box-sizing: border-box;
+}
+.sv-tune-toggle:hover {
+  background: #fef9ec;
+  border-color: #d4b885;
+}
+.sv-tune-toggle-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.sv-tune-state {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #efe6d4;
+  color: #6b5847;
+  font: 800 0.72rem / 1.25 var(--font-display);
 }
 .sv-tune-toggle[aria-pressed="true"] {
-  background: #fef3c7;
+  background: #fef7e0;
   border-color: #f59e0b;
   color: #78350f;
+}
+.sv-tune-toggle[aria-pressed="true"] .sv-tune-state {
+  background: #16a34a;
+  color: #ffffff;
 }
 .sv-beat-grid {
   display: grid;
@@ -591,7 +624,7 @@
   cursor: pointer;
 }
 
-/* Scrollable vertical sheet viewport — warm storybook cream backdrop so crisp white Phrase Cards pop! */
+/* Scrollable vertical sheet viewport — bright warm textbook paper filling 100% height + delicate footer! */
 .notebook-scroll {
   position: relative;
   z-index: 5;
@@ -600,9 +633,9 @@
   overflow-y: auto;
   overflow-x: auto;
   contain: paint;
-  margin-right: 6px;
-  padding: 28px 28px 80px 24px;
-  background: #f8f2e6;
+  margin-right: 4px;
+  padding: 22px 26px 0 22px;
+  background: linear-gradient(180deg, #fffefb 0%, #fffbf2 100%);
   border-radius: 0 0 22px 22px;
   scroll-behavior: smooth;
   scrollbar-width: thin;
@@ -611,6 +644,71 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+}
+
+.sv-textbook-footer {
+  position: relative;
+  width: calc(100% + 48px);
+  margin-top: auto;
+  margin-left: -22px;
+  margin-right: -26px;
+  padding-top: 26px;
+  height: 82px;
+  flex: none;
+  pointer-events: none;
+  overflow: hidden;
+}
+.sv-textbook-footer-svg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 68px;
+  display: block;
+}
+.sv-footer-scenery {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 184px 4px 74px;
+  box-sizing: border-box;
+}
+.sv-footer-bird-wrap {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+.sv-footer-bird {
+  transform-origin: center bottom;
+  animation: sv-bird-bob 3.2s ease-in-out infinite;
+}
+.sv-footer-notes {
+  animation: sv-notes-float 2.8s ease-in-out infinite;
+}
+@keyframes sv-bird-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-3px) rotate(-3deg);
+  }
+}
+@keyframes sv-notes-float {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
 }
 .notebook-scroll[data-pointer-mode="hand"] {
   cursor: grab;
@@ -885,6 +983,64 @@
   text-overflow: ellipsis;
   max-width: 100%;
 }
+.sv-lane-socket {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border-radius: 14px 0 0 14px;
+  border: 2px dashed #14b8a6;
+  background: rgba(240, 253, 250, 0.92);
+  color: #0f766e;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px;
+  animation: sv-beacon-pulse 1.15s ease-in-out infinite;
+}
+.sv-lane-socket[data-drop-hover="true"] {
+  border-style: solid;
+  border-color: #0284c7;
+  background: #e0f2fe;
+  color: #0369a1;
+  animation: none;
+}
+.sv-lane-socket-plus {
+  font: 800 1.05rem / 1 var(--font-display);
+}
+.sv-lane-socket-lbl {
+  font: 800 0.7rem / 1.15 var(--font-display);
+  text-align: center;
+}
+
+.sv-lane-remove {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #8c7865;
+  font: 800 0.95rem / 1 var(--font-display);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 100ms ease-out;
+}
+.sv-lane-badge:hover .sv-lane-remove,
+.sv-lane-remove:focus-visible {
+  opacity: 0.92;
+}
+.sv-lane-remove:hover {
+  background: #fee2e2;
+  color: #dc2626;
+  opacity: 1;
+}
 .sv-lane-mute {
   position: absolute;
   top: 4px;
@@ -1114,7 +1270,15 @@
   }
 }
 
-/* Modifier drop rings (Chấm dôi amber / Dấu nối violet) */
+/* Magnetic note target beacons & modifier/accidental drop rings */
+.sv-note-magnet-beacon {
+  fill: rgba(20, 184, 166, 0.1);
+  stroke: #14b8a6;
+  stroke-width: 1.8;
+  stroke-dasharray: 4 3;
+  animation: sv-beacon-pulse 1.15s ease-in-out infinite;
+}
+
 .sv-mod-ring {
   fill: none;
   stroke-width: 3;
@@ -1128,11 +1292,32 @@
   stroke: #8b5cf6;
   fill: rgba(237, 233, 254, 0.45);
 }
+.sv-mod-ring-sharp {
+  stroke: #ef4444;
+  fill: rgba(254, 226, 226, 0.48);
+}
+.sv-mod-ring-flat {
+  stroke: #0284c7;
+  fill: rgba(224, 242, 254, 0.48);
+}
+.sv-mod-ring-natural {
+  stroke: #16a34a;
+  fill: rgba(220, 252, 231, 0.48);
+}
 .sv-mod-pill-dot {
   fill: #d97706;
 }
 .sv-mod-pill-tie {
   fill: #7c3aed;
+}
+.sv-mod-pill-sharp {
+  fill: #dc2626;
+}
+.sv-mod-pill-flat {
+  fill: #0284c7;
+}
+.sv-mod-pill-natural {
+  fill: #15803d;
 }
 .sv-mod-pill-txt {
   fill: #ffffff;
@@ -1180,6 +1365,10 @@
 .lane-band[data-connected="true"] {
   border-radius: 0 14px 14px 0;
   border-left: 0;
+}
+.lane-band[data-lane-inst="reading"] {
+  background: #fffefb;
+  border-color: #e3d6be;
 }
 .lane-band[data-lane-inst="piano"] {
   background: #fffdf5;
@@ -1623,6 +1812,19 @@
   color: #dc2626;
   transform: scale(1.08);
 }
+.sv-edge-del-line {
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid #e7d8c3;
+  background: #fffaf5;
+  color: #9a6b56;
+}
+.sv-edge-del-line:hover {
+  border-color: #ef4444;
+  background: #fee2e2;
+  color: #dc2626;
+  transform: scale(1.08);
+}
 
 .sv-bar-num-btn {
   position: absolute;
@@ -2005,7 +2207,11 @@
 [data-stage-dark="true"] .syllable {
   fill: #f6f2e8;
 }
-[data-stage-dark="true"] .lane-band[data-lane-inst="piano"] {
+[data-stage-dark="true"] .lane-band[data-lane-inst="reading"] {
+  background: #fffefb;
+  border-color: #e3d6be;
+}
+.lane-band[data-lane-inst="piano"] {
   fill: rgba(245, 158, 11, 0.14);
   stroke: rgba(245, 158, 11, 0.35);
 }

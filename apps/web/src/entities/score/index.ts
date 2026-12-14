@@ -9,6 +9,7 @@ export {
   peekScore,
   rawStored,
   removeStored,
+  renameStoredScore,
   saveNow,
   startAutosave,
   useLibrary,

@@ -79,6 +79,20 @@ export const instruments = {
       },
     ],
   },
+  maracas: {
+    fills: [
+      [blob(8.5, 9, 4.2), 'la'],
+      [blob(15.5, 9, 4.2), 'do'],
+    ],
+    ink: [
+      blob(8.5, 9, 4.2),
+      blob(15.5, 9, 4.2),
+      'M10.4 12.6L15.4 19.6',
+      'M13.6 12.6L8.6 19.6',
+      'M5.2 9h6.6',
+      'M12.2 9h6.6',
+    ],
+  },
   'vo-tay': {
     fills: [
       [hand, 're'],

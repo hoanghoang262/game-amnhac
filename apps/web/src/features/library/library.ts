@@ -8,6 +8,7 @@ import {
   peekScore,
   rawStored,
   removeStored,
+  renameStoredScore,
   saveNow,
 } from '@/entities/score'
 import { askConfirm } from '@/shared/lib/confirm'
@@ -50,6 +51,15 @@ export function freeTitle(title: string, taken: readonly string[]): string {
 
 export function saveScore(): void {
   showToast(saveNow() ? 'Đã lưu' : 'Chưa lưu được: bộ nhớ đầy', 1600)
+}
+
+export function renameScore(id: string, nextTitle: string): boolean {
+  const clean = nextTitle.trim()
+  if (!clean) return false
+  const ok = renameStoredScore(id, clean)
+  if (ok) showToast(`Đã đổi tên thành "${clean}"!`, 1600)
+  else showToast('Chưa đổi tên được: bộ nhớ đầy', 1800)
+  return ok
 }
 
 export function duplicateScore(id: string): void {

@@ -1,6 +1,15 @@
 import { setTitle } from '@vonhac/core'
 import { useEffect, useRef, useState } from 'react'
-import { commit, getEditor, redo, saveNow, undo, useEditor } from '@/entities/score'
+import {
+  assembleAll,
+  commit,
+  getEditor,
+  newBlankScore,
+  redo,
+  saveNow,
+  undo,
+  useEditor,
+} from '@/entities/score'
 import { EXAMPLES, exportScore, importFile } from '@/features/library'
 import logo256 from '@/shared/assets/brand/logo-256.webp'
 import { audio } from '@/shared/audio'
@@ -102,6 +111,10 @@ export function TopBar({
   const handleSaveNow = () => {
     saveNow()
     setJustSaved(true)
+    const curTitle = (getEditor().score.title || '').trim()
+    if (!curTitle || curTitle === 'Bài hát mới') {
+      setEditingTitle(true)
+    }
     showToast('Đã lưu bài nhạc!', 1800)
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
     saveTimerRef.current = setTimeout(() => setJustSaved(false), 1800)
@@ -327,6 +340,21 @@ export function TopBar({
           </button>
           {menu && (
             <div className="tb-menu" role="menu">
+              <button
+                type="button"
+                role="menuitem"
+                className="menu-item"
+                onClick={() => {
+                  setMenu(false)
+                  newBlankScore()
+                  assembleAll()
+                  onMode('compose')
+                  showToast('Đã tạo vở nhạc mới!', 1600)
+                }}
+              >
+                <Icon name="them" size={22} />
+                <span>Tạo vở nhạc mới</span>
+              </button>
               <button
                 type="button"
                 role="menuitem"

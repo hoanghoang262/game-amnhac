@@ -4,11 +4,17 @@ import {
   type MelodyInstrument,
   type PercId,
 } from '@vonhac/contracts'
-import { addMelodyTrack, removeMelodyTrack, setMelodyTrackInstrument } from '@vonhac/core'
+import {
+  addMelodyTrack,
+  removeMelodyTrack,
+  setLineInstrument,
+  setMelodyTrackInstrument,
+} from '@vonhac/core'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import {
   apply,
   assembleAll,
+  commit,
   getEditor,
   setActiveMelody,
   setMuted,
@@ -32,9 +38,12 @@ const MELODY_ITEMS: readonly { id: MelodyInstrument; label: string; ariaName: st
 ]
 
 const PERC_ITEMS: readonly { id: PercId; label: string; ariaName: string }[] = [
-  { id: 'trong', label: 'Trống con', ariaName: 'Trống' },
+  { id: 'trong', label: 'Trống nhỏ', ariaName: 'Trống' },
   { id: 'thanh-phach', label: 'Thanh phách', ariaName: 'Phách' },
   { id: 'song-loan', label: 'Song loan', ariaName: 'Song loan' },
+  { id: 'tambourine', label: 'Tem-bơ-rin', ariaName: 'Tem-bơ-rin' },
+  { id: 'triangle', label: 'Trai-en-gô', ariaName: 'Trai-en-gô' },
+  { id: 'maracas', label: 'Ma-ra-cát', ariaName: 'Ma-ra-cát' },
 ]
 
 function makeInstGhost(btn: HTMLButtonElement, fallbackLabel: string): HTMLElement {
@@ -65,14 +74,32 @@ export function InstrumentsTab() {
   const activeMelodyId = useEditor((s) => s.activeMelodyId)
   const muted = useEditor((s) => s.muted)
 
+  const assignedLineInsts = (score.lineInstruments ?? []).filter(
+    (inst): inst is MelodyInstrument => inst !== null,
+  )
+  const hasPrimaryAssigned =
+    score.extraMelodies.length > 0 || !score.hideMelodyBadge || assignedLineInsts.length > 0
+
   const activeMelodyInsts = new Set<MelodyInstrument>([
-    score.melody.instrument,
+    ...(hasPrimaryAssigned
+      ? assignedLineInsts.length > 0
+        ? assignedLineInsts
+        : [score.melody.instrument]
+      : []),
     ...score.extraMelodies.map((m) => m.instrument),
   ])
   const activePercInsts = new Set<PercId>(score.rhythm.map((r) => r.instrument))
 
   const allMelodies = [
-    { id: 'melody', instrument: score.melody.instrument, isPrimary: true },
+    ...(hasPrimaryAssigned
+      ? [
+          {
+            id: 'melody',
+            instrument: assignedLineInsts[0] ?? score.melody.instrument,
+            isPrimary: true,
+          },
+        ]
+      : []),
     ...score.extraMelodies.map((m) => ({ id: m.id, instrument: m.instrument, isPrimary: false })),
   ]
   const totalTracks = allMelodies.length + score.rhythm.length
@@ -83,10 +110,34 @@ export function InstrumentsTab() {
     audio.noteWith(instrument, 72, audio.now() + 0.01, 0.45)
     const ed = getEditor()
     if (!ed.assembly.hasStaff) {
-      apply(setMelodyTrackInstrument(ed.score, 'melody', instrument))
+      const r = setLineInstrument(ed.score, 0, instrument)
+      if (r.ok) commit(r.score)
+      else apply(setMelodyTrackInstrument(ed.score, 'melody', instrument))
       setLiveTrack('melody', { instrument })
       assembleAll()
       showToast(`Bắt đầu với ${melodyMeta(instrument).shortName}!`, 1800)
+      return
+    }
+    // Fresh unassigned reading sheet: attach to Câu 1 instead of duplicating Piano + Piano!
+    const lineAssigned = Boolean(ed.score.lineInstruments?.some((x) => x !== null))
+    if (ed.score.hideMelodyBadge && ed.score.extraMelodies.length === 0 && !lineAssigned) {
+      const r = setLineInstrument(ed.score, 0, instrument)
+      if (apply(r)) {
+        setLiveTrack('melody', { instrument })
+        showToast(`Đã gắn ${melodyMeta(instrument).shortName} cho Câu 1!`, 1800)
+      }
+      return
+    }
+    // Prevent duplicate identical melody tracks (e.g. Piano + Piano) on tap!
+    if (ed.score.melody.instrument === instrument && !ed.score.hideMelodyBadge) {
+      setActiveMelody('melody')
+      showToast(`Đang chọn dòng ${melodyMeta(instrument).shortName}`, 1400)
+      return
+    }
+    const existingExtra = ed.score.extraMelodies.find((m) => m.instrument === instrument)
+    if (existingExtra) {
+      setActiveMelody(existingExtra.id)
+      showToast(`Đang chọn dòng ${melodyMeta(instrument).shortName}`, 1400)
       return
     }
     const beforeIds = new Set(ed.score.extraMelodies.map((m) => m.id))
@@ -192,7 +243,7 @@ export function InstrumentsTab() {
             {score.rhythm.length}/{MAX_RHYTHM_ROWS}
           </span>
         </div>
-        <div className="tbx-inst-card-grid tbx-inst-card-grid-3">
+        <div className="tbx-inst-card-grid tbx-inst-card-grid-perc">
           {PERC_ITEMS.map((item) => {
             const present = activePercInsts.has(item.id)
             return (
@@ -201,6 +252,7 @@ export function InstrumentsTab() {
                 type="button"
                 className="jigsaw-medallion tbx-inst-medallion-card"
                 data-inst-tone="perc"
+                data-perc-id={item.id}
                 data-present={present ? 'true' : undefined}
                 aria-label={`Thêm ${item.ariaName}`}
                 title={`Kéo vào hàng bộ gõ để đổi sang ${item.label}, hoặc bấm để thêm hàng mới`}

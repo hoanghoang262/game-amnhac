@@ -1,5 +1,4 @@
 import {
-  type ColumnGrid,
   MAX_SCORE_BARS,
   MAX_SCORE_BPM,
   MAX_TRANSPOSE,
@@ -15,8 +14,9 @@ import {
   barCount,
   hasPickup,
   setBpm,
-  setColumnGrid,
+  setShowHandSigns,
   setShowNoteNames,
+  setShowPercIcons,
   setTranspose,
 } from '@vonhac/core'
 import { useEffect, useRef, useState } from 'react'
@@ -26,7 +26,6 @@ import {
   getEditor,
   type PointerMode,
   setActiveMelody,
-  setFocusMode,
   setMuted,
   setPointerMode,
   useEditor,
@@ -36,7 +35,6 @@ import {
   setLiveTrack,
   setLoop,
   setPauseByPhrase,
-  subscribePlayhead,
   togglePlay,
   usePlayback,
 } from '@/features/playback'
@@ -121,6 +119,29 @@ function PhrasePauseSvg() {
   )
 }
 
+/** Crisp SVG Kodály hand-sign icon (ZERO OS emoji!). */
+function KodalyHandBtnSvg() {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      width={16}
+      height={16}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path
+        d="M6.2 11.2V5.4a1.1 1.1 0 0 1 2.2 0v4.1M8.4 9.5V4.2a1.1 1.1 0 0 1 2.2 0v5.3M10.6 9.5V5a1.1 1.1 0 0 1 2.2 0v4.9M12.8 9.9V6.8a1.1 1.1 0 0 1 2.2 0v5.2c0 3.1-2 5-4.9 5H8.8c-2.2 0-3.8-1.2-4.6-3.2l-1-2.3a1.05 1.05 0 0 1 1.7-1.1l1.3 1.3"
+        fill="currentColor"
+        fillOpacity={0.14}
+      />
+    </svg>
+  )
+}
+
 /** Crisp SVG note-pen icon for Viết nốt pointer mode. */
 function WriteModeSvg() {
   return (
@@ -199,17 +220,16 @@ const POINTER_MODES: readonly {
 ]
 
 /**
- * V9 Streamlined Top Sheet Strip:
- * - Left: Glossy 3D red Phát/Dừng button, Phát từng câu toggle, upgraded `Nhịp & Đệm ▾`
- *   teacher popover (Tempo, Lặp lại, Gõ nhịp đều, Đếm 1-2 vào nhịp, Đổi giọng -6..+6,
- *   Tên nốt Đô Rê Mi, Khung 4 ô / 3 ô, Nhạc đệm), live `Ô X / Y` readout.
- * - Right: Labeled 3-mode Canvas Cursor Switcher (`Viết · Chọn · Kéo`), `+ Câu mới`,
- *   and `Chỉ 1 dòng` ONLY when multi-melody.
+ * V9.5 Streamlined Textbook Sheet Header:
+ * - Left: Glossy 3D red Phát/Dừng button, Phát từng câu toggle, wider non-wrapping `Nhịp & Đệm ▾`
+ *   teacher popover (Tempo, single-line switches for Lặp lại / Gõ nhịp đều / Đếm 1-2 vào nhịp /
+ *   Tên nốt Đô Rê Mi / Kí hiệu bàn tay / Hình nhạc cụ gõ, Đổi giọng -6..+6, Nhạc đệm).
+ * - Right: 1-click `Kí hiệu tay` (SGK p.22 Kodály hand signs), labeled 3-mode Pointer Switcher
+ *   (`Viết · Chọn · Kéo`), and `+ Câu mới`.
  */
 export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) {
   const score = useEditor((s) => s.score)
   const assembly = useEditor((s) => s.assembly)
-  const focusMode = useEditor((s) => s.focusMode)
   const pointerMode = useEditor((s) => s.pointerMode)
   const playing = usePlayback((p) => p.playing)
   const loop = usePlayback((p) => p.loop)
@@ -221,41 +241,13 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
   const [tuneOpen, setTuneOpen] = useState(false)
   const [activeBeatId, setActiveBeatId] = useState<BeatPresetId | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
-  const barCounterRef = useRef<HTMLSpanElement>(null)
 
   const pickup = hasPickup(score)
   const normalBars = Math.max(1, barCount(score) - (pickup ? 1 : 0))
-  const totalRef = useRef(normalBars)
-  totalRef.current = normalBars
-  const pickupRef = useRef(pickup)
-  pickupRef.current = pickup
 
-  // Sync active beat indicator if rhythm rows are cleared externally
   const effectiveBeatId = score.rhythm.length === 0 ? null : activeBeatId
   const activeBeatLabel = QUICK_BEATS.find((b) => b.id === effectiveBeatId)?.label ?? null
 
-  useEffect(() => {
-    if (barCounterRef.current && !playing) {
-      barCounterRef.current.textContent = `Ô 1 / ${normalBars}`
-    }
-  }, [normalBars, playing])
-
-  useEffect(() => {
-    return subscribePlayhead((ev) => {
-      const el = barCounterRef.current
-      if (!el) return
-      const maxBar = totalRef.current
-      if (ev.kind === 'bar') {
-        const num = pickupRef.current ? ev.bar : ev.bar + 1
-        const shown = Math.max(1, Math.min(maxBar, num))
-        el.textContent = `Ô ${shown} / ${maxBar}`
-      } else if (ev.kind === 'start' || ev.kind === 'stop') {
-        el.textContent = `Ô 1 / ${maxBar}`
-      }
-    })
-  }, [])
-
-  // Show helpful teacher toast when auto-pausing between phrases
   useEffect(() => {
     if (pauseByPhrase && pausedAfterPhrase !== null && !playing) {
       showToast(`Hết Câu ${pausedAfterPhrase + 1} · bấm Phát để nghe Câu ${phraseIndex + 1}`, 2800)
@@ -305,6 +297,8 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
 
   const waitingNextPhrase = !playing && pauseByPhrase && pausedAfterPhrase !== null
   const playLabel = playing ? 'Dừng' : waitingNextPhrase ? `Câu ${phraseIndex + 1}` : 'Phát'
+  const showHands = Boolean(score.showHandSigns)
+  const showPercIcons = score.showPercIcons !== false
 
   return (
     <div
@@ -313,7 +307,6 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
       role="region"
       aria-label="Thanh điều khiển bản nhạc"
     >
-      {/* Left: Play + Dừng từng câu + compact Tốc độ · Điệu nền popover + live Ô X/Y */}
       <div className="sv-util-left">
         <button
           type="button"
@@ -339,7 +332,7 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
           className="sv-top-pill sv-phrase-pill"
           aria-pressed={pauseByPhrase}
           aria-label="Dừng từng câu"
-          title="Phát từng câu — tự động dừng sau mỗi câu 4 ô nhịp để cô giảng bài"
+          title="Phát từng câu — tự động dừng sau mỗi câu để giáo viên giảng bài"
           onClick={() => setPauseByPhrase(!pauseByPhrase)}
         >
           <PhrasePauseSvg />
@@ -353,7 +346,7 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
             aria-expanded={tuneOpen}
             aria-label={`Nhịp và đệm · Tốc độ ${score.bpm}`}
             data-beat-on={activeBeatLabel ? 'true' : undefined}
-            title="Chỉnh tốc độ, đếm 1-2 vào nhịp, đổi giọng, khung cột và nhạc đệm"
+            title="Chỉnh tốc độ, gõ nhịp, kí hiệu giảng dạy, đổi giọng và nhạc đệm"
             onClick={() => setTuneOpen((o) => !o)}
           >
             {activeBeatLabel && <span className="sv-beat-dot" aria-hidden="true" />}
@@ -395,7 +388,7 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
                 </div>
               </div>
 
-              <div className="sv-tune-toggles">
+              <div className="sv-tune-switch-list">
                 <button
                   type="button"
                   className="sv-tune-toggle"
@@ -403,9 +396,13 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
                   aria-pressed={loop}
                   onClick={() => setLoop(!loop)}
                 >
-                  <Icon name="lap-lai" size={17} />
-                  <span>Lặp lại</span>
+                  <span className="sv-tune-toggle-lbl">
+                    <Icon name="lap-lai" size={16} />
+                    <span>Lặp lại cả bài</span>
+                  </span>
+                  <span className="sv-tune-state">{loop ? 'Bật' : 'Tắt'}</span>
                 </button>
+
                 <button
                   type="button"
                   className="sv-tune-toggle"
@@ -413,9 +410,13 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
                   aria-pressed={prefs.metronome}
                   onClick={() => setPrefs({ metronome: !prefs.metronome })}
                 >
-                  <Icon name="nhip-may" size={17} />
-                  <span>Gõ nhịp đều</span>
+                  <span className="sv-tune-toggle-lbl">
+                    <Icon name="nhip-may" size={16} />
+                    <span>Gõ nhịp đều</span>
+                  </span>
+                  <span className="sv-tune-state">{prefs.metronome ? 'Bật' : 'Tắt'}</span>
                 </button>
+
                 <button
                   type="button"
                   className="sv-tune-toggle"
@@ -423,8 +424,12 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
                   aria-pressed={prefs.countIn}
                   onClick={() => setPrefs({ countIn: !prefs.countIn })}
                 >
-                  <span>Đếm 1-2 vào nhịp</span>
+                  <span className="sv-tune-toggle-lbl">
+                    <span>Đếm 1-2 vào nhịp</span>
+                  </span>
+                  <span className="sv-tune-state">{prefs.countIn ? 'Bật' : 'Tắt'}</span>
                 </button>
+
                 <button
                   type="button"
                   className="sv-tune-toggle"
@@ -432,7 +437,37 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
                   aria-pressed={score.showNoteNames}
                   onClick={() => commit(setShowNoteNames(getEditor().score, !score.showNoteNames))}
                 >
-                  <span>Tên nốt Đô Rê Mi</span>
+                  <span className="sv-tune-toggle-lbl">
+                    <span>Tên nốt Đô Rê Mi</span>
+                  </span>
+                  <span className="sv-tune-state">{score.showNoteNames ? 'Bật' : 'Tắt'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="sv-tune-toggle"
+                  aria-label="Kí hiệu bàn tay"
+                  aria-pressed={showHands}
+                  onClick={() => commit(setShowHandSigns(getEditor().score, !showHands))}
+                >
+                  <span className="sv-tune-toggle-lbl">
+                    <KodalyHandBtnSvg />
+                    <span>Kí hiệu bàn tay (SGK)</span>
+                  </span>
+                  <span className="sv-tune-state">{showHands ? 'Bật' : 'Tắt'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="sv-tune-toggle"
+                  aria-label="Hình nhạc cụ gõ"
+                  aria-pressed={showPercIcons}
+                  onClick={() => commit(setShowPercIcons(getEditor().score, !showPercIcons))}
+                >
+                  <span className="sv-tune-toggle-lbl">
+                    <span>Hình nhạc cụ dưới phách</span>
+                  </span>
+                  <span className="sv-tune-state">{showPercIcons ? 'Bật' : 'Tắt'}</span>
                 </button>
               </div>
 
@@ -471,27 +506,6 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
               </div>
 
               <div className="sv-pop-sec">
-                <span className="sv-pop-label">Khung cột ô nhịp</span>
-                <div className="sv-grid-toggle" role="radiogroup" aria-label="Chọn khung cột">
-                  {([4, 3] as readonly ColumnGrid[]).map((cols) => {
-                    const active = (score.columnGrid ?? 4) === cols
-                    return (
-                      <button
-                        key={cols}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        className="sv-beat-opt"
-                        onClick={() => commit(setColumnGrid(getEditor().score, cols))}
-                      >
-                        Khung {cols} ô
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
-              <div className="sv-pop-sec">
                 <span className="sv-pop-label">Nhạc đệm</span>
                 <div className="sv-beat-grid" role="radiogroup" aria-label="Chọn điệu nền">
                   <button
@@ -520,14 +534,27 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
             </div>
           )}
         </div>
-
-        <span ref={barCounterRef} className="sv-bar-readout" aria-live="off">
-          Ô 1 / {normalBars}
-        </span>
       </div>
 
-      {/* Right: Labeled 3-mode Pointer Switcher (Viết · Chọn · Kéo) + Câu mới + Chỉ 1 dòng */}
       <div className="sv-util-right">
+        {assembly.hasStaff && (
+          <button
+            type="button"
+            className="sv-top-pill sv-handsign-pill"
+            aria-pressed={showHands}
+            aria-label="Kí hiệu bàn tay"
+            title="Bật/tắt kí hiệu bàn tay Đô Rê Mi Pha Son La Si dưới từng nốt nhạc (chuẩn SGK Âm nhạc)"
+            onClick={() => {
+              const next = !showHands
+              commit(setShowHandSigns(getEditor().score, next))
+              showToast(next ? 'Đã bật Kí hiệu bàn tay!' : 'Đã ẩn Kí hiệu bàn tay', 1500)
+            }}
+          >
+            <KodalyHandBtnSvg />
+            <span className="sv-pill-text">Kí hiệu tay</span>
+          </button>
+        )}
+
         <div className="sv-cursor-seg" role="radiogroup" aria-label="Chế độ chuột">
           {POINTER_MODES.map((pm) => {
             const active = pointerMode === pm.id
@@ -567,17 +594,6 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
             <span>+ Câu mới</span>
           </button>
         )}
-
-        {score.extraMelodies.length > 0 && (
-          <button
-            type="button"
-            className="sv-focus-chip"
-            aria-pressed={focusMode}
-            onClick={() => setFocusMode(!focusMode)}
-          >
-            {focusMode ? 'Xem tất cả' : 'Chỉ 1 dòng'}
-          </button>
-        )}
       </div>
     </div>
   )
@@ -592,18 +608,25 @@ export interface LaneBadgeItem {
   topPx: number
   heightPx: number
   isPrimary: boolean
+  /** True when this line is currently unassigned and showing a magnetic drop socket during drag. */
+  unassigned?: boolean
+  /** True when this badge has a 1-click `×` button to unassign or remove the lane. */
+  removable?: boolean
 }
 
 /**
- * Every-System Left Instrument Identity Cards (colorful bordered storybook cards):
- * 1-tap active writing lane switch + 1-tap quick mute + drop target for swapping melody instrument!
+ * Per-Line Left Instrument Identity Cards & Magnetic Drop Sockets:
+ * - Supports per-line melodic instrument assignment (`lineInstruments[sysIndex]`)
+ * - 1-tap active writing lane switch + 1-tap quick mute + 1-tap `×` remove/unassign.
  */
 export function LaneBadgesOverlay({
   items,
-  dropHoverTrackId,
+  dropHoverKey,
+  onRemoveBadge,
 }: {
   items: readonly LaneBadgeItem[]
-  dropHoverTrackId?: string | null
+  dropHoverKey?: string | null
+  onRemoveBadge?: (item: LaneBadgeItem) => void
 }) {
   const score = useEditor((s) => s.score)
   const activeMelodyId = useEditor((s) => s.activeMelodyId)
@@ -618,6 +641,29 @@ export function LaneBadgesOverlay({
   return (
     <div className="sv-lane-badges">
       {items.map((item) => {
+        const isDropHover = dropHoverKey === item.key || dropHoverKey === item.id
+        if (item.unassigned) {
+          return (
+            <div
+              key={item.key}
+              className="sv-lane-badge-wrap"
+              data-sys-index={item.sysIndex}
+              style={{ top: item.topPx, height: item.heightPx }}
+            >
+              <div
+                className="sv-lane-socket"
+                data-sys-drop-melody={item.sysIndex}
+                data-lane-badge-track={item.id}
+                data-lane-kind="melody"
+                data-drop-hover={isDropHover ? 'true' : undefined}
+              >
+                <span className="sv-lane-socket-plus">+</span>
+                <span className="sv-lane-socket-lbl">Gắn nhạc cụ</span>
+              </div>
+            </div>
+          )
+        }
+
         const isMel = item.kind === 'melody'
         const melInfo = isMel ? melodyMeta(item.instrument as MelodyInstrument) : null
         const percInfo = !isMel ? percMeta(item.instrument as PercId) : null
@@ -625,7 +671,6 @@ export function LaneBadgesOverlay({
         const accent = melInfo?.accent ?? percInfo?.accent ?? '#c49a52'
         const isActive = isMel && activeMelodyId === item.id && score.extraMelodies.length > 0
         const isMuted = !!muted[item.id]
-        const isDropHover = isMel && dropHoverTrackId === item.id
 
         return (
           <div
@@ -641,17 +686,32 @@ export function LaneBadgesOverlay({
               data-lane-kind={item.kind}
               data-lane-inst={isMel ? item.instrument : 'perc'}
               data-sys-badge={item.sysIndex}
+              data-sys-drop-melody={isMel && item.isPrimary ? item.sysIndex : undefined}
               data-active={isActive ? 'true' : undefined}
               data-muted={isMuted ? 'true' : undefined}
               data-drop-hover={isDropHover ? 'true' : undefined}
             >
+              {item.removable && onRemoveBadge && (
+                <button
+                  type="button"
+                  className="sv-lane-remove"
+                  aria-label={`Bỏ ${label} ở Câu ${item.sysIndex + 1}`}
+                  title={`Bỏ ${label} khỏi dòng này`}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onRemoveBadge(item)
+                  }}
+                >
+                  ×
+                </button>
+              )}
               {isMel ? (
                 <button
                   type="button"
                   className="sv-lane-main"
                   aria-label={`Viết cho ${melInfo?.name ?? label}`}
                   aria-pressed={isActive}
-                  title={`Chạm để viết trên làn ${melInfo?.name ?? label} (hoặc thả nhạc cụ vào đây để đổi)`}
+                  title={`Nhạc cụ dòng này: ${melInfo?.name ?? label} (thả nhạc cụ khác vào đây để đổi)`}
                   onClick={() => setActiveMelody(item.id)}
                 >
                   <InstrumentArt id={item.instrument} size={26} />

@@ -256,14 +256,15 @@ describe('5-surface multi-instrument catalog & percussion key mapping', () => {
     expect(resolvePlaygroundInstrument('percussion')).toBe('percussion')
   })
 
-  it('maps keyboard keys 1–7 (Digit1–Digit7 & Numpad1–Numpad7) to the 7 percussion instruments', () => {
-    expect(PERCUSSION_PADS).toHaveLength(7)
+  it('maps keyboard keys 1–8 (Digit1–Digit8 & Numpad1–Numpad8) to the 8 percussion instruments including SGK Tem-bơ-rin, Trai-en-gô & Ma-ra-cát', () => {
+    expect(PERCUSSION_PADS).toHaveLength(8)
     expect(PERCUSSION_PADS.map((p) => p.label)).toEqual([
       'Trống',
       'Thanh phách',
       'Song loan',
-      'Tam giác',
-      'Trống lắc',
+      'Trai-en-gô',
+      'Tem-bơ-rin',
+      'Ma-ra-cát',
       'Vỗ tay',
       'Giậm chân',
     ])
@@ -274,8 +275,9 @@ describe('5-surface multi-instrument catalog & percussion key mapping', () => {
       ['Digit3', 'Numpad3', 'song-loan'],
       ['Digit4', 'Numpad4', 'triangle'],
       ['Digit5', 'Numpad5', 'tambourine'],
-      ['Digit6', 'Numpad6', 'vo-tay'],
-      ['Digit7', 'Numpad7', 'giam-chan'],
+      ['Digit6', 'Numpad6', 'maracas'],
+      ['Digit7', 'Numpad7', 'vo-tay'],
+      ['Digit8', 'Numpad8', 'giam-chan'],
     ]
 
     for (const [digit, numpad, percId] of expected) {
@@ -288,7 +290,7 @@ describe('5-surface multi-instrument catalog & percussion key mapping', () => {
     }
 
     expect(codeToPercId('Digit0')).toBeNull()
-    expect(codeToPercId('Digit8')).toBeNull()
+    expect(codeToPercId('Digit9')).toBeNull()
     expect(codeToPercId('KeyA')).toBeNull()
   })
 

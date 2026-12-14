@@ -1,5 +1,12 @@
 import type { MelodyInstrument, PercId, Score } from '@vonhac/contracts'
-import { barCount, barStartTick, isRhythmOnly, noteColor, soundingMidi } from '@vonhac/core'
+import {
+  barCount,
+  barStartTick,
+  isRhythmOnly,
+  listMusicPages,
+  noteColor,
+  soundingMidi,
+} from '@vonhac/core'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { byNewest, peekScore, useEditor, useLibrary } from '@/entities/score'
 import {
@@ -11,6 +18,7 @@ import {
   importFile,
   openExample,
   openScore,
+  renameScore,
 } from '@/features/library'
 import { ART } from '@/shared/assets/art'
 import logo128 from '@/shared/assets/brand/logo-128.webp'
@@ -531,8 +539,12 @@ export function LibraryView({ onOpened }: LibraryViewProps) {
   const openId = useEditor((s) => s.id)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<LibraryFilter>('all')
+  const [sortBy, setSortBy] = useState<'newest' | 'az'>('newest')
+  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [renameDraft, setRenameDraft] = useState('')
   const [playingKey, setPlayingKey] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const renameInputRef = useRef<HTMLInputElement>(null)
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([])
   const auditionIdRef = useRef<string | null>(null)
 
@@ -597,12 +609,32 @@ export function LibraryView({ onOpened }: LibraryViewProps) {
 
   const needle = query.trim().toLowerCase()
 
+  useEffect(() => {
+    if (renamingId) {
+      renameInputRef.current?.focus()
+      renameInputRef.current?.select()
+    }
+  }, [renamingId])
+
+  const commitCardRename = (id: string) => {
+    const trimmed = renameDraft.trim()
+    setRenamingId(null)
+    if (!trimmed) return
+    renameScore(id, trimmed)
+  }
+
   const userEntries = useMemo(() => {
-    return byNewest(lib.items).map((item) => ({
+    const sorted =
+      sortBy === 'az'
+        ? [...lib.items].sort((a, b) =>
+            (a.title || 'Bài hát mới').localeCompare(b.title || 'Bài hát mới', 'vi'),
+          )
+        : byNewest(lib.items)
+    return sorted.map((item) => ({
       item,
       score: peekScore(item.id),
     }))
-  }, [lib.items])
+  }, [lib.items, sortBy])
 
   const filteredMine = useMemo(() => {
     return userEntries.filter(({ item, score }) => {
@@ -865,6 +897,28 @@ export function LibraryView({ onOpened }: LibraryViewProps) {
                 <Icon name="bai-hat" size={16} tone="on-dark" />
               </span>
               <h2 className="lv-sec-title">Bài của bạn ({filteredMine.length})</h2>
+              {filteredMine.length > 1 && (
+                <div className="lv-sort-seg" role="radiogroup" aria-label="Sắp xếp bài của bạn">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={sortBy === 'newest'}
+                    className="lv-sort-btn"
+                    onClick={() => setSortBy('newest')}
+                  >
+                    Mới nhất
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={sortBy === 'az'}
+                    className="lv-sort-btn"
+                    onClick={() => setSortBy('az')}
+                  >
+                    Tên A–Z
+                  </button>
+                </div>
+              )}
             </div>
 
             {filteredMine.length === 0 && !showAddCard ? (
@@ -929,13 +983,30 @@ export function LibraryView({ onOpened }: LibraryViewProps) {
                                 <>
                                   <span className="lv-meta-pill">
                                     Nhịp {score.timeSig} · {barCount(score)} ô
+                                    {listMusicPages(score).length > 1
+                                      ? ` · ${listMusicPages(score).length} trang nhạc`
+                                      : ''}
+                                    {score.bookPages.length > 0
+                                      ? ` · ${score.bookPages.length} trang vẽ`
+                                      : ''}
                                   </span>
                                   <span className="lv-inst-icons" aria-hidden="true">
-                                    {(!rhythmOnly || score.rhythm.length === 0) && (
-                                      <span className="lv-inst-chip">
-                                        <InstrumentArt id={score.melody.instrument} size={18} />
-                                      </span>
-                                    )}
+                                    {(!rhythmOnly || score.rhythm.length === 0) &&
+                                      (!score.hideMelodyBadge ||
+                                        Boolean(
+                                          score.lineInstruments?.some((x) => x !== null),
+                                        )) && (
+                                        <span className="lv-inst-chip">
+                                          <InstrumentArt
+                                            id={
+                                              score.lineInstruments?.find(
+                                                (x): x is MelodyInstrument => x !== null,
+                                              ) ?? score.melody.instrument
+                                            }
+                                            size={18}
+                                          />
+                                        </span>
+                                      )}
                                     {score.extraMelodies.map((em) => (
                                       <span key={em.id} className="lv-inst-chip">
                                         <InstrumentArt id={em.instrument} size={18} />
@@ -974,6 +1045,36 @@ export function LibraryView({ onOpened }: LibraryViewProps) {
                         )}
                       </div>
 
+                      {renamingId === item.id && (
+                        <div className="lv-rename-row">
+                          <input
+                            ref={renameInputRef}
+                            type="text"
+                            className="lv-rename-input"
+                            aria-label="Tên bài mới"
+                            maxLength={80}
+                            value={renameDraft}
+                            onChange={(e) => setRenameDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault()
+                                commitCardRename(item.id)
+                              } else if (e.key === 'Escape') {
+                                e.preventDefault()
+                                setRenamingId(null)
+                              }
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="lv-rename-save"
+                            onClick={() => commitCardRename(item.id)}
+                          >
+                            Lưu tên
+                          </button>
+                        </div>
+                      )}
+
                       <div className="lv-card-foot">
                         {broken ? (
                           <button
@@ -1001,7 +1102,22 @@ export function LibraryView({ onOpened }: LibraryViewProps) {
                             <button
                               type="button"
                               className="lv-foot-btn"
+                              data-lib-rename={item.id}
+                              aria-label="Đổi tên"
+                              title={`Đổi tên bài "${title}"`}
+                              onClick={() => {
+                                setRenamingId(item.id)
+                                setRenameDraft(title)
+                              }}
+                            >
+                              <Icon name="sua" size={15} />
+                              <span>Đổi tên</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="lv-foot-btn lv-foot-icon-only"
                               aria-label="Sao chép"
+                              title="Nhân bản bài nhạc"
                               onClick={() => {
                                 stopAudition()
                                 duplicateScore(item.id)
@@ -1009,7 +1125,15 @@ export function LibraryView({ onOpened }: LibraryViewProps) {
                               }}
                             >
                               <Icon name="sao-chep" size={16} />
-                              <span>Nhân bản</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="lv-foot-btn lv-foot-icon-only"
+                              aria-label={`Tải tệp ${title}`}
+                              title="Tải tệp .json về máy"
+                              onClick={() => exportStored(item.id, title)}
+                            >
+                              <Icon name="tai-xuong" size={15} />
                             </button>
                           </>
                         )}

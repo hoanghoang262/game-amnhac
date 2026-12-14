@@ -5,6 +5,7 @@ import cornerBl from './flower-corner-bl.webp'
 import cornerBr from './flower-corner-br.webp'
 import cornerTl from './flower-corner-tl.webp'
 import cornerTr from './flower-corner-tr.webp'
+import { HAND_SIGN_STICKER_URIS } from './handSigns'
 import badge from './mascot-badge-idle.webp'
 import mascot from './mascot-bird.webp'
 import paper from './page-paper.webp'
@@ -51,8 +52,18 @@ export const ART = {
     piano: wand,
     heart: stickerHeart,
     leaf: stickerPoppy,
+    ...HAND_SIGN_STICKER_URIS,
   },
 } as const
+
+export {
+  HAND_SIGN_STICKER_URIS,
+  type HandSignStickerKind,
+  KODALY_HAND_SPECS,
+  type KodalyHandSpec,
+  kodalyHandForMidi,
+  type SolfegeStepIndex,
+} from './handSigns'
 
 /** Expose as CSS variables so stylesheets can use them (Vite would also inline url() directly). */
 export function applyArtVars(): void {

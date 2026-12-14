@@ -29,7 +29,7 @@ export const MELODY_INSTRUMENTS: readonly MelodyMeta[] = [
 ]
 
 export const PERC_INSTRUMENTS: readonly PercMeta[] = [
-  { id: 'trong', name: 'Trống', shortName: 'Trống', icon: 'trong', accent: '#c85a32' },
+  { id: 'trong', name: 'Trống nhỏ', shortName: 'Trống', icon: 'trong', accent: '#c85a32' },
   {
     id: 'thanh-phach',
     name: 'Thanh phách',
@@ -44,13 +44,26 @@ export const PERC_INSTRUMENTS: readonly PercMeta[] = [
     icon: 'song-loan',
     accent: '#2e7d32',
   },
-  { id: 'triangle', name: 'Tam giác', shortName: 'Tam giác', icon: 'triangle', accent: '#00838f' },
   {
     id: 'tambourine',
-    name: 'Trống lắc',
-    shortName: 'Trống lắc',
+    name: 'Tem-bơ-rin',
+    shortName: 'Tem-bơ-rin',
     icon: 'tambourine',
     accent: '#d48914',
+  },
+  {
+    id: 'triangle',
+    name: 'Trai-en-gô',
+    shortName: 'Trai-en-gô',
+    icon: 'triangle',
+    accent: '#00838f',
+  },
+  {
+    id: 'maracas',
+    name: 'Ma-ra-cát',
+    shortName: 'Ma-ra-cát',
+    icon: 'maracas',
+    accent: '#2563eb',
   },
   { id: 'vo-tay', name: 'Vỗ tay', shortName: 'Vỗ tay', icon: 'vo-tay', accent: '#d85266' },
   {

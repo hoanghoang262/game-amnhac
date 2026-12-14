@@ -20,11 +20,12 @@ export const MELODY_TIMBRES: { value: TimbreId; icon: string; label: string }[] 
 
 /** Percussion instruments of the classroom band. */
 export const PERCUSSION: { value: PercId; icon: string; label: string }[] = [
-  { value: 'trong', icon: '🥁', label: 'Trống' },
+  { value: 'trong', icon: '🥁', label: 'Trống nhỏ' },
   { value: 'thanh-phach', icon: '🪵', label: 'Thanh phách' },
   { value: 'song-loan', icon: '🔔', label: 'Song loan' },
-  { value: 'triangle', icon: '🔺', label: 'Tam giác' },
-  { value: 'tambourine', icon: '🪘', label: 'Trống lắc' },
+  { value: 'triangle', icon: '🔺', label: 'Trai-en-gô' },
+  { value: 'tambourine', icon: '🪘', label: 'Tem-bơ-rin' },
+  { value: 'maracas', icon: '🪇', label: 'Ma-ra-cát' },
   { value: 'vo-tay', icon: '👏', label: 'Vỗ tay' },
   { value: 'giam-chan', icon: '👣', label: 'Giậm chân' },
 ]

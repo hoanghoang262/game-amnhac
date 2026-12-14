@@ -1,6 +1,6 @@
 import type { Score, ScoreLibraryIndex, ScorePreset } from '@vonhac/contracts'
 import { emptyScoreLibrary } from '@vonhac/contracts'
-import { newScoreFromPreset } from '@vonhac/core'
+import { newScoreFromPreset, setTitle } from '@vonhac/core'
 import { useSyncExternalStore } from 'react'
 import { showToast } from '@/shared/lib/toast'
 import {
@@ -59,14 +59,17 @@ export function useLibrary(): ScoreLibraryIndex {
 }
 
 function blankSheetScore(preset: ScorePreset = 'lop1', title?: string): Score {
-  return newScoreFromPreset(preset, {
-    ...(title !== undefined ? { title } : {}),
-    bars: 4,
-    rhythmRows: 0,
-    showLyrics: false,
-    showNoteNames: true,
-    decorTheme: 'meadow',
-  })
+  return {
+    ...newScoreFromPreset(preset, {
+      ...(title !== undefined ? { title } : {}),
+      bars: 4,
+      rhythmRows: 0,
+      showLyrics: false,
+      showNoteNames: true,
+      decorTheme: 'meadow',
+    }),
+    hideMelodyBadge: true,
+  }
 }
 
 /**
@@ -222,6 +225,31 @@ export function startAutosave(delayMs = 350): () => void {
     window.removeEventListener('pagehide', onHide)
     document.removeEventListener('visibilitychange', onVis)
   }
+}
+
+/** Rename any stored score (open or closed) and persist immediately. */
+export function renameStoredScore(id: string, nextTitle: string): boolean {
+  const clean = nextTitle.trim()
+  if (!clean) return false
+  const ed = getEditor()
+  if (id === ed.id) {
+    const updated = setTitle(ed.score, clean)
+    loadScore(updated, id)
+    const ok = writeScore(env.kv, id, updated)
+    if (ok) {
+      dirty = false
+      setIndex({ ...touchItem(index, id, updated, env.now()), currentId: id })
+    }
+    return ok
+  }
+  const r = readScore(env.kv, id)
+  if (!r?.ok) return false
+  const updated = setTitle(r.score, clean)
+  const ok = writeScore(env.kv, id, updated)
+  if (ok) {
+    setIndex(touchItem(index, id, updated, env.now()))
+  }
+  return ok
 }
 
 /** Raw stored text of a score (export of an unreadable one). */

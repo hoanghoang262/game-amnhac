@@ -10,5 +10,6 @@ export {
   importFile,
   openExample,
   openScore,
+  renameScore,
   saveScore,
 } from './library'

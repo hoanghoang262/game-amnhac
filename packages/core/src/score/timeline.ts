@@ -1,10 +1,12 @@
 import type { MelodyInstrument, PercId, Score } from '@vonhac/contracts'
+import { effectiveLineBars } from './edit'
 import {
   allMelodyTracks,
   BEAT_TICKS,
   barCount,
   barStartTick,
   capacityOf,
+  hasPickup,
   lastUsedBar,
   nextNoteRefInBars,
   noteSoundingMidi,
@@ -74,9 +76,26 @@ export function buildPlayTimeline(score: Score, bpm: number): ScoreTimeline {
   const lastBar = lastUsedBar(score)
   const melodyTracks = allMelodyTracks(score)
 
+  // Map bar index -> per-line melodic instrument override when `score.lineInstruments` is set
+  const barLineInst = new Map<number, MelodyInstrument>()
+  if (score.lineInstruments && score.lineInstruments.length > 0) {
+    const lines = effectiveLineBars(score)
+    let cursor = hasPickup(score) ? 1 : 0
+    lines.forEach((cnt, li) => {
+      const inst = score.lineInstruments?.[li] ?? score.melody.instrument
+      if (li === 0 && hasPickup(score)) barLineInst.set(0, inst)
+      for (let k = 0; k < cnt; k++) {
+        barLineInst.set(cursor + k, inst)
+      }
+      cursor += cnt
+    })
+  }
+
   for (let b = 0; b < n; b++) {
     const barStart = barStartTick(score, b)
     for (const mTrack of melodyTracks) {
+      const trackInst =
+        mTrack.id === 'melody' ? (barLineInst.get(b) ?? mTrack.instrument) : mTrack.instrument
       const bar = mTrack.bars[b] ?? []
       const starts = startTicks(bar)
       // An empty primary melody bar still gets a melody rest event, so a player can report every bar.
@@ -88,7 +107,7 @@ export function buildPlayTimeline(score: Score, bpm: number): ScoreTimeline {
           tick: barStart,
           ticks,
           track: 'melody',
-          instrument: mTrack.instrument,
+          instrument: trackInst,
           midi: null,
           rest: true,
           bar: b,
@@ -132,7 +151,7 @@ export function buildPlayTimeline(score: Score, bpm: number): ScoreTimeline {
           tick,
           ticks,
           track: mTrack.id,
-          instrument: mTrack.instrument,
+          instrument: trackInst,
           midi: noteSoundingMidi(note, score.key, score.transpose),
           bar: b,
           index: i,

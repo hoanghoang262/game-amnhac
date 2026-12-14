@@ -503,7 +503,7 @@ export function ArtStudioCanvas({
     const target = e.target as Element | null
     if (target?.closest('[data-art-sticker], [data-art-handle], [data-art-selection-box]')) return
 
-    const pt = clampArtPoint(...clientToSvgPoint(svg, e.clientX, e.clientY), false)
+    const pt = clampArtPoint(...clientToSvgPoint(svg, e.clientX, e.clientY), true)
     const curArt = getArtStudio()
 
     if (curArt.mode === 'select') {
@@ -607,13 +607,13 @@ export function ArtStudioCanvas({
     }
 
     if (erasingRef.current) {
-      const pt = clampArtPoint(...clientToSvgPoint(svg, e.clientX, e.clientY), false)
+      const pt = clampArtPoint(...clientToSvgPoint(svg, e.clientX, e.clientY), true)
       eraseAtPoint(pt)
       return
     }
 
     if (shapeStartRef.current) {
-      shapeEndRef.current = clampArtPoint(...clientToSvgPoint(svg, e.clientX, e.clientY), false)
+      shapeEndRef.current = clampArtPoint(...clientToSvgPoint(svg, e.clientX, e.clientY), true)
       scheduleDraftFlush()
       return
     }
@@ -828,25 +828,25 @@ export function ArtStudioCanvas({
             </pattern>
           </defs>
 
-          {/* 1. Backdrop Layer (100% offline bundled .webp or vector) */}
-          <rect x={0} y={0} width={BOOK_PAGE_WIDTH} height={BOOK_PAGE_HEIGHT} fill="#fffdf6" />
+          {/* 1. Full-Bleed Backdrop Layer (covers ultrawide & portrait viewports seamlessly while keeping 1:1 Euclidean meet viewBox) */}
+          <rect x={-500} y={-500} width={2200} height={1760} fill="#fffdf6" />
           {page.backdrop === 'floral-frame' && (
             <image
               href={ART.v9FloralFrame}
-              x={0}
-              y={0}
-              width={BOOK_PAGE_WIDTH}
-              height={BOOK_PAGE_HEIGHT}
-              preserveAspectRatio="xMidYMid slice"
+              x={-110}
+              y={-18}
+              width={BOOK_PAGE_WIDTH + 220}
+              height={BOOK_PAGE_HEIGHT + 36}
+              preserveAspectRatio="none"
             />
           )}
           {page.backdrop === 'meadow' && (
             <image
               href={ART.v9Meadow}
-              x={0}
-              y={0}
-              width={BOOK_PAGE_WIDTH}
-              height={BOOK_PAGE_HEIGHT}
+              x={-500}
+              y={-500}
+              width={2200}
+              height={1760}
               preserveAspectRatio="xMidYMid slice"
               opacity={0.34}
             />
@@ -854,22 +854,16 @@ export function ArtStudioCanvas({
           {page.backdrop === 'festival' && (
             <image
               href={ART.v9FestivalStage}
-              x={0}
-              y={0}
-              width={BOOK_PAGE_WIDTH}
-              height={BOOK_PAGE_HEIGHT}
+              x={-500}
+              y={-500}
+              width={2200}
+              height={1760}
               preserveAspectRatio="xMidYMid slice"
               opacity={0.3}
             />
           )}
           {page.backdrop === 'dotted' && (
-            <rect
-              x={0}
-              y={0}
-              width={BOOK_PAGE_WIDTH}
-              height={BOOK_PAGE_HEIGHT}
-              fill={`url(#${dotPatternId})`}
-            />
+            <rect x={-500} y={-500} width={2200} height={1760} fill={`url(#${dotPatternId})`} />
           )}
 
           {/* 2. Committed Strokes */}

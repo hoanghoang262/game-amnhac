@@ -569,6 +569,86 @@ export function InstrumentArt({ id, size = 32, className }: InstrumentArtProps) 
         </>
       )}
 
+      {id === 'maracas' && (
+        <>
+          <defs>
+            <radialGradient id={g('mBlue')} cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stopColor="#60a5fa" />
+              <stop offset="65%" stopColor="#2563eb" />
+              <stop offset="100%" stopColor="#1e3a8a" />
+            </radialGradient>
+            <linearGradient id={g('mWood')} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#c58442" />
+              <stop offset="100%" stopColor="#6b3e1a" />
+            </linearGradient>
+          </defs>
+          <ellipse cx="32" cy="56" rx="20" ry="3.4" fill="#3c2410" opacity="0.18" />
+          {/* Left maraca tilted -28° (crossed pair matching SGK page 4 & page 28) */}
+          <g transform="rotate(-26 26 32)">
+            <rect
+              x="21.5"
+              y="32"
+              width="5.2"
+              height="22"
+              rx="2.6"
+              fill={`url(#${g('mWood')})`}
+              stroke="#4a2810"
+              strokeWidth="1.3"
+            />
+            <ellipse
+              cx="24.1"
+              cy="22"
+              rx="10.2"
+              ry="13"
+              fill={`url(#${g('mBlue')})`}
+              stroke="#172554"
+              strokeWidth="1.5"
+            />
+            {/* Red & white geometric zigzag band across the shaker bulb */}
+            <path d="M14.6 19.5h19v5h-19z" fill="#dc2626" opacity="0.92" />
+            <path
+              d="M15.2 19.5l4.5 5 4.5-5 4.5 5 4.5-5"
+              fill="none"
+              stroke="#fef2f2"
+              strokeWidth="1.3"
+              strokeLinejoin="round"
+            />
+            <ellipse cx="20.5" cy="15.5" rx="2.8" ry="4.2" fill="#ffffff" opacity="0.32" />
+          </g>
+          {/* Right maraca tilted +26° crossing in front */}
+          <g transform="rotate(26 38 32)">
+            <rect
+              x="37.3"
+              y="32"
+              width="5.2"
+              height="22"
+              rx="2.6"
+              fill={`url(#${g('mWood')})`}
+              stroke="#4a2810"
+              strokeWidth="1.3"
+            />
+            <ellipse
+              cx="39.9"
+              cy="22"
+              rx="10.2"
+              ry="13"
+              fill={`url(#${g('mBlue')})`}
+              stroke="#172554"
+              strokeWidth="1.5"
+            />
+            <path d="M30.4 19.5h19v5h-19z" fill="#dc2626" opacity="0.92" />
+            <path
+              d="M31 19.5l4.5 5 4.5-5 4.5 5 4.5-5"
+              fill="none"
+              stroke="#fef2f2"
+              strokeWidth="1.3"
+              strokeLinejoin="round"
+            />
+            <ellipse cx="36.3" cy="15.5" rx="2.8" ry="4.2" fill="#ffffff" opacity="0.32" />
+          </g>
+        </>
+      )}
+
       {id === 'vo-tay' && (
         <>
           <defs>

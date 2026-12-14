@@ -145,7 +145,7 @@ describe('entities/instrument-draft isolated store & persistence', () => {
     // Corrupt storage entry was overwritten with a valid StoredScore
     const rewritten = JSON.parse(kv.store.get(INSTRUMENT_DRAFT_KEY) ?? '{}')
     expect(rewritten.pickupTicks ?? 0).toBe(0)
-    expect(rewritten.version).toBe(5)
+    expect(rewritten.version).toBe(6)
   })
 
   it('supports isolated undo/redo, percussion step-insert, live quantize, delete, and clear', () => {

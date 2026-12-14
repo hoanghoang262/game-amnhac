@@ -1,10 +1,17 @@
 import { MAX_SCORE_BARS, type ScoreTimeSig } from '@vonhac/contracts'
-import { addBar, barCount, G_CLEF, hasPickup, setTimeSig } from '@vonhac/core'
+import {
+  addBarToLine,
+  appendLine,
+  barCount,
+  effectiveLineBars,
+  G_CLEF,
+  hasPickup,
+  setTimeSig,
+} from '@vonhac/core'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import {
   apply,
   assembleAll,
-  commit,
   getEditor,
   isAssemblyReady,
   setAssemblyPiece,
@@ -198,22 +205,12 @@ export function BuildTab() {
   const canAddBar = normalBars < MAX_SCORE_BARS
 
   const appendPhrase = () => {
-    let cur = getEditor().score
-    let added = 0
-    for (let i = 0; i < 4; i++) {
-      const r = addBar(cur)
-      if (!r.ok) {
-        if (added === 0) apply(r)
-        break
-      }
-      cur = r.score
-      added += 1
-    }
-    if (added > 0) {
-      commit(cur)
-      const phraseNum = Math.max(2, Math.ceil((barCount(cur) - (hasPickup(cur) ? 1 : 0)) / 4))
+    const cur = getEditor().score
+    const r = appendLine(cur, 4)
+    if (apply(r)) {
+      const lines = effectiveLineBars(r.ok ? r.score : cur)
       chime(72)
-      showToast(`Đã thêm Câu ${phraseNum}!`, 1800)
+      showToast(`Đã thêm Câu ${lines.length}!`, 1800)
     }
   }
 
@@ -250,10 +247,12 @@ export function BuildTab() {
   const handleTapBarline = () => {
     setDecorTool({ mode: 'off' })
     setAssemblyPiece('hasStaff', true)
-    const r = addBar(getEditor().score)
+    const cur = getEditor().score
+    const lastLine = Math.max(0, effectiveLineBars(cur).length - 1)
+    const r = addBarToLine(cur, lastLine)
     if (apply(r)) {
       chime(65)
-      showToast('Đã thêm 1 Ô nhịp!', 1800)
+      showToast(`Đã thêm 1 Ô nhịp vào Câu ${lastLine + 1}!`, 1800)
     }
   }
 

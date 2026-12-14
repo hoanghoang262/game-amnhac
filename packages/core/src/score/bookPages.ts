@@ -4,6 +4,7 @@ import {
   type BookShape,
   type BookSticker,
   type BookStroke,
+  DEFAULT_VOLUME,
   isBookBackdropId,
   isBookBrushKind,
   isBookShapeKind,
@@ -22,12 +23,14 @@ import {
   MAX_DECOR_STICKER_ROT,
   MAX_DECOR_STICKER_SCALE,
   MAX_DECOR_STROKE_WIDTH,
+  MAX_MUSIC_PAGES,
   MIN_DECOR_STICKER_ROT,
   MIN_DECOR_STICKER_SCALE,
   MIN_DECOR_STROKE_WIDTH,
+  type MusicBookPage,
   type Score,
 } from '@vonhac/contracts'
-import type { ScoreRefusal, ScoreResult } from './edit'
+import { clearCurrentMusicPage, normalize, type ScoreRefusal, type ScoreResult } from './edit'
 
 const ok = (score: Score): ScoreResult => ({ ok: true, score })
 const refuse = (reason: ScoreRefusal): ScoreResult => ({ ok: false, reason })
@@ -315,6 +318,252 @@ export function clearBookPage(s: Score, pageId: string): ScoreResult {
   return ok(mapPage(s, pageId, (p) => ({ ...p, strokes: [], shapes: [], stickers: [] })))
 }
 
+// ---- Multi-Music-Page Workbook CRUD (`Trang nhạc 1..N`) ----
+
+function cloneMusicSnapshotFromScore(s: Score, id: string, title: string): MusicBookPage {
+  const snap: MusicBookPage = {
+    id,
+    title: title.slice(0, MAX_BOOK_TITLE_LENGTH),
+    timeSig: s.timeSig,
+    key: s.key,
+    bpm: s.bpm,
+    pickupTicks: s.pickupTicks,
+    verses: s.verses,
+    melody: {
+      instrument: s.melody.instrument,
+      bars: s.melody.bars.map((b) =>
+        b.map((n) => ({
+          p: n.p,
+          d: n.d,
+          ...(n.acc ? { acc: n.acc } : {}),
+          ...(n.tie ? { tie: true as const } : {}),
+          ...(n.lyric ? { lyric: [...n.lyric] } : {}),
+        })),
+      ),
+    },
+    extraMelodies: s.extraMelodies.map((m) => ({
+      id: m.id,
+      instrument: m.instrument,
+      bars: m.bars.map((b) =>
+        b.map((n) => ({
+          p: n.p,
+          d: n.d,
+          ...(n.acc ? { acc: n.acc } : {}),
+          ...(n.tie ? { tie: true as const } : {}),
+          ...(n.lyric ? { lyric: [...n.lyric] } : {}),
+        })),
+      ),
+    })),
+    rhythm: s.rhythm.map((r) => ({
+      id: r.id,
+      instrument: r.instrument,
+      bars: r.bars.map((b) => b.map((h) => ({ ...h }))),
+    })),
+    transpose: s.transpose,
+    volumes: { melody: s.volumes.melody, rows: { ...s.volumes.rows } },
+    showLyrics: s.showLyrics,
+    showNoteNames: s.showNoteNames,
+  }
+  if (s.tempoWord !== undefined) snap.tempoWord = s.tempoWord
+  if (s.showHandSigns !== undefined) snap.showHandSigns = s.showHandSigns
+  if (s.showPercIcons !== undefined) snap.showPercIcons = s.showPercIcons
+  if (s.hideMelodyBadge !== undefined) snap.hideMelodyBadge = s.hideMelodyBadge
+  if (s.lineBars !== undefined) snap.lineBars = [...s.lineBars]
+  if (s.lineInstruments !== undefined) snap.lineInstruments = [...s.lineInstruments]
+  if (s.columnGrid !== undefined) snap.columnGrid = s.columnGrid
+  return snap
+}
+
+function applyMusicPageSnapshotToScore(s: Score, page: MusicBookPage): Score {
+  const next: Score = {
+    ...s,
+    timeSig: page.timeSig,
+    key: page.key,
+    bpm: page.bpm,
+    pickupTicks: page.pickupTicks,
+    verses: page.verses,
+    melody: {
+      instrument: page.melody.instrument,
+      bars: page.melody.bars.map((b) =>
+        b.map((n) => ({
+          p: n.p,
+          d: n.d,
+          ...(n.acc ? { acc: n.acc } : {}),
+          ...(n.tie ? { tie: true as const } : {}),
+          ...(n.lyric ? { lyric: [...n.lyric] } : {}),
+        })),
+      ),
+    },
+    extraMelodies: page.extraMelodies.map((m) => ({
+      id: m.id,
+      instrument: m.instrument,
+      bars: m.bars.map((b) =>
+        b.map((n) => ({
+          p: n.p,
+          d: n.d,
+          ...(n.acc ? { acc: n.acc } : {}),
+          ...(n.tie ? { tie: true as const } : {}),
+          ...(n.lyric ? { lyric: [...n.lyric] } : {}),
+        })),
+      ),
+    })),
+    rhythm: page.rhythm.map((r) => ({
+      id: r.id,
+      instrument: r.instrument,
+      bars: r.bars.map((b) => b.map((h) => ({ ...h }))),
+    })),
+    transpose: page.transpose,
+    volumes: { melody: page.volumes.melody, rows: { ...page.volumes.rows } },
+    showLyrics: page.showLyrics,
+    showNoteNames: page.showNoteNames,
+  }
+  if (page.tempoWord !== undefined) next.tempoWord = page.tempoWord
+  else delete next.tempoWord
+  if (page.showHandSigns !== undefined) next.showHandSigns = page.showHandSigns
+  else delete next.showHandSigns
+  if (page.showPercIcons !== undefined) next.showPercIcons = page.showPercIcons
+  else delete next.showPercIcons
+  if (page.hideMelodyBadge !== undefined) next.hideMelodyBadge = page.hideMelodyBadge
+  else delete next.hideMelodyBadge
+  if (page.lineBars !== undefined) next.lineBars = [...page.lineBars]
+  else delete next.lineBars
+  if (page.lineInstruments !== undefined) next.lineInstruments = [...page.lineInstruments]
+  else delete next.lineInstruments
+  if (page.columnGrid !== undefined) next.columnGrid = page.columnGrid
+  else delete next.columnGrid
+  return normalize(next)
+}
+
+/**
+ * Return the ordered list of all music pages in the workbook (always >= 1), syncing the live
+ * top-level musical fields of `s` into the active music page entry.
+ */
+export function listMusicPages(s: Score): MusicBookPage[] {
+  if (!s.musicPages || s.musicPages.length === 0) {
+    return [cloneMusicSnapshotFromScore(s, 'music-1', 'Trang nhạc 1')]
+  }
+  const activeId =
+    s.activeMusicPageId && s.musicPages.some((p) => p.id === s.activeMusicPageId)
+      ? s.activeMusicPageId
+      : (s.musicPages[0]?.id ?? 'music-1')
+  return s.musicPages.map((p) =>
+    p.id === activeId ? cloneMusicSnapshotFromScore(s, p.id, p.title) : p,
+  )
+}
+
+export function activeMusicPageIdOf(s: Score): string {
+  if (!s.musicPages || s.musicPages.length === 0) return 'music-1'
+  if (s.activeMusicPageId && s.musicPages.some((p) => p.id === s.activeMusicPageId)) {
+    return s.activeMusicPageId
+  }
+  return s.musicPages[0]?.id ?? 'music-1'
+}
+
+/** Add a fresh blank music page (`Trang nhạc K`) to the workbook and switch to it. */
+export function addMusicPage(s: Score, opts: { id?: string; title?: string } = {}): ScoreResult {
+  const pages = listMusicPages(s)
+  if (pages.length >= MAX_MUSIC_PAGES) return refuse('limit')
+  const taken = new Set<string>([...pages.map((p) => p.id), ...s.bookPages.map((p) => p.id)])
+  let id = opts.id
+  if (id === undefined) {
+    let n = pages.length + 1
+    while (taken.has(`music-${n}`)) n++
+    id = `music-${n}`
+  }
+  if (!isDecorId(id) || taken.has(id)) return refuse('invalid')
+  const title = (opts.title ?? `Trang nhạc ${pages.length + 1}`).slice(0, MAX_BOOK_TITLE_LENGTH)
+  const fresh: MusicBookPage = {
+    id,
+    title,
+    timeSig: s.timeSig,
+    key: 'C',
+    bpm: s.bpm,
+    pickupTicks: 0,
+    verses: 1,
+    melody: { instrument: 'piano', bars: [[], [], [], []] },
+    extraMelodies: [],
+    rhythm: [],
+    transpose: 0,
+    volumes: { melody: DEFAULT_VOLUME, rows: {} },
+    showLyrics: false,
+    showNoteNames: s.showNoteNames,
+    ...(s.showHandSigns ? { showHandSigns: true } : {}),
+    hideMelodyBadge: true,
+  }
+  const nextPages = [...pages, fresh]
+  const loaded = applyMusicPageSnapshotToScore(s, fresh)
+  return ok({
+    ...loaded,
+    musicPages: nextPages,
+    activeMusicPageId: id,
+  })
+}
+
+/** Switch the active music page in the workbook, saving live edits on the outgoing page. */
+export function switchMusicPage(s: Score, targetId: string): ScoreResult {
+  const pages = listMusicPages(s)
+  const target = pages.find((p) => p.id === targetId)
+  if (!target) return refuse('not-found')
+  const curId = activeMusicPageIdOf(s)
+  if (curId === targetId && (!s.musicPages || s.activeMusicPageId === targetId)) {
+    return ok(s)
+  }
+  const loaded = applyMusicPageSnapshotToScore(s, target)
+  return ok({
+    ...loaded,
+    ...(s.musicPages && s.musicPages.length > 0
+      ? { musicPages: pages, activeMusicPageId: targetId }
+      : {}),
+  })
+}
+
+/** Rename a music page tab in the workbook. */
+export function renameMusicPage(s: Score, pageId: string, title: string): ScoreResult {
+  const pages = listMusicPages(s)
+  if (!pages.some((p) => p.id === pageId)) return refuse('not-found')
+  const trimmed = title.trim().slice(0, MAX_BOOK_TITLE_LENGTH)
+  if (!trimmed) return refuse('invalid')
+  const nextPages = pages.map((p) => (p.id === pageId ? { ...p, title: trimmed } : p))
+  return ok({
+    ...s,
+    musicPages: nextPages,
+    activeMusicPageId: activeMusicPageIdOf(s),
+  })
+}
+
+/**
+ * Remove a music page from the workbook. When only 1 music page exists, resets that single music
+ * page cleanly to a blank sheet instead of leaving the workbook with 0 music pages.
+ */
+export function removeMusicPage(s: Score, pageId: string): ScoreResult {
+  const pages = listMusicPages(s)
+  const idx = pages.findIndex((p) => p.id === pageId)
+  if (idx < 0) return refuse('not-found')
+  if (pages.length <= 1) {
+    const cleared = clearCurrentMusicPage(s)
+    delete cleared.musicPages
+    delete cleared.activeMusicPageId
+    return ok(cleared)
+  }
+  const remaining = pages.filter((p) => p.id !== pageId)
+  const curActive = activeMusicPageIdOf(s)
+  const nextActivePage =
+    curActive === pageId
+      ? (remaining[Math.min(idx, remaining.length - 1)] as MusicBookPage)
+      : (remaining.find((p) => p.id === curActive) ?? (remaining[0] as MusicBookPage))
+  const loaded = applyMusicPageSnapshotToScore(s, nextActivePage)
+  if (remaining.length === 1 && remaining[0]?.title === 'Trang nhạc 1') {
+    delete loaded.musicPages
+    delete loaded.activeMusicPageId
+    return ok(loaded)
+  }
+  return ok({
+    ...loaded,
+    musicPages: remaining,
+    activeMusicPageId: nextActivePage.id,
+  })
+}
+
 function sameValue(a: unknown, b: unknown): boolean {
   if (a === b) return true
   return JSON.stringify(a) === JSON.stringify(b)
@@ -342,7 +591,14 @@ export function changedSurface(prev: Score, next: Score): 'music' | string | nul
     prev.transpose !== next.transpose ||
     prev.showLyrics !== next.showLyrics ||
     prev.showNoteNames !== next.showNoteNames ||
+    prev.showHandSigns !== next.showHandSigns ||
+    prev.showPercIcons !== next.showPercIcons ||
+    prev.hideMelodyBadge !== next.hideMelodyBadge ||
+    prev.activeMusicPageId !== next.activeMusicPageId ||
     prev.columnGrid !== next.columnGrid ||
+    !sameValue(prev.lineBars, next.lineBars) ||
+    !sameValue(prev.lineInstruments, next.lineInstruments) ||
+    !sameValue(prev.musicPages, next.musicPages) ||
     !sameValue(prev.melody, next.melody) ||
     !sameValue(prev.extraMelodies, next.extraMelodies) ||
     !sameValue(prev.rhythm, next.rhythm) ||

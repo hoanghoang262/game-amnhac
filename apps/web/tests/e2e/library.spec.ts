@@ -46,9 +46,18 @@ test.describe('library', () => {
 
     await p.locator('[data-mode-tab="library"]').click()
     await expect(p.locator('.lib-item')).toHaveCount(2)
+    // inline rename directly on saved card without leaving Thư viện
+    await p.locator('.lib-item[data-open="true"]').getByRole('button', { name: 'Đổi tên' }).click()
+    const renameInput = p.getByRole('textbox', { name: 'Tên bài mới' })
+    await renameInput.fill('Khúc nhạc sớm mai')
+    await renameInput.press('Enter')
+    await expect(p.locator('.lib-item[data-open="true"] .lib-title')).toHaveText(
+      'Khúc nhạc sớm mai',
+    )
+
     // duplicate active score
     await p.locator('.lib-item[data-open="true"]').getByRole('button', { name: 'Sao chép' }).click()
-    await expect(p.locator('.tb-title-text')).toHaveText('Bài hát mới (bản sao)')
+    await expect(p.locator('.tb-title-text')).toHaveText('Khúc nhạc sớm mai (bản sao)')
 
     await p.locator('[data-mode-tab="library"]').click()
     await expect(p.locator('.lib-item')).toHaveCount(3)
@@ -119,7 +128,7 @@ test.describe('library', () => {
     await file.saveAs(path)
     const data = JSON.parse(readFileSync(path, 'utf8'))
     expect(data.kind).toBe('vo-nhac-sang-tao')
-    expect(data.version).toBe(5)
+    expect(data.version).toBe(6)
 
     await p.getByTestId('import-file').setInputFiles(path)
     await expect(toast(p)).toHaveText('Đã mở bài từ tệp')
@@ -176,7 +185,7 @@ test.describe('library', () => {
       await expect(p.locator('.tb-title-text')).toHaveText('Trang cũ')
       await expect(notes(p)).toHaveCount(3)
       const s = await stored(p)
-      expect(s.version).toBe(5)
+      expect(s.version).toBe(6)
       expect(s.preset).toBe('lop2')
       expect(melodyBars(s)[0]?.map((n) => n.d)).toEqual([4, 4])
       expect(melodyBars(s)[1]?.[0]?.d).toBe(8)

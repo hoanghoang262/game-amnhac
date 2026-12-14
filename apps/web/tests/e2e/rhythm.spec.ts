@@ -23,34 +23,37 @@ test.describe('multi-instrument band and rhythm rows', () => {
     // Blank V8 score starts clean with 0 percussion rows
     await expect(p.locator('.rrow')).toHaveCount(0)
 
-    // Dedicated Nhạc cụ drawer has draggable & 1-tap instruments
+    // Dedicated Nhạc cụ drawer exposes all 6 official SGK percussion instruments
     const instTab = await openToolboxTab(p, 'instruments')
+    for (const percName of [
+      'Thêm Trống',
+      'Thêm Phách',
+      'Thêm Song loan',
+      'Thêm Tem-bơ-rin',
+      'Thêm Trai-en-gô',
+      'Thêm Ma-ra-cát',
+    ]) {
+      await expect(instTab.getByRole('button', { name: percName, exact: true })).toBeVisible()
+    }
     await instTab.getByRole('button', { name: 'Thêm Trống', exact: true }).click()
     await expect(p.locator('.rrow')).toHaveCount(await p.locator('.system').count())
 
-    // Add a simultaneous extra melodic track (Sáo) and verify stacked staves + pastel lane + zero slashed hint text + focus mode toggle
+    // Attach primary Piano, then add simultaneous extra melodic track (Sáo)
+    await instTab.getByRole('button', { name: 'Thêm Piano', exact: true }).click()
     await instTab.getByRole('button', { name: 'Thêm Sáo', exact: true }).click()
     await p.keyboard.press('Escape')
     await expect(p.locator('.extra-melody-lane').first()).toBeVisible()
     await expect(p.locator('.sv-empty-track-hint')).toHaveCount(0)
     await expect(p.locator('.lane-band[data-lane-inst="sao"]').first()).toBeVisible()
-    await expect(p.locator('.sv-focus-chip')).toBeVisible()
-    await expect(p.locator('.sv-focus-chip')).toHaveText('Chỉ 1 dòng')
 
-    // Tap a beat slot on bar 0
+    // Tap a beat slot on bar 0 -> verify both rhythm note AND textbook mini percussion beat icon
     await clickRow(p, 'r1', 0, 0.12)
     await expect(p.locator('[data-h="r1:0:0"]')).toBeVisible()
+    await expect(p.locator('[data-h="r1:0:0"] .perc-beat-icon')).toBeVisible()
     await expectStored(
       p,
       (s) => rows(s)[0]?.bars[0]?.[0]?.d === 4 && !rows(s)[0]?.bars[0]?.[0]?.rest,
     )
-
-    // Toggle focus mode (Chỉ 1 dòng) and back to Xem cả ban
-    await p.locator('.sv-focus-chip').click()
-    await expect(p.locator('.sv-focus-strip')).toBeVisible()
-    await expect(p.locator('.extra-melody-lane')).toHaveCount(0)
-    await p.locator('.sv-focus-all').click()
-    await expect(p.locator('.extra-melody-lane').first()).toBeVisible()
 
     // Place a note on primary melody and verify multi-track state saved
     await clickStaff(p, 0, 67)

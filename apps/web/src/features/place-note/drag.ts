@@ -25,6 +25,7 @@ export type DragKind =
   | { kind: 'melody'; instrument: 'piano' | 'sao' | 'xylophone' | 'dan-bau' }
   | { kind: 'perc'; id: string }
   | { kind: 'modifier'; modifier: 'dot' | 'tie' }
+  | { kind: 'accidental'; accidental: 'sharp' | 'flat' | 'natural' }
 
 const targets = new Set<DropTarget>()
 const dragKindListeners = new Set<(kind: DragKind | null) => void>()

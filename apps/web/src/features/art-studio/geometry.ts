@@ -262,8 +262,8 @@ export function normalizeShapeCoords(
   rawX2: number,
   rawY2: number,
 ): { x1: number; y1: number; x2: number; y2: number } {
-  const [x1, y1] = clampArtPoint(rawX1, rawY1, false)
-  let [x2, y2] = clampArtPoint(rawX2, rawY2, false)
+  const [x1, y1] = clampArtPoint(rawX1, rawY1, true)
+  let [x2, y2] = clampArtPoint(rawX2, rawY2, true)
   if (kind === 'circle') {
     const dx = x2 - x1
     const dy = y2 - y1

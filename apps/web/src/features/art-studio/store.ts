@@ -69,6 +69,13 @@ export const ART_STICKER_CATALOG: readonly { kind: DecorStickerKind; label: stri
   { kind: 'piano', label: 'Đũa phép' },
   { kind: 'heart', label: 'Trái tim' },
   { kind: 'leaf', label: 'Hoa đỏ' },
+  { kind: 'hand-do', label: 'Kí hiệu Đô' },
+  { kind: 'hand-re', label: 'Kí hiệu Rê' },
+  { kind: 'hand-mi', label: 'Kí hiệu Mi' },
+  { kind: 'hand-pha', label: 'Kí hiệu Pha' },
+  { kind: 'hand-son', label: 'Kí hiệu Son' },
+  { kind: 'hand-la', label: 'Kí hiệu La' },
+  { kind: 'hand-si', label: 'Kí hiệu Si' },
 ]
 
 export const ART_BACKDROP_CATALOG: readonly {

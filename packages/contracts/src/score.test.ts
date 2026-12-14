@@ -29,7 +29,7 @@ import {
 import { JUNK, page } from './testing'
 
 const score = (): Score => ({
-  version: 5,
+  version: 6,
   title: 'Thử',
   preset: 'lop3',
   timeSig: '2/4',
@@ -76,7 +76,7 @@ describe('parseStoredScore v5', () => {
   it('round-trips', () => {
     const r = parseStoredScore(JSON.parse(JSON.stringify(toStoredScore(score()))))
     expect(r).toEqual({ ok: true, score: score() })
-    expect(SCORE_FORMAT_VERSION).toBe(5)
+    expect(SCORE_FORMAT_VERSION).toBe(6)
   })
   it('rejects junk without throwing', () => {
     for (const j of JUNK) expect(parseStoredScore(j).ok).toBe(false)
@@ -96,7 +96,7 @@ describe('parseStoredScore v5', () => {
     ).toBe(false)
     expect(
       bad((s) => {
-        s.version = 6
+        s.version = 7
       }),
     ).toBe(false)
     expect(
@@ -291,23 +291,23 @@ describe('parseStoredScore v5', () => {
 })
 
 describe('migration from v4 / v3 / v2 / v1 to v5', () => {
-  it('v4 migrates to v5 keeping decor intact and defaulting bookPages to []', () => {
+  it('v4 migrates to latest version keeping decor intact and defaulting bookPages to []', () => {
     const { bookPages: _bp, ...v4Base } = toStoredScore(score())
     const v4 = { ...v4Base, version: 4 }
     const r = parseStoredScore(v4)
     expect(r.ok).toBe(true)
     if (!r.ok) return
-    expect(r.score.version).toBe(5)
+    expect(r.score.version).toBe(SCORE_FORMAT_VERSION)
     expect(r.score.decor).toEqual(score().decor)
     expect(r.score.bookPages).toEqual([])
   })
-  it('refuses v6 with newer-version message', () => {
-    const v6 = { ...toStoredScore(score()), version: 6 }
-    const r = parseStoredScore(v6)
+  it('refuses newer version with newer-version message', () => {
+    const newer = { ...toStoredScore(score()), version: SCORE_FORMAT_VERSION + 1 }
+    const r = parseStoredScore(newer)
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.error).toContain('phiên bản mới hơn')
   })
-  it('v3 with lyrics migrates to v5 with showLyrics=true, showNoteNames=true, default decor, bookPages=[]', () => {
+  it('v3 with lyrics migrates to latest version with showLyrics=true, showNoteNames=true, default decor, bookPages=[]', () => {
     const {
       showLyrics: _sl,
       showNoteNames: _sn,
@@ -319,7 +319,7 @@ describe('migration from v4 / v3 / v2 / v1 to v5', () => {
     const r = parseStoredScore(v3)
     expect(r.ok).toBe(true)
     if (!r.ok) return
-    expect(r.score.version).toBe(5)
+    expect(r.score.version).toBe(SCORE_FORMAT_VERSION)
     expect(r.score.showLyrics).toBe(true)
     expect(r.score.showNoteNames).toBe(true)
     expect(r.score.decor).toEqual(defaultScoreDecor('meadow'))
@@ -341,7 +341,7 @@ describe('migration from v4 / v3 / v2 / v1 to v5', () => {
     const r = parseStoredScore(v3)
     expect(r.ok).toBe(true)
     if (!r.ok) return
-    expect(r.score.version).toBe(5)
+    expect(r.score.version).toBe(SCORE_FORMAT_VERSION)
     expect(r.score.showLyrics).toBe(false)
     expect(r.score.showNoteNames).toBe(true)
     expect(r.score.decor).toEqual(defaultScoreDecor('meadow'))
@@ -378,7 +378,7 @@ describe('migration from v4 / v3 / v2 / v1 to v5', () => {
     const r = parseStoredScore(v3)
     expect(r.ok).toBe(true)
     if (!r.ok) return
-    expect(r.score.version).toBe(5)
+    expect(r.score.version).toBe(SCORE_FORMAT_VERSION)
     expect(r.score.showLyrics).toBe(false)
     expect(r.score.showNoteNames).toBe(true)
     expect(r.score.melody.bars[0]?.[0]?.lyric).toEqual(['Mi'])
@@ -409,11 +409,11 @@ describe('migration from v4 / v3 / v2 / v1 to v5', () => {
     if (!r.ok) return
     expect(r.score.showLyrics).toBe(true)
   })
-  it('v2: eighth ticks double, level becomes preset, bpm kept, migrated to v5', () => {
+  it('v2: eighth ticks double, level becomes preset, bpm kept, migrated to latest version', () => {
     const r = parseStoredScore(page)
     expect(r.ok).toBe(true)
     if (!r.ok) return
-    expect(r.score.version).toBe(5)
+    expect(r.score.version).toBe(SCORE_FORMAT_VERSION)
     expect(r.score.preset).toBe('lop2')
     expect(r.score.bpm).toBe(90)
     expect(r.score.melody.bars[0]).toEqual([{ p: 60, d: 4 }])
@@ -444,7 +444,7 @@ describe('migration from v4 / v3 / v2 / v1 to v5', () => {
     })
     expect(r.ok).toBe(true)
     if (!r.ok) return
-    expect(r.score.version).toBe(5)
+    expect(r.score.version).toBe(SCORE_FORMAT_VERSION)
     expect(r.score.preset).toBe('lop1')
     expect(r.score.timeSig).toBe('3/4')
     expect(r.score.melody.bars.length).toBe(4)
@@ -716,7 +716,7 @@ describe('V9 contracts: M1 parse-safety, M2 pitch constants, M3 bookPages quota,
     const v4RestLyric = mk({ p: null, d: 4, lyric: ['la'] }, 4)
     expect(v4RestLyric.ok).toBe(true)
     if (v4RestLyric.ok) {
-      expect(v4RestLyric.score.version).toBe(5)
+      expect(v4RestLyric.score.version).toBe(SCORE_FORMAT_VERSION)
       expect(v4RestLyric.score.melody.bars[0]).toEqual([{ p: null, d: 4 }])
     }
   })
@@ -893,5 +893,88 @@ describe('V9 contracts: M1 parse-safety, M2 pitch constants, M3 bookPages quota,
     const serialized = JSON.stringify(stored)
     expect(parseStoredScore(JSON.parse(serialized)).ok).toBe(true)
     expect(serialized.length).toBeLessThanOrEqual(650 * 1024)
+  })
+
+  it('migrates v5 scores to v6 and validates lineBars, lineInstruments, hand signs & musicPages', () => {
+    const v5Raw = { ...toStoredScore(score()), version: 5 }
+    const migrated = parseStoredScore(v5Raw)
+    expect(migrated.ok).toBe(true)
+    if (migrated.ok) {
+      expect(migrated.score.version).toBe(6)
+    }
+
+    // Score() has pickupTicks=2 + 2 normal bars (barTotal=3 -> normalBars=2)
+    const v6WithLines = {
+      ...toStoredScore(score()),
+      showHandSigns: true,
+      showPercIcons: true,
+      hideMelodyBadge: true,
+      lineBars: [1, 1],
+      lineInstruments: [null, 'xylophone'],
+      bookPages: [
+        {
+          id: 'art-1',
+          kind: 'art',
+          title: 'Tranh 1',
+          backdrop: 'cream',
+          strokes: [],
+          shapes: [],
+          stickers: [{ id: 'hs-1', kind: 'hand-son', x: 300, y: 260, scale: 1, rot: 0 }],
+        },
+      ],
+      musicPages: [
+        {
+          id: 'music-1',
+          title: 'Trang nhạc 1',
+          timeSig: '2/4',
+          key: 'F',
+          bpm: 90,
+          pickupTicks: 2,
+          verses: 2,
+          melody: score().melody,
+          extraMelodies: [],
+          rhythm: score().rhythm,
+          transpose: 2,
+          volumes: score().volumes,
+          showLyrics: true,
+          showNoteNames: true,
+          showHandSigns: true,
+          lineBars: [1, 1],
+          lineInstruments: [null, 'xylophone'],
+        },
+        {
+          id: 'music-2',
+          title: 'Trang nhạc 2',
+          timeSig: '3/4',
+          key: 'C',
+          bpm: 100,
+          pickupTicks: 0,
+          verses: 1,
+          melody: { instrument: 'piano', bars: [[], [], [], []] },
+          extraMelodies: [],
+          rhythm: [],
+          transpose: 0,
+          volumes: { melody: 0.8, rows: {} },
+          showLyrics: false,
+          showNoteNames: true,
+        },
+      ],
+      activeMusicPageId: 'music-1',
+    }
+    const parsed = parseStoredScore(v6WithLines)
+    expect(parsed.ok).toBe(true)
+
+    // Invalid lineBars sum rejected
+    expect(parseStoredScore({ ...v6WithLines, lineBars: [3] }).ok).toBe(false)
+    // Invalid lineInstruments entry rejected
+    expect(parseStoredScore({ ...v6WithLines, lineInstruments: ['trumpet'] }).ok).toBe(false)
+    // Colliding musicPage & art bookPage IDs rejected
+    expect(
+      parseStoredScore({
+        ...v6WithLines,
+        musicPages: [{ ...v6WithLines.musicPages[0], id: 'art-1' }],
+        activeMusicPageId: 'art-1',
+      }).ok,
+    ).toBe(false)
   })
 })

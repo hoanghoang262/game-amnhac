@@ -1,7 +1,18 @@
-import { MAX_BOOK_PAGES } from '@vonhac/contracts'
-import { addBookPage, removeBookPage, renameBookPage } from '@vonhac/core'
+import { MAX_BOOK_PAGES, MAX_MUSIC_PAGES } from '@vonhac/contracts'
+import {
+  activeMusicPageIdOf,
+  addBookPage,
+  addMusicPage,
+  clearCurrentMusicPage,
+  listMusicPages,
+  removeBookPage,
+  removeMusicPage,
+  renameBookPage,
+  renameMusicPage,
+  switchMusicPage,
+} from '@vonhac/core'
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
-import { apply, commit, getEditor, useEditor } from '@/entities/score'
+import { apply, assembleAll, commit, getEditor, scoreHasContent, useEditor } from '@/entities/score'
 import {
   clearFlipAnim,
   ensureArtHistorySync,
@@ -120,13 +131,16 @@ function useDesktopSpreadCapable(): boolean {
 }
 
 /**
- * Interactive 3D Creative Flipbook wrapping the live Music sheet (`musicSlot`, ALWAYS kept mounted
- * per `A1`) and up to 8 Euclidean `1200x760` Art pages (`ArtStudioCanvas`), with top page ribbon,
- * curled bottom-right flip corner, GPU `rotateY` turning leaf, synthesized paper-rustle sound,
- * `M6` single-owner `[data-art-page-active]` flag, `M7` undo-reveals sync, and desktop 2-page spread.
+ * Interactive 3D Creative Workbook wrapping up to 8 Music pages (`ScoreView`, kept mounted per `A1`)
+ * AND up to 8 full-frame Euclidean Art pages (`ArtStudioCanvas`), with top page ribbon, inline
+ * rename & delete/clear on every page tab, curled bottom-right flip corner, GPU `rotateY` turning
+ * leaf, synthesized paper-rustle sound, and desktop 2-page spread.
  */
 export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
-  const bookPages = useEditor((s) => s.score.bookPages)
+  const score = useEditor((s) => s.score)
+  const bookPages = score.bookPages
+  const musicPages = listMusicPages(score)
+  const activeMusicId = activeMusicPageIdOf(score)
   const art = useArtStudio()
   const desktopSpreadOk = useDesktopSpreadCapable()
 
@@ -135,19 +149,17 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
   const renameInputRef = useRef<HTMLInputElement | null>(null)
 
   const [hasVisitedArt, setHasVisitedArt] = useState(false)
-  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [renamingKey, setRenamingKey] = useState<{ kind: 'music' | 'art'; id: string } | null>(null)
   const [renameDraft, setRenameDraft] = useState('')
 
   useEffect(() => {
-    if (renamingId) renameInputRef.current?.focus()
-  }, [renamingId])
+    if (renamingKey) renameInputRef.current?.focus()
+  }, [renamingKey])
 
-  // Start M7 undo-reveals + song-load reset observer once
   useEffect(() => {
     ensureArtHistorySync()
   }, [])
 
-  // Auto-exit desktop spread mode if viewport shrinks below 1024px
   useEffect(() => {
     if (!desktopSpreadOk && art.spreadMode) {
       setSpreadMode(false)
@@ -168,7 +180,6 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
         ? art.spreadArtPageId
         : (bookPages[0]?.id ?? null)
 
-  // Lazy-mount ArtStudioCanvas on first visit to an Art page, then keep mounted while bookPages exist
   useEffect(() => {
     if ((isArtSinglePage || effectiveSpread) && !hasVisitedArt) {
       setHasVisitedArt(true)
@@ -177,7 +188,6 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
     }
   }, [isArtSinglePage, effectiveSpread, bookPages.length, hasVisitedArt])
 
-  // Apply DOM `inert` property reliably on hidden panes (A1 keep-mounted invariant)
   useEffect(() => {
     const musicEl = musicPaneRef.current as (HTMLDivElement & { inert: boolean }) | null
     if (musicEl) musicEl.inert = isArtSinglePage
@@ -185,7 +195,6 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
     if (artEl) artEl.inert = !isArtSinglePage && !effectiveSpread
   }, [isArtSinglePage, effectiveSpread])
 
-  // Safety timeout to clear turning leaf even if CSS animationend is skipped
   useEffect(() => {
     const anim = art.flipAnim
     if (!anim) return
@@ -200,6 +209,79 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
       playPageFlipSound(resolvedDir)
     }
     setActiveBookPage(target, { animate: true, dir: resolvedDir })
+  }
+
+  const handleSelectMusicPage = (pageId: string, idx: number) => {
+    const cur = getEditor().score
+    const curActiveId = activeMusicPageIdOf(cur)
+    const curIdx = listMusicPages(cur).findIndex((p) => p.id === curActiveId)
+    const dir: 'next' | 'prev' = idx >= curIdx ? 'next' : 'prev'
+    if (pageId !== curActiveId) {
+      if (apply(switchMusicPage(cur, pageId), { select: null })) {
+        assembleAll()
+        playPageFlipSound(dir)
+        setActiveBookPage('music', { animate: true, dir })
+        return
+      }
+    }
+    if (isArtSinglePage || effectiveSpread) {
+      flipTo('music', 'prev')
+    }
+  }
+
+  const handleAddMusicPage = () => {
+    const res = addMusicPage(getEditor().score)
+    if (!res.ok) {
+      if (res.reason === 'limit') {
+        showToast(`Mỗi vở có tối đa ${MAX_MUSIC_PAGES} trang nhạc!`, 2200)
+      }
+      return
+    }
+    commit({ ...res.score, hideMelodyBadge: true })
+    assembleAll()
+    playPageFlipSound('next')
+    setActiveBookPage('music', { animate: true, dir: 'next' })
+    const count = listMusicPages(res.score).length
+    showToast(`Đã thêm Trang nhạc ${count}!`, 1600)
+  }
+
+  const handleDeleteOrClearMusicPage = async (pageId: string) => {
+    const cur = getEditor().score
+    const allMusic = listMusicPages(cur)
+    const target = allMusic.find((p) => p.id === pageId)
+    if (!target) return
+
+    if (allMusic.length <= 1) {
+      if (scoreHasContent(cur)) {
+        const ok = await askConfirm({
+          title: 'Làm trắng toàn bộ trang nhạc này?',
+          confirmLabel: 'Làm trắng',
+          danger: true,
+        })
+        if (!ok) return
+      }
+      commit(clearCurrentMusicPage(getEditor().score))
+      showToast('Đã làm trắng trang nhạc!', 1600)
+      return
+    }
+
+    const pageHasNotes =
+      target.melody.bars.some((b) => b.length > 0) ||
+      target.extraMelodies.some((em) => em.bars.some((b) => b.length > 0)) ||
+      target.rhythm.some((r) => r.bars.some((b) => b.length > 0))
+    if (pageHasNotes) {
+      const ok = await askConfirm({
+        title: `Xoá "${target.title || 'Trang nhạc'}"?`,
+        confirmLabel: 'Xoá trang',
+        danger: true,
+      })
+      if (!ok) return
+    }
+    if (apply(removeMusicPage(getEditor().score, pageId), { select: null })) {
+      assembleAll()
+      if (isArtSinglePage) setActiveBookPage('music', { animate: true, dir: 'prev' })
+      showToast('Đã xoá trang nhạc!', 1600)
+    }
   }
 
   const handleAddArtPage = () => {
@@ -241,33 +323,61 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
     }
   }
 
-  const commitRename = (pageId: string) => {
+  const commitRename = () => {
+    const target = renamingKey
     const trimmed = renameDraft.trim()
-    setRenamingId(null)
-    if (!trimmed) return
-    apply(renameBookPage(getEditor().score, pageId, trimmed))
+    setRenamingKey(null)
+    if (!target || !trimmed) return
+    if (target.kind === 'music') {
+      apply(renameMusicPage(getEditor().score, target.id, trimmed))
+    } else {
+      apply(renameBookPage(getEditor().score, target.id, trimmed))
+    }
   }
 
   const handleCornerFlip = () => {
-    const order: ('music' | string)[] = ['music', ...bookPages.map((p) => p.id)]
-    if (order.length <= 1) {
+    if (!isArtSinglePage) {
+      const curIdx = musicPages.findIndex((p) => p.id === activeMusicId)
+      if (curIdx >= 0 && curIdx + 1 < musicPages.length) {
+        const nextMusic = musicPages[curIdx + 1]
+        if (nextMusic) {
+          handleSelectMusicPage(nextMusic.id, curIdx + 1)
+          return
+        }
+      }
+      if (bookPages.length > 0) {
+        const firstArt = bookPages[0]
+        if (firstArt) flipTo(firstArt.id, 'next')
+        return
+      }
+      if (musicPages.length > 1 && musicPages[0]) {
+        handleSelectMusicPage(musicPages[0].id, 0)
+        return
+      }
       handleAddArtPage()
       return
     }
-    const curIdx = order.indexOf(art.activePage)
-    const nextIdx = (curIdx + 1) % order.length
-    const target = order[nextIdx] ?? 'music'
-    flipTo(target, nextIdx === 0 ? 'prev' : 'next')
+    const artIdx = bookPages.findIndex((p) => p.id === art.activePage)
+    if (artIdx >= 0 && artIdx + 1 < bookPages.length) {
+      const nextArt = bookPages[artIdx + 1]
+      if (nextArt) flipTo(nextArt.id, 'next')
+      return
+    }
+    if (musicPages[0]) {
+      handleSelectMusicPage(musicPages[0].id, 0)
+    } else {
+      flipTo('music', 'prev')
+    }
   }
 
   const cornerLabel =
-    bookPages.length === 0
+    bookPages.length === 0 && musicPages.length <= 1
       ? 'Thêm và lật sang Trang Vẽ'
       : isArtSinglePage
         ? bookPages[bookPages.length - 1]?.id === art.activePage
           ? 'Lật về Trang Nhạc'
           : 'Lật sang trang vẽ tiếp theo'
-        : 'Lật sang Trang Vẽ'
+        : 'Lật sang trang tiếp theo'
 
   return (
     <div
@@ -276,31 +386,103 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
       data-art-page-active={isArtSinglePage ? 'true' : 'false'}
       data-spread={effectiveSpread ? 'true' : 'false'}
     >
-      {/* Top Book Page Ribbon */}
+      {/* Top Book Page Ribbon: All Music Pages + All Art Pages + [+ Trang nhạc] & [+ Trang vẽ] */}
       <div className="cb-ribbon" role="toolbar" aria-label="Điều hướng trang vở">
         <div className="cb-tabs" role="tablist" aria-label="Các trang trong vở">
-          <button
-            type="button"
-            role="tab"
-            className="cb-tab cb-tab-music"
-            data-book-tab="music"
-            aria-selected={!isArtSinglePage && !effectiveSpread}
-            onClick={() => flipTo('music', 'prev')}
-          >
-            <MusicPageIcon />
-            <span>Trang Nhạc</span>
-          </button>
+          {musicPages.map((mp, idx) => {
+            const isActiveMusic = mp.id === activeMusicId
+            const isSelected = !isArtSinglePage && !effectiveSpread && isActiveMusic
+            const isRenaming = renamingKey?.kind === 'music' && renamingKey.id === mp.id
+            const defaultLabel = musicPages.length === 1 ? 'Trang Nhạc' : `Trang nhạc ${idx + 1}`
+            const displayLabel =
+              musicPages.length === 1 && (!mp.title || mp.title === 'Trang nhạc 1')
+                ? 'Trang Nhạc'
+                : mp.title || defaultLabel
+
+            return (
+              <div
+                key={mp.id}
+                className="cb-tab-pill-wrap cb-music-pill-wrap"
+                data-active={isSelected ? 'true' : 'false'}
+              >
+                {isRenaming ? (
+                  <input
+                    ref={renameInputRef}
+                    type="text"
+                    className="cb-rename-input"
+                    aria-label="Đổi tên trang nhạc"
+                    value={renameDraft}
+                    maxLength={40}
+                    onChange={(e) => setRenameDraft(e.target.value)}
+                    onBlur={commitRename}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') commitRename()
+                      if (e.key === 'Escape') setRenamingKey(null)
+                    }}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    role="tab"
+                    className="cb-tab cb-tab-music"
+                    data-book-tab={idx === 0 ? 'music' : mp.id}
+                    data-music-page-tab={mp.id}
+                    aria-selected={isSelected}
+                    onClick={() => handleSelectMusicPage(mp.id, idx)}
+                    onDoubleClick={() => {
+                      setRenamingKey({ kind: 'music', id: mp.id })
+                      setRenameDraft(displayLabel)
+                    }}
+                  >
+                    <MusicPageIcon />
+                    <span>{displayLabel}</span>
+                  </button>
+                )}
+
+                {isSelected && !isRenaming && musicPages.length > 1 && (
+                  <button
+                    type="button"
+                    className="cb-tab-mini-btn"
+                    aria-label={`Đổi tên ${displayLabel}`}
+                    title="Đổi tên trang nhạc"
+                    onClick={() => {
+                      setRenamingKey({ kind: 'music', id: mp.id })
+                      setRenameDraft(displayLabel)
+                    }}
+                  >
+                    <PencilSmallIcon />
+                  </button>
+                )}
+
+                {(musicPages.length > 1 || scoreHasContent(score)) && (
+                  <button
+                    type="button"
+                    className="cb-tab-mini-btn cb-tab-del-btn"
+                    data-music-del={mp.id}
+                    aria-label={
+                      musicPages.length > 1 ? `Xoá ${displayLabel}` : 'Làm trắng trang nhạc'
+                    }
+                    title={musicPages.length > 1 ? 'Xoá trang nhạc' : 'Làm trắng trang nhạc'}
+                    onClick={() => void handleDeleteOrClearMusicPage(mp.id)}
+                  >
+                    <CloseSmallIcon />
+                  </button>
+                )}
+              </div>
+            )
+          })}
 
           {bookPages.map((p, idx) => {
             const isSelected = isArtSinglePage && art.activePage === p.id
             const isSpreadSelected = effectiveSpread && resolvedArtPageId === p.id
+            const isRenaming = renamingKey?.kind === 'art' && renamingKey.id === p.id
             return (
               <div
                 key={p.id}
                 className="cb-tab-pill-wrap"
                 data-active={isSelected || isSpreadSelected ? 'true' : 'false'}
               >
-                {renamingId === p.id ? (
+                {isRenaming ? (
                   <input
                     ref={renameInputRef}
                     type="text"
@@ -309,10 +491,10 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
                     value={renameDraft}
                     maxLength={40}
                     onChange={(e) => setRenameDraft(e.target.value)}
-                    onBlur={() => commitRename(p.id)}
+                    onBlur={commitRename}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') commitRename(p.id)
-                      if (e.key === 'Escape') setRenamingId(null)
+                      if (e.key === 'Enter') commitRename()
+                      if (e.key === 'Escape') setRenamingKey(null)
                     }}
                   />
                 ) : (
@@ -334,7 +516,7 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
                       }
                     }}
                     onDoubleClick={() => {
-                      setRenamingId(p.id)
+                      setRenamingKey({ kind: 'art', id: p.id })
                       setRenameDraft(p.title || `Trang vẽ ${idx + 1}`)
                     }}
                   >
@@ -343,14 +525,14 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
                   </button>
                 )}
 
-                {isSelected && renamingId !== p.id && (
+                {isSelected && !isRenaming && (
                   <button
                     type="button"
                     className="cb-tab-mini-btn"
                     aria-label={`Đổi tên ${p.title || `Trang Vẽ ${idx + 1}`}`}
                     title="Đổi tên trang"
                     onClick={() => {
-                      setRenamingId(p.id)
+                      setRenamingKey({ kind: 'art', id: p.id })
                       setRenameDraft(p.title || `Trang vẽ ${idx + 1}`)
                     }}
                   >
@@ -374,13 +556,27 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
 
           <button
             type="button"
+            className="cb-add-btn cb-add-music-btn"
+            data-book-add-music="true"
+            disabled={musicPages.length >= MAX_MUSIC_PAGES}
+            title="Thêm một trang khuông nhạc mới vào cuốn vở này"
+            onClick={handleAddMusicPage}
+          >
+            <PlusIcon />
+            <span>Trang nhạc</span>
+          </button>
+
+          <button
+            type="button"
             className="cb-add-btn"
             data-book-add="true"
+            data-book-add-art="true"
             disabled={bookPages.length >= MAX_BOOK_PAGES}
+            title="Thêm một trang vẽ minh họa mới vào cuốn vở này"
             onClick={handleAddArtPage}
           >
             <PlusIcon />
-            <span>Thêm trang vẽ</span>
+            <span>Trang vẽ</span>
           </button>
         </div>
 
@@ -391,13 +587,14 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
               className="cb-spread-btn"
               data-book-spread-toggle="true"
               aria-pressed={effectiveSpread}
+              title="Mở đôi 2 mặt (Tranh + Nhạc)"
               onClick={() => {
                 playPageFlipSound(effectiveSpread ? 'prev' : 'next')
                 setSpreadMode(!effectiveSpread, resolvedArtPageId ?? undefined)
               }}
             >
               <SpreadBookIcon />
-              <span>Mở đôi 2 mặt (Tranh + Nhạc)</span>
+              <span>Mở đôi 2 mặt</span>
             </button>
           )}
         </div>
@@ -405,7 +602,6 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
 
       {/* Book Body Stage */}
       <div className="cb-stage" data-spread={effectiveSpread ? 'true' : 'false'}>
-        {/* Music Pane — ALWAYS MOUNTED (A1) to preserve scroll & prevent >100ms remount */}
         <div
           ref={musicPaneRef}
           className="cb-pane cb-music-pane"
@@ -415,10 +611,8 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
           {musicSlot}
         </div>
 
-        {/* Center spine gutter crease in 2-page desktop spread */}
         {effectiveSpread && <div className="cb-spine-gutter" aria-hidden="true" />}
 
-        {/* Art Pane — lazily mounted on first Art flip, then kept mounted */}
         {hasVisitedArt && resolvedArtPageId && (
           <div
             ref={artPaneRef}
@@ -454,7 +648,6 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
           </div>
         )}
 
-        {/* Interactive Curled Bottom-Right Page Corner (single-page mode) */}
         {!effectiveSpread && (
           <button
             type="button"
@@ -468,7 +661,6 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
           </button>
         )}
 
-        {/* Lightweight GPU 3D Turning Sheet Overlay Leaf (transform & opacity ONLY) */}
         {art.flipAnim && (
           <div
             key={art.flipAnim.seq}

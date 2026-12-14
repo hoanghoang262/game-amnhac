@@ -1,12 +1,12 @@
 import { FORMAT_KIND, MAX_TITLE_LENGTH, type ParsedStoredPage, parseStoredPage } from './page'
 
 /**
- * Score: stored format v5 of the creative music studio (see docs/contracts/score.md).
- * Ticks are SIXTEENTH notes (quarter = 4). v1/v2 notebook pages and v3/v4 scores are migrated by
+ * Score: stored format v6 of the creative music studio (see docs/contracts/score.md).
+ * Ticks are SIXTEENTH notes (quarter = 4). v1/v2 notebook pages and v3..v5 scores are migrated by
  * `parseStoredScore`.
  * The old `TimeSig` ('2/4' | '3/4') of the notebook keeps its name; the score one is `ScoreTimeSig`.
  */
-export const SCORE_FORMAT_VERSION = 5
+export const SCORE_FORMAT_VERSION = 6
 export const DEFAULT_SCORE_TITLE = 'Bài hát mới'
 
 export type ScoreTimeSig = '2/4' | '3/4' | '4/4'
@@ -19,6 +19,7 @@ export type PercId =
   | 'song-loan'
   | 'triangle'
   | 'tambourine'
+  | 'maracas'
   | 'vo-tay'
   | 'giam-chan'
 export const PERC_IDS: readonly PercId[] = [
@@ -27,6 +28,7 @@ export const PERC_IDS: readonly PercId[] = [
   'song-loan',
   'triangle',
   'tambourine',
+  'maracas',
   'vo-tay',
   'giam-chan',
 ]
@@ -66,6 +68,13 @@ export type DecorStickerKind =
   | 'piano'
   | 'heart'
   | 'leaf'
+  | 'hand-do'
+  | 'hand-re'
+  | 'hand-mi'
+  | 'hand-pha'
+  | 'hand-son'
+  | 'hand-la'
+  | 'hand-si'
 export const DECOR_STICKER_KINDS: readonly DecorStickerKind[] = [
   'note',
   'flower',
@@ -79,6 +88,13 @@ export const DECOR_STICKER_KINDS: readonly DecorStickerKind[] = [
   'piano',
   'heart',
   'leaf',
+  'hand-do',
+  'hand-re',
+  'hand-mi',
+  'hand-pha',
+  'hand-son',
+  'hand-la',
+  'hand-si',
 ]
 
 export interface DecorStroke {
@@ -114,10 +130,10 @@ export const defaultScoreDecor = (theme: DecorTheme = DEFAULT_DECOR_THEME): Scor
 
 export const BOOK_PAGE_WIDTH = 1200
 export const BOOK_PAGE_HEIGHT = 760
-export const MIN_BOOK_X = -200
-export const MAX_BOOK_X = 1400
-export const MIN_BOOK_Y = -200
-export const MAX_BOOK_Y = 960
+export const MIN_BOOK_X = -500
+export const MAX_BOOK_X = 1700
+export const MIN_BOOK_Y = -500
+export const MAX_BOOK_Y = 1260
 
 export type BookBrushKind = 'pen' | 'crayon' | 'watercolor' | 'magic'
 export const BOOK_BRUSH_KINDS: readonly BookBrushKind[] = ['pen', 'crayon', 'watercolor', 'magic']
@@ -209,8 +225,32 @@ export interface RhythmRow {
   instrument: PercId
   bars: RhythmHit[][]
 }
+export interface MusicBookPage {
+  id: string
+  title: string
+  timeSig: ScoreTimeSig
+  key: KeySig
+  tempoWord?: string
+  bpm: number
+  pickupTicks: number
+  verses: 1 | 2 | 3
+  melody: { instrument: MelodyInstrument; bars: ScoreNote[][] }
+  extraMelodies: MelodyTrack[]
+  rhythm: RhythmRow[]
+  transpose: number
+  volumes: { melody: number; rows: Record<string, number> }
+  showLyrics: boolean
+  showNoteNames: boolean
+  showHandSigns?: boolean
+  showPercIcons?: boolean
+  hideMelodyBadge?: boolean
+  lineBars?: number[]
+  lineInstruments?: (MelodyInstrument | null)[]
+  columnGrid?: ColumnGrid
+}
+
 export interface Score {
-  version: 5
+  version: 6
   title: string
   preset: ScorePreset
   timeSig: ScoreTimeSig
@@ -230,12 +270,26 @@ export interface Score {
   showLyrics: boolean
   /** Whether Vietnamese solfège names (Đô/Rê/Mi/Pha/Son/La/Si) are shown on noteheads. */
   showNoteNames: boolean
+  /** Whether Kodály / Curwen Solfège hand signs are shown beneath melody notes (CT GDPT 2018). */
+  showHandSigns?: boolean
+  /** Whether colorful percussion beat icons are shown beneath rhythm hits. */
+  showPercIcons?: boolean
+  /** When true, primary melody staff renders clean without a forced default instrument box until assigned. */
+  hideMelodyBadge?: boolean
+  /** Optional per-line normal bar counts (each 1..MAX_LINE_BARS, summing to normal bar count). */
+  lineBars?: number[]
+  /** Optional per-line melodic instrument override (`null` = clean unassigned textbook staff). */
+  lineInstruments?: (MelodyInstrument | null)[]
   /** Sheet theme, background watercolour brush strokes, and decorative stickers. */
   decor: ScoreDecor
   /** Optional master column grid density (3 or 4 normal bars per line). */
   columnGrid?: ColumnGrid
   /** Multi-page creative art pages bound alongside the music sheet. */
   bookPages: BookPage[]
+  /** Optional additional/stored music sheet pages in a multi-music-page workbook. */
+  musicPages?: MusicBookPage[]
+  /** Active music page id when `musicPages` has entries. */
+  activeMusicPageId?: string
 }
 /** What is written to disk / localStorage: a Score plus the shared file kind. */
 export type StoredScore = Score & { kind: typeof FORMAT_KIND }
@@ -276,6 +330,8 @@ export const MIN_DECOR_COORD = -2000
 export const MAX_DECOR_COORD = 20000
 
 export const MAX_BOOK_PAGES = 8
+export const MAX_MUSIC_PAGES = 8
+export const MAX_LINE_BARS = 8
 export const MAX_BOOK_STROKES_PER_PAGE = 200
 export const MAX_BOOK_POINTS_PER_STROKE = 400
 export const MAX_BOOK_POINTS_TOTAL = 24_000
@@ -734,6 +790,251 @@ function parseBookPages(
   return { ok: true, bookPages: pages }
 }
 
+function parseLineBars(
+  raw: unknown,
+  normalBars: number,
+): { ok: true; lineBars: number[] } | { ok: false; error: string } {
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > MAX_SCORE_BARS) {
+    return { ok: false, error: 'Số ô theo dòng không hợp lệ.' }
+  }
+  const out: number[] = []
+  let sum = 0
+  for (const v of raw as unknown[]) {
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > MAX_LINE_BARS) {
+      return { ok: false, error: 'Số ô theo dòng không hợp lệ.' }
+    }
+    out.push(v)
+    sum += v
+  }
+  if (sum !== normalBars) {
+    return { ok: false, error: 'Tổng số ô theo dòng không khớp với bản nhạc.' }
+  }
+  return { ok: true, lineBars: out }
+}
+
+function parseLineInstruments(
+  raw: unknown,
+  maxLen: number,
+): { ok: true; lineInstruments: (MelodyInstrument | null)[] } | { ok: false; error: string } {
+  if (!Array.isArray(raw) || raw.length > maxLen) {
+    return { ok: false, error: 'Nhạc cụ từng dòng không hợp lệ.' }
+  }
+  const out: (MelodyInstrument | null)[] = []
+  for (const v of raw as unknown[]) {
+    if (v === null) out.push(null)
+    else if (isMelodyInstrument(v)) out.push(v)
+    else return { ok: false, error: 'Nhạc cụ từng dòng không hợp lệ.' }
+  }
+  return { ok: true, lineInstruments: out }
+}
+
+function parseSingleMusicBookPage(
+  data: Record<string, unknown>,
+  seenPageIds: Set<string>,
+): { ok: true; page: MusicBookPage } | { ok: false; error: string } {
+  if (!isDecorId(data.id) || seenPageIds.has(data.id)) {
+    return { ok: false, error: 'Trang nhạc trong vở không hợp lệ.' }
+  }
+  seenPageIds.add(data.id)
+  if (typeof data.title !== 'string')
+    return { ok: false, error: 'Tiêu đề trang nhạc không hợp lệ.' }
+  const { timeSig, key } = data
+  if (!isScoreTimeSig(timeSig)) return { ok: false, error: 'Nhịp trang nhạc không hợp lệ.' }
+  if (!isKeySig(key)) return { ok: false, error: 'Giọng trang nhạc không hợp lệ.' }
+  const bpm = data.bpm
+  if (!isNum(bpm) || bpm < MIN_SCORE_BPM || bpm > MAX_SCORE_BPM) {
+    return { ok: false, error: 'Tốc độ trang nhạc không hợp lệ.' }
+  }
+  const cap = barCapacity(timeSig)
+  const pickup = data.pickupTicks
+  if (typeof pickup !== 'number' || !Number.isInteger(pickup) || pickup < 0 || pickup >= cap) {
+    return { ok: false, error: 'Ô lấy đà trang nhạc không hợp lệ.' }
+  }
+  const verses = data.verses
+  if (verses !== 1 && verses !== 2 && verses !== 3) {
+    return { ok: false, error: 'Số lời trang nhạc không hợp lệ.' }
+  }
+  const transpose = data.transpose
+  if (
+    typeof transpose !== 'number' ||
+    !Number.isInteger(transpose) ||
+    transpose < MIN_TRANSPOSE ||
+    transpose > MAX_TRANSPOSE
+  ) {
+    return { ok: false, error: 'Đổi giọng trang nhạc không hợp lệ.' }
+  }
+  const melody = data.melody
+  if (!isObject(melody) || !Array.isArray(melody.bars)) {
+    return { ok: false, error: 'Thiếu giai điệu trang nhạc.' }
+  }
+  const instrument = isMelodyInstrument(melody.instrument) ? melody.instrument : 'piano'
+  const rawBars = melody.bars as unknown[]
+  const barTotal = rawBars.length
+  const normalBars = barTotal - (pickup > 0 ? 1 : 0)
+  if (normalBars < 1 || normalBars > MAX_SCORE_BARS) {
+    return { ok: false, error: 'Số ô trang nhạc không hợp lệ.' }
+  }
+  const capOf = (i: number) => (pickup > 0 && i === 0 ? pickup : cap)
+  const parsedMelody = parseNoteBars(rawBars, barTotal, capOf, verses, key)
+  if (!parsedMelody.ok) return { ok: false, error: parsedMelody.error }
+
+  const seenTracks = new Set<string>()
+  const extraMelodies: MelodyTrack[] = []
+  if (data.extraMelodies !== undefined) {
+    if (!Array.isArray(data.extraMelodies) || data.extraMelodies.length > MAX_EXTRA_MELODIES) {
+      return { ok: false, error: 'Bè phụ trang nhạc không hợp lệ.' }
+    }
+    for (const raw of data.extraMelodies as unknown[]) {
+      if (!isObject(raw)) return { ok: false, error: 'Bè phụ trang nhạc không hợp lệ.' }
+      const id = raw.id
+      if (
+        typeof id !== 'string' ||
+        id === '' ||
+        id === 'melody' ||
+        id.length > 16 ||
+        seenTracks.has(id) ||
+        !isMelodyInstrument(raw.instrument) ||
+        !Array.isArray(raw.bars) ||
+        raw.bars.length !== barTotal
+      ) {
+        return { ok: false, error: 'Bè phụ trang nhạc không hợp lệ.' }
+      }
+      seenTracks.add(id)
+      const pe = parseNoteBars(raw.bars as unknown[], barTotal, capOf, verses, key)
+      if (!pe.ok) return { ok: false, error: pe.error }
+      extraMelodies.push({ id, instrument: raw.instrument, bars: pe.bars })
+    }
+  }
+
+  if (!Array.isArray(data.rhythm) || data.rhythm.length > MAX_RHYTHM_ROWS) {
+    return { ok: false, error: 'Hàng gõ trang nhạc không hợp lệ.' }
+  }
+  const rhythm: RhythmRow[] = []
+  for (const raw of data.rhythm as unknown[]) {
+    if (!isObject(raw)) return { ok: false, error: 'Hàng gõ trang nhạc không hợp lệ.' }
+    const id = raw.id
+    if (
+      typeof id !== 'string' ||
+      id === '' ||
+      id === 'melody' ||
+      id.length > 16 ||
+      seenTracks.has(id) ||
+      !isPercId(raw.instrument) ||
+      !Array.isArray(raw.bars) ||
+      raw.bars.length !== barTotal
+    ) {
+      return { ok: false, error: 'Hàng gõ trang nhạc không hợp lệ.' }
+    }
+    seenTracks.add(id)
+    const rowBars: RhythmHit[][] = []
+    for (let i = 0; i < barTotal; i++) {
+      const rawBar = (raw.bars as unknown[])[i]
+      if (!Array.isArray(rawBar)) return { ok: false, error: 'Hàng gõ trang nhạc không hợp lệ.' }
+      const hits: RhythmHit[] = []
+      let used = 0
+      for (const h of rawBar as unknown[]) {
+        if (!isObject(h) || !isScoreDuration(h.d)) {
+          return { ok: false, error: 'Nhịp gõ trang nhạc không hợp lệ.' }
+        }
+        used += h.d
+        const hit: RhythmHit = { d: h.d }
+        if (h.rest === true) hit.rest = true
+        if (h.syllable !== undefined) {
+          if (typeof h.syllable !== 'string' || h.syllable.length > MAX_SYLLABLE_LENGTH) {
+            return { ok: false, error: 'Nhịp gõ trang nhạc không hợp lệ.' }
+          }
+          hit.syllable = h.syllable
+        }
+        hits.push(hit)
+      }
+      if (used > capOf(i)) return { ok: false, error: 'Ô nhịp trang nhạc quá đầy.' }
+      rowBars.push(hits)
+    }
+    rhythm.push({ id, instrument: raw.instrument, bars: rowBars })
+  }
+
+  const vol = isObject(data.volumes) ? data.volumes : {}
+  const unit = (v: unknown) => (isNum(v) ? clamp(v, 0, 1) : DEFAULT_VOLUME)
+  const rowVols = isObject(vol.rows) ? vol.rows : {}
+  const rows: Record<string, number> = {}
+  for (const m of extraMelodies) rows[m.id] = unit(rowVols[m.id])
+  for (const r of rhythm) rows[r.id] = unit(rowVols[r.id])
+
+  if (typeof data.showLyrics !== 'boolean' || typeof data.showNoteNames !== 'boolean') {
+    return { ok: false, error: 'Cài đặt hiển thị trang nhạc không hợp lệ.' }
+  }
+
+  const page: MusicBookPage = {
+    id: data.id,
+    title: data.title.slice(0, MAX_BOOK_TITLE_LENGTH),
+    timeSig,
+    key,
+    bpm: Math.round(bpm),
+    pickupTicks: pickup,
+    verses,
+    melody: { instrument, bars: parsedMelody.bars },
+    extraMelodies,
+    rhythm,
+    transpose,
+    volumes: { melody: unit(vol.melody), rows },
+    showLyrics: data.showLyrics,
+    showNoteNames: data.showNoteNames,
+  }
+  if (typeof data.tempoWord === 'string' && data.tempoWord !== '') {
+    page.tempoWord = data.tempoWord.slice(0, 40)
+  }
+  if (data.showHandSigns !== undefined) {
+    if (typeof data.showHandSigns !== 'boolean') {
+      return { ok: false, error: 'Kí hiệu tay không hợp lệ.' }
+    }
+    page.showHandSigns = data.showHandSigns
+  }
+  if (data.showPercIcons !== undefined) {
+    if (typeof data.showPercIcons !== 'boolean') {
+      return { ok: false, error: 'Biểu tượng gõ không hợp lệ.' }
+    }
+    page.showPercIcons = data.showPercIcons
+  }
+  if (data.hideMelodyBadge !== undefined) {
+    if (typeof data.hideMelodyBadge !== 'boolean') {
+      return { ok: false, error: 'Trạng thái nhãn nhạc cụ không hợp lệ.' }
+    }
+    page.hideMelodyBadge = data.hideMelodyBadge
+  }
+  if (data.columnGrid !== undefined) {
+    if (!isColumnGrid(data.columnGrid)) return { ok: false, error: 'Lưới cột không hợp lệ.' }
+    page.columnGrid = data.columnGrid
+  }
+  if (data.lineBars !== undefined) {
+    const lb = parseLineBars(data.lineBars, normalBars)
+    if (!lb.ok) return { ok: false, error: lb.error }
+    page.lineBars = lb.lineBars
+  }
+  if (data.lineInstruments !== undefined) {
+    const li = parseLineInstruments(data.lineInstruments, MAX_SCORE_BARS)
+    if (!li.ok) return { ok: false, error: li.error }
+    page.lineInstruments = li.lineInstruments
+  }
+  return { ok: true, page }
+}
+
+function parseMusicPages(
+  raw: unknown,
+): { ok: true; musicPages: MusicBookPage[] } | { ok: false; error: string } {
+  if (!Array.isArray(raw) || raw.length > MAX_MUSIC_PAGES) {
+    return { ok: false, error: 'Danh sách trang nhạc không hợp lệ.' }
+  }
+  const seen = new Set<string>()
+  const out: MusicBookPage[] = []
+  for (const item of raw as unknown[]) {
+    if (!isObject(item)) return { ok: false, error: 'Trang nhạc không hợp lệ.' }
+    const res = parseSingleMusicBookPage(item, seen)
+    if (!res.ok) return { ok: false, error: res.error }
+    out.push(res.page)
+  }
+  return { ok: true, musicPages: out }
+}
+
 function parseNoteBars(
   rawBars: unknown[],
   barTotal: number,
@@ -937,6 +1238,60 @@ function parseV3ToV5(data: Record<string, unknown>, version: number): ScoreParse
     }
   }
 
+  let showHandSigns: boolean | undefined
+  let showPercIcons: boolean | undefined
+  let hideMelodyBadge: boolean | undefined
+  let lineBars: number[] | undefined
+  let lineInstruments: (MelodyInstrument | null)[] | undefined
+  let musicPages: MusicBookPage[] | undefined
+  let activeMusicPageId: string | undefined
+  if (version >= 6) {
+    if (data.showHandSigns !== undefined) {
+      if (typeof data.showHandSigns !== 'boolean') return fail('Kí hiệu tay không hợp lệ.')
+      showHandSigns = data.showHandSigns
+    }
+    if (data.showPercIcons !== undefined) {
+      if (typeof data.showPercIcons !== 'boolean') return fail('Biểu tượng gõ không hợp lệ.')
+      showPercIcons = data.showPercIcons
+    }
+    if (data.hideMelodyBadge !== undefined) {
+      if (typeof data.hideMelodyBadge !== 'boolean') {
+        return fail('Trạng thái nhãn nhạc cụ không hợp lệ.')
+      }
+      hideMelodyBadge = data.hideMelodyBadge
+    }
+    if (data.lineBars !== undefined) {
+      const lb = parseLineBars(data.lineBars, normalBars)
+      if (!lb.ok) return fail(lb.error)
+      lineBars = lb.lineBars
+    }
+    if (data.lineInstruments !== undefined) {
+      const li = parseLineInstruments(data.lineInstruments, MAX_SCORE_BARS)
+      if (!li.ok) return fail(li.error)
+      lineInstruments = li.lineInstruments
+    }
+    if (data.musicPages !== undefined) {
+      const mp = parseMusicPages(data.musicPages)
+      if (!mp.ok) return fail(mp.error)
+      // Ensure music page ids don't collide with art bookPages ids
+      for (const mPage of mp.musicPages) {
+        if (bookPages.some((ap) => ap.id === mPage.id)) {
+          return fail('Trùng mã trang trong vở.')
+        }
+      }
+      if (mp.musicPages.length > 0) {
+        musicPages = mp.musicPages
+      }
+    }
+    if (data.activeMusicPageId !== undefined) {
+      if (!isDecorId(data.activeMusicPageId)) return fail('Mã trang nhạc hiện tại không hợp lệ.')
+      if (musicPages && !musicPages.some((p) => p.id === data.activeMusicPageId)) {
+        return fail('Trang nhạc hiện tại không tồn tại trong vở.')
+      }
+      if (musicPages) activeMusicPageId = data.activeMusicPageId
+    }
+  }
+
   const title = data.title
   const score: Score = {
     version: SCORE_FORMAT_VERSION,
@@ -958,6 +1313,13 @@ function parseV3ToV5(data: Record<string, unknown>, version: number): ScoreParse
     bookPages,
   }
   if (columnGrid !== undefined) score.columnGrid = columnGrid
+  if (showHandSigns !== undefined) score.showHandSigns = showHandSigns
+  if (showPercIcons !== undefined) score.showPercIcons = showPercIcons
+  if (hideMelodyBadge !== undefined) score.hideMelodyBadge = hideMelodyBadge
+  if (lineBars !== undefined) score.lineBars = lineBars
+  if (lineInstruments !== undefined) score.lineInstruments = lineInstruments
+  if (musicPages !== undefined) score.musicPages = musicPages
+  if (activeMusicPageId !== undefined) score.activeMusicPageId = activeMusicPageId
   if (typeof data.tempoWord === 'string' && data.tempoWord !== '') {
     score.tempoWord = data.tempoWord.slice(0, 40)
   }

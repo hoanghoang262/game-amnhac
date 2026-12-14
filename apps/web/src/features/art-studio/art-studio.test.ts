@@ -179,7 +179,7 @@ describe('art-studio store & M7 UndoRevealTracker', () => {
     const emojiRe = /\p{Emoji_Presentation}|\uFE0F/u
     expect(ART_BRUSH_CATALOG).toHaveLength(4)
     expect(ART_SHAPE_CATALOG).toHaveLength(6)
-    expect(ART_STICKER_CATALOG).toHaveLength(12)
+    expect(ART_STICKER_CATALOG).toHaveLength(19)
     expect(ART_BACKDROP_CATALOG).toHaveLength(5)
     for (const item of [
       ...ART_BRUSH_CATALOG,

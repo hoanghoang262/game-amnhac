@@ -70,9 +70,9 @@ function invariants(s: Score) {
 }
 
 describe('presets (grades 1-5 unlocked)', () => {
-  it('new scores default to v5 with showLyrics=false, showNoteNames=true, meadow decor, bookPages=[]', () => {
+  it('new scores default to latest version with showLyrics=false, showNoteNames=true, meadow decor, bookPages=[]', () => {
     const a = newScoreFromPreset('lop1')
-    expect(a.version).toBe(5)
+    expect(a.version).toBe(6)
     expect(a.timeSig).toBe('2/4')
     expect(a.rhythm).toHaveLength(1)
     expect(a.showLyrics).toBe(false)

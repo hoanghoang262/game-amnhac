@@ -123,11 +123,12 @@ test.describe('V9 Golden Polish — Compose Non-Overlap & Airy Spacing Geometry'
           await expect(p.locator('.tbx-flyout')).toHaveCount(0)
         }
 
-        // Wait for systems, lane badges, phrase groups, bar triggers, beams & clefs
+        // Wait for systems, lane badges, phrase groups, per-line edge controls, beams & clefs
         const sysCount = await p.locator('.system').count()
         expect(sysCount).toBeGreaterThanOrEqual(2)
         await expect(p.locator('.sv-phrase-group')).toHaveCount(2)
-        await expect(p.locator('.sv-bar-num-btn')).toHaveCount(8)
+        await expect(p.locator('.sv-bar-num-btn')).toHaveCount(0)
+        await expect(p.locator('.sv-edge-bar-cluster')).toHaveCount(sysCount)
         await expect(p.locator('.sv-lane-badge')).toHaveCount(sysCount * 3)
 
         const metrics = await p.evaluate(() => {
@@ -196,29 +197,10 @@ test.describe('V9 Golden Polish — Compose Non-Overlap & Airy Spacing Geometry'
             }
           }
 
-          // B. Every .sv-phrase-group and neighboring .sv-bar-num-btn in same system has horizontal gap >= 12px
+          // B. Phrase pill groups present (Ô 1..8 clutter pills intentionally removed in V9.5)
           const phraseGroups = [...document.querySelectorAll<HTMLElement>('.sv-phrase-group')]
-          const barBtns = [...document.querySelectorAll<HTMLElement>('.sv-bar-num-btn')]
-          let minPhraseBarGap = Number.POSITIVE_INFINITY
-          for (const pg of phraseGroups) {
-            const sysIdx = pg.dataset.sysIndex
-            const pRect = pg.getBoundingClientRect()
-            const sysBars = barBtns
-              .filter((b) => b.dataset.sysIndex === sysIdx)
-              .map((b) => ({ el: b, r: b.getBoundingClientRect() }))
-              .filter(({ r }) => r.left >= pRect.left - 2)
-              .sort((a, b) => a.r.left - b.r.left)
-            const neighbor = sysBars[0]
-            if (neighbor) {
-              const gap = neighbor.r.left - pRect.right
-              minPhraseBarGap = Math.min(minPhraseBarGap, gap)
-              if (gap < 12) {
-                issues.push(`sys ${sysIdx} phrase->bar horizontal gap=${gap.toFixed(1)}px (< 12px)`)
-              }
-            }
-          }
 
-          // C. Every .sv-bar-num-btn / .sv-phrase-group bottom sits >= 6px ABOVE every .beam, .stem, and .clef in that system
+          // C. Every .sv-phrase-group bottom sits >= 6px ABOVE every .beam, .stem, and .clef in that system
           //    AND every lyric sits strictly inside primary melody .lane-band (bottom <= band.bottom - 3)
           //    AND every percussion syllable sits strictly inside its .rrow-band (bottom <= band.bottom - 3)
           const systems = [...document.querySelectorAll<SVGGElement>('.system')]
@@ -232,10 +214,7 @@ test.describe('V9 Golden Polish — Compose Non-Overlap & Airy Spacing Geometry'
           let syllableCount = 0
           for (const sysEl of systems) {
             const sysIdx = sysEl.dataset.system ?? '0'
-            const headerEls = [
-              ...phraseGroups.filter((el) => el.dataset.sysIndex === sysIdx),
-              ...barBtns.filter((el) => el.dataset.sysIndex === sysIdx),
-            ]
+            const headerEls = phraseGroups.filter((el) => el.dataset.sysIndex === sysIdx)
             const maxHeaderBottom = Math.max(
               ...headerEls.map((el) => el.getBoundingClientRect().bottom),
             )
@@ -399,7 +378,6 @@ test.describe('V9 Golden Polish — Compose Non-Overlap & Airy Spacing Geometry'
             maxBadgeBandBottomDelta,
             maxSeamGap,
             minRowGap,
-            minPhraseBarGap,
             minHeaderInkGap,
             minLyricBottomPad,
             minSyllableBottomPad,
@@ -435,7 +413,6 @@ test.describe('V9 Golden Polish — Compose Non-Overlap & Airy Spacing Geometry'
         expect(metrics.maxBadgeBandBottomDelta).toBeLessThanOrEqual(2)
         expect(metrics.maxSeamGap).toBeLessThanOrEqual(1.5)
         expect(metrics.minRowGap).toBeGreaterThanOrEqual(6)
-        expect(metrics.minPhraseBarGap).toBeGreaterThanOrEqual(12)
         expect(metrics.minHeaderInkGap).toBeGreaterThanOrEqual(6)
         expect(metrics.minLyricBottomPad).toBeGreaterThanOrEqual(3)
         expect(metrics.minSyllableBottomPad).toBeGreaterThanOrEqual(3)

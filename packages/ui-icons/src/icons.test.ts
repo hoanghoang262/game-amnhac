@@ -17,7 +17,7 @@ describe('ui-icons contract', () => {
       count('status'),
       count('tv'),
       count('instruments'),
-    ]).toEqual([27, 23, 8, 8, 10])
+    ]).toEqual([27, 23, 8, 8, 11])
   })
 
   it('uses the compact drawing at 24px and the full one at 48px', () => {

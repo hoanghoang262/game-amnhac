@@ -29,21 +29,21 @@ export const METRICS: Partial<ScoreMetrics> = {
   bottomPad: G * 2.4,
 }
 
-/** Tall, joyful, airy metrics for V9 scrollable notebook mode (spacious clef/timeSig/note breathing, phrase cards, unobstructed header shelf, crisp solfège pills, generous percussion spacing). */
+/** Clean textbook proportions for V9.5 scrollable notebook mode (uncluttered header shelf, crisp solfège pills + Kodály hand signs, mini percussion icons below beats). */
 export const SCROLL_METRICS: Partial<ScoreMetrics> = {
   sidePad: G * 3.3,
   clefW: G * 3.65,
   sigW: G * 2.5,
-  barPad: G * 1.65,
-  minCol: G * 2.3,
-  topPad: G * 3.65,
-  bottomPad: G * 2.95,
+  barPad: G * 1.88,
+  minCol: G * 2.25,
+  topPad: G * 3.35,
+  bottomPad: G * 2.85,
   lyricLaneH: G * 1.45,
   lyricFontPx: G * 1.05,
-  rhythmRowH: G * 5.8,
-  rhythmStemLen: G * 2.35,
-  syllableFontPx: G * 0.82,
-  systemGap: G * 2.5,
+  rhythmRowH: G * 6.3,
+  rhythmStemLen: G * 2.3,
+  syllableFontPx: G * 0.8,
+  systemGap: G * 1.85,
 }
 
 export type ZoomPreset = 'fit' | 'medium' | 'large'
@@ -211,35 +211,34 @@ export function fitScrollableScore(
     zoom === 'fit'
       ? 0.72
       : zoom === 'large'
-        ? 1.12
+        ? 1.08
         : isEnsemble
           ? xwide
+            ? 0.9
+            : wide
+              ? 0.84
+              : medium
+                ? 0.78
+                : 0.67
+          : xwide
             ? 0.94
             : wide
-              ? 0.86
+              ? 0.88
               : medium
                 ? 0.8
                 : 0.67
-          : xwide
-            ? 1.04
-            : wide
-              ? 0.94
-              : medium
-                ? 0.82
-                : 0.67
 
-  // Fixed-pixel HTML phrase/bar header pills (22px tall at +6px) need >= 37px/s virtual clearance
-  // above the highest upward eighth-note beams (topY - 47) so even dense shrunk rows never collide!
+  // Fixed-pixel HTML phrase pill (22px tall at +7px) needs >= 36px/s virtual clearance
+  // above the highest upward eighth-note beams (topY - 47) so even dense shrunk rows never collide.
+  const baseBottomPad = score.showNoteNames ? G * 2.85 : G * 2.05
   const metricsFor = (scale: number): Partial<ScoreMetrics> => ({
     ...SCROLL_METRICS,
-    topPad: Math.max(G * 3.65, 47 + 37 / Math.max(0.45, scale)),
-    // Keep extra bottom room when solfège pills sit cleanly below downward stems & C4 ledgers;
-    // scoreLayout's applyPitchExtentPads uses max(callerBottomPad, inkNeed) so low notes expand automatically.
-    bottomPad: score.showNoteNames ? G * 2.95 : G * 2.15,
+    topPad: Math.max(G * 3.35, 47 + 36 / Math.max(0.45, scale)),
+    bottomPad: score.showHandSigns ? baseBottomPad + G * 2.15 : baseBottomPad,
   })
 
-  // V9 Master Column Grid: align vertical barlines to 0.00px across all systems (default 4 columns, or 3).
   const cols = score.columnGrid ?? 4
+  const customLines = score.lineBars && score.lineBars.length > 0 ? score.lineBars : null
 
   const run = (s: number) =>
     layoutScore(score, {
@@ -257,9 +256,17 @@ export function fitScrollableScore(
   let s = targetScale
   let layout = run(s)
 
-  const isFullLine = (l: ScoreLayout) =>
-    l.systems.length <= 1 ||
-    l.systems.slice(0, -1).every((sy) => sy.bars.filter((b) => !b.isPickup).length >= cols)
+  const isFullLine = (l: ScoreLayout) => {
+    if (customLines) {
+      return l.systems.every(
+        (sy, idx) => sy.bars.filter((b) => !b.isPickup).length >= (customLines[idx] ?? 1),
+      )
+    }
+    return (
+      l.systems.length <= 1 ||
+      l.systems.slice(0, -1).every((sy) => sy.bars.filter((b) => !b.isPickup).length >= cols)
+    )
+  }
 
   if (!isFullLine(layout)) {
     for (const k of [0.92, 0.84, 0.76, 0.68]) {

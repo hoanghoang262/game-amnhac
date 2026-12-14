@@ -9,6 +9,7 @@ export {
   setPitch,
   setSolfege,
   setValue,
+  toggleNoteAccidental,
   toggleTieSelected,
 } from './edit'
 export { NoteHandle } from './NoteHandle'

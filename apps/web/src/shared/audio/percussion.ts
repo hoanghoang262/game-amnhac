@@ -9,6 +9,7 @@ export const PERC_IDS = [
   'song-loan',
   'triangle',
   'tambourine',
+  'maracas',
   'vo-tay',
   'giam-chan',
 ] as const
@@ -144,12 +145,18 @@ const VOICES: Record<PercId, Hit> = {
     }
     noise(c, o, t, 'highpass', 6000, 0.7, 0.085 * v, 0.02)
   },
-  // Tambourine: jingles (high noise, a quick double shake) over a tiny skin thud.
+  // Tambourine (Tem-bơ-rin): jingles (high noise, a quick double shake) over a tiny skin thud.
   tambourine: (c, o, t, v) => {
     noise(c, o, t, 'highpass', 6500, 0.8, 0.42 * v, 0.2)
     noise(c, o, t + 0.035, 'highpass', 7500, 0.8, 0.3 * v, 0.14)
     noise(c, o, t, 'bandpass', 9500, 5, 0.22 * v, 0.28)
     tone(c, o, t, 'sine', 260, 180, 0.2 * v, 0.07)
+  },
+  // Ma-ra-cát (Maracas): crisp twin bead-shaker swish ("xắc-xắc") with woody gourd resonance.
+  maracas: (c, o, t, v) => {
+    noise(c, o, t, 'bandpass', 5200, 1.9, 0.48 * v, 0.075)
+    noise(c, o, t + 0.018, 'highpass', 7200, 1.1, 0.36 * v, 0.095)
+    tone(c, o, t, 'triangle', 920, 680, 0.12 * v, 0.04)
   },
   // Vỗ tay: hand clap, three fast noise bursts then a short tail.
   'vo-tay': (c, o, t, v) => {

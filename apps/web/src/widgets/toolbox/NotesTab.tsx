@@ -1,5 +1,5 @@
 import type { AccidentalKind, KeySig } from '@vonhac/contracts'
-import { setKey, setNoteAccidentalOnTrack, setShowNoteNames } from '@vonhac/core'
+import { setKey, setNoteAccidentalOnTrack, setShowHandSigns, setShowNoteNames } from '@vonhac/core'
 import { type PointerEvent as ReactPointerEvent, useState } from 'react'
 import { apply, commit, getEditor, setEraseMode, setTool, useEditor } from '@/entities/score'
 import { setDecorTool } from '@/features/canvas-decor'
@@ -195,7 +195,7 @@ export function NotesTab() {
 
   const startModifierPress = (
     e: ReactPointerEvent<HTMLButtonElement>,
-    kind: Extract<DragKind, { kind: 'modifier' }>,
+    kind: Extract<DragKind, { kind: 'modifier' | 'accidental' }>,
     label: string,
     onTap: () => void,
   ) => {
@@ -273,6 +273,7 @@ export function NotesTab() {
                     aria-label={card.ariaName}
                     title={`Kéo vào khuông hoặc bấm để chọn ${card.ariaName}`}
                     className="nt-card nt-card-tall value-chip"
+                    data-note-base={card.base}
                     data-active={active ? 'true' : undefined}
                     onPointerDown={(e) => startValuePress(e, card.base, false, label)}
                     onKeyDown={(e) => {
@@ -304,6 +305,7 @@ export function NotesTab() {
                     aria-label={card.ariaName}
                     title={`Kéo vào khuông hoặc bấm để chọn ${card.ariaName}`}
                     className="nt-card nt-card-wide value-chip"
+                    data-note-base={card.base}
                     data-active={active ? 'true' : undefined}
                     onPointerDown={(e) => startValuePress(e, card.base, false, label)}
                     onKeyDown={(e) => {
@@ -456,9 +458,9 @@ export function NotesTab() {
           </div>
         </section>
 
-        {/* Compact Note Accidental Modifier Row (♯ / ♭ / ♮) for selected note */}
-        <section className="jigsaw-section" aria-label="Dấu hóa cho nốt đang chọn">
-          <span className="jigsaw-sec-label">DẤU HÓA NỐT (♯ · ♭ · ♮)</span>
+        {/* Draggable & Tappable Note Accidental Modifier Row (♯ / ♭ / ♮) */}
+        <section className="jigsaw-section" aria-label="Dấu hóa cho nốt">
+          <span className="jigsaw-sec-label">DẤU HÓA NỐT (KÉO THẢ ♯ · ♭ · ♮)</span>
           <div className="nt-acc-row" role="group" aria-label="Đặt dấu hóa nốt">
             {NOTE_ACCIDENTALS.map((a) => {
               const active = selNote !== null && selNote.p !== null && selNote.acc === a.kind
@@ -467,11 +469,25 @@ export function NotesTab() {
                   key={a.kind}
                   type="button"
                   className="nt-acc-btn"
+                  data-acc-kind={a.kind}
                   aria-label={`Dấu ${a.label.toLowerCase()} (${a.glyph})`}
                   aria-pressed={active}
                   data-active={active ? 'true' : undefined}
-                  title={`Bấm để đặt hoặc bỏ dấu ${a.label.toLowerCase()} cho nốt đang chọn`}
-                  onClick={() => handleToggleAccidental(a.kind)}
+                  title={`Kéo thả trực tiếp vào nốt trên khuông hoặc bấm để đặt dấu ${a.label.toLowerCase()}`}
+                  onPointerDown={(e) =>
+                    startModifierPress(
+                      e,
+                      { kind: 'accidental', accidental: a.kind },
+                      `${a.glyph} ${a.label}`,
+                      () => handleToggleAccidental(a.kind),
+                    )
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      handleToggleAccidental(a.kind)
+                    }
+                  }}
                 >
                   <span className="nt-acc-glyph" aria-hidden="true">
                     {a.glyph}
@@ -532,8 +548,22 @@ export function NotesTab() {
         </section>
       </div>
 
-      {/* Pinned Bottom Tên Đô Rê Mi toggle */}
+      {/* Pinned Bottom SGK Teaching Toggles: Kí hiệu bàn tay & Tên Đô Rê Mi */}
       <div className="nt-footer-pin">
+        <button
+          type="button"
+          className="jigsaw-solfege-row"
+          role="switch"
+          aria-checked={Boolean(score.showHandSigns)}
+          onClick={() => commit(setShowHandSigns(getEditor().score, !score.showHandSigns))}
+        >
+          <span className="jigsaw-solfege-label">Kí hiệu bàn tay</span>
+          <span className="jigsaw-solfege-pill" data-on={score.showHandSigns ? 'true' : 'false'}>
+            <span className="jigsaw-solfege-state">{score.showHandSigns ? 'BẬT' : 'TẮT'}</span>
+            <span className="jigsaw-solfege-knob" aria-hidden="true" />
+          </span>
+        </button>
+
         <button
           type="button"
           className="jigsaw-solfege-row"

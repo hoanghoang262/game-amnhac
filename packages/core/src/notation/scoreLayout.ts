@@ -820,15 +820,50 @@ export function layoutScore(score: Score, opts: ScoreLayoutOptions): ScoreLayout
   )
   const need = (b: number) => m.barPad * 2 + (cols[b] as BarColumns).natural
 
-  // Pack bars: either Master Column Grid (`masterColumns: 3 | 4`, A4) or legacy greedy packing.
+  // Pack bars: explicit per-line `score.lineBars` (in scrollable sheet mode), Master Column Grid (`masterColumns`), or legacy greedy packing.
   const groups: number[][] = []
   const masterCols = opts.masterColumns
+  const customLineBars =
+    continuous && Array.isArray(score.lineBars) && score.lineBars.length > 0 ? score.lineBars : null
   let gridHeader0End = 0
   let gridStartX = 0
   let gridPickupW = 0
   let gridColW = 0
+  let gridRawAvail = 0
 
-  if (masterCols !== undefined) {
+  if (customLineBars !== null) {
+    gridHeader0End = m.sidePad + headerWidth(score, m, true, hidden)
+    gridPickupW = pickup > 0 ? Math.max(need(0), m.barPad * 2 + m.minCol) : 0
+    gridStartX = gridHeader0End + gridPickupW
+    gridRawAvail = Math.max(m.minCol, opts.width - gridStartX - m.sidePad - m.endPad)
+    const baseCols = masterCols ?? 4
+    let maxBarNeed = m.barPad * 2 + m.minCol
+    for (let b = pickup ? 1 : 0; b < total; b++) {
+      maxBarNeed = Math.max(maxBarNeed, need(b))
+    }
+    gridColW = Math.max(gridRawAvail / baseCols, maxBarNeed)
+    let cursor = pickup ? 1 : 0
+    customLineBars.forEach((lineCount, li) => {
+      if (cursor >= total && groups.length > 0) return
+      const g: number[] = []
+      if (li === 0 && pickup) g.push(0)
+      let normal = 0
+      while (cursor < total && normal < lineCount) {
+        g.push(cursor++)
+        normal++
+      }
+      if (g.length > 0) groups.push(g)
+    })
+    while (cursor < total) {
+      const g: number[] = []
+      let normal = 0
+      while (cursor < total && normal < baseCols) {
+        g.push(cursor++)
+        normal++
+      }
+      groups.push(g)
+    }
+  } else if (masterCols !== undefined) {
     gridHeader0End = m.sidePad + headerWidth(score, m, true, hidden)
     gridPickupW = pickup > 0 ? Math.max(need(0), m.barPad * 2 + m.minCol) : 0
     gridStartX = gridHeader0End + gridPickupW
@@ -906,13 +941,27 @@ export function layoutScore(score: Score, opts: ScoreLayoutOptions): ScoreLayout
     const keyW = glyphs.length * m.keyAccW
     const sigX = first ? keyX + keyW + (keyW > 0 ? m.keyAccW * 0.5 : 0) : null
     const startX =
-      masterCols !== undefined
+      customLineBars !== null || masterCols !== undefined
         ? first
           ? gridHeader0End
           : gridStartX
         : m.sidePad + headerWidth(score, m, first, hidden)
     let barWidths: number[]
-    if (masterCols !== undefined) {
+    if (customLineBars !== null) {
+      const normalInSys = Math.max(1, g.filter((b) => !(pickup && b === 0)).length)
+      const baseCols = masterCols ?? 4
+      if (normalInSys <= baseCols) {
+        barWidths = g.map((b) => (pickup && b === 0 ? gridPickupW : gridColW))
+      } else {
+        // Dense multi-bar line (5..8 bars on this line): subdivide `gridRawAvail` cleanly on this single line
+        let lineMaxNeed = m.barPad * 2 + m.minCol
+        for (const b of g) {
+          if (!(pickup && b === 0)) lineMaxNeed = Math.max(lineMaxNeed, need(b))
+        }
+        const colW = Math.max(gridRawAvail / normalInSys, lineMaxNeed)
+        barWidths = g.map((b) => (pickup && b === 0 ? gridPickupW : colW))
+      }
+    } else if (masterCols !== undefined) {
       barWidths = g.map((b) => (pickup && b === 0 ? gridPickupW : gridColW))
     } else {
       const barsAvail = opts.width - startX - m.sidePad - m.endPad
@@ -1067,6 +1116,9 @@ export function layoutScore(score: Score, opts: ScoreLayoutOptions): ScoreLayout
       x += width
     })
     sys.staff.right = x
+    if (customLineBars !== null) {
+      widthNeeded = Math.max(widthNeeded, x + m.sidePad + m.endPad)
+    }
     for (const em of sys.extraMelodies) {
       em.staff.right = x
       em.bars = sys.bars
@@ -1085,7 +1137,7 @@ export function layoutScore(score: Score, opts: ScoreLayoutOptions): ScoreLayout
   // so downward stems/beams never collide with solfège above OR lyrics/next-staves/bar-numbers below.
   let finalSysH = sysH
   if (!hidden) {
-    const solfRoom = m.gap * 0.45
+    const solfRoom = score.showHandSigns ? m.gap * 2.55 : m.gap * 0.45
     let maxPrimExtra = 0
     const maxEmExtra = visibleExtraTracks.map(() => 0)
     for (const sys of systems) {
