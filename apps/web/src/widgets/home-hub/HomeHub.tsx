@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { ART } from '@/shared/assets/art'
 import charDrum from '@/shared/assets/brand/char-drum.webp'
 import charMaracas from '@/shared/assets/brand/char-maracas.webp'
 import charTambourine from '@/shared/assets/brand/char-tambourine.webp'
@@ -991,11 +992,26 @@ export function HomeHub({
         sec.style.setProperty('--hh-sec-p', localP.toFixed(4))
       }
 
-      // Snap exact top/bottom edges so active indicator never lags on fast jumps
+      // Keep activeSection in sync on fast jumps / programmatic scroll
       if (scrollTop <= 4) {
         setActiveSection(0)
       } else if (container.scrollHeight - vh > 10 && scrollTop >= maxScroll - 4) {
         setActiveSection(2)
+      } else {
+        const viewMid = scrollTop + vh * 0.5
+        let nearest: 0 | 1 | 2 = 0
+        let bestDist = Number.POSITIVE_INFINITY
+        for (let i = 0; i < secEls.length; i++) {
+          const sec = secEls[i]
+          if (!sec) continue
+          const secMid = sec.offsetTop + sec.offsetHeight * 0.5
+          const dist = Math.abs(secMid - viewMid)
+          if (dist < bestDist) {
+            bestDist = dist
+            nearest = i as 0 | 1 | 2
+          }
+        }
+        setActiveSection(nearest)
       }
     }
 
@@ -1045,10 +1061,8 @@ export function HomeHub({
           if (idx < 0 || idx > 2) continue
           const typedIdx = idx as 0 | 1 | 2
           ratiosRef.current[typedIdx] = entry.isIntersecting ? entry.intersectionRatio : 0
-          if (entry.isIntersecting && entry.intersectionRatio >= 0.14) {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.08) {
             updates.push({ idx: typedIdx, visible: true })
-          } else if (!entry.isIntersecting || entry.intersectionRatio === 0) {
-            updates.push({ idx: typedIdx, visible: false })
           }
         }
 
@@ -1237,8 +1251,55 @@ export function HomeHub({
         data-active={activeSection === 0 ? 'true' : 'false'}
         aria-label="Sân khấu Chào mừng"
       >
-        {/* Drifting sunny storybook clouds & bobbing background notes with scroll parallax */}
+        {/* Softly feathered watercolour meadow horizon (static GPU-composited layer) */}
+        <div className="hh-horizon hh-hero-horizon" aria-hidden="true" />
+
+        {/* Drifting sunny storybook clouds, watercolour sky stickers & bobbing notes with scroll parallax */}
         <div className="hh-sky-decor" aria-hidden="true">
+          <span
+            className="hh-px hh-wc-pos-sun"
+            style={{ '--px-y': '-58px', '--px-x': '-14px' } as React.CSSProperties}
+          >
+            <img
+              src={ART.stickers.sun}
+              alt=""
+              className="hh-wc-sticker hh-wc-sun"
+              draggable={false}
+            />
+          </span>
+          <span
+            className="hh-px hh-wc-pos-rainbow"
+            style={{ '--px-y': '-48px', '--px-x': '16px' } as React.CSSProperties}
+          >
+            <img
+              src={ART.stickers.rainbow}
+              alt=""
+              className="hh-wc-sticker hh-wc-rainbow"
+              draggable={false}
+            />
+          </span>
+          <span
+            className="hh-px hh-wc-pos-butterfly"
+            style={{ '--px-y': '42px', '--px-x': '-14px' } as React.CSSProperties}
+          >
+            <img
+              src={ART.stickers.butterfly}
+              alt=""
+              className="hh-wc-sticker hh-wc-butterfly"
+              draggable={false}
+            />
+          </span>
+          <span
+            className="hh-px hh-wc-pos-bird"
+            style={{ '--px-y': '46px', '--px-x': '14px' } as React.CSSProperties}
+          >
+            <img
+              src={ART.stickers.bird}
+              alt=""
+              className="hh-wc-sticker hh-wc-bird"
+              draggable={false}
+            />
+          </span>
           <span
             className="hh-px hh-cloud-pos-1"
             style={{ '--px-y': '-68px', '--px-x': '-18px' } as React.CSSProperties}
@@ -1536,8 +1597,67 @@ export function HomeHub({
         data-active={activeSection === 1 ? 'true' : 'false'}
         aria-label="Sáng tác Trang trắng và Tự kéo ghép"
       >
-        {/* Subtle scroll-parallax musical accents for Section 2 */}
+        {/* Flowing translucent musical staff ribbons & watercolour studio margin accents */}
         <div className="hh-sky-decor" aria-hidden="true">
+          <svg
+            className="hh-sec2-ribbons"
+            viewBox="0 0 1440 820"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            focusable="false"
+          >
+            {[0, 14, 28, 42, 56].map((dy) => (
+              <path
+                key={dy}
+                d={`M-60 ${620 + dy} C 260 ${440 + dy}, 540 ${700 + dy}, 860 ${430 + dy} C 1100 ${230 + dy}, 1290 ${340 + dy}, 1500 ${170 + dy}`}
+                fill="none"
+                stroke={dy === 28 ? '#0ea5e9' : '#d99b26'}
+                strokeWidth={dy === 28 ? '1.8' : '1.4'}
+                strokeDasharray={dy % 28 === 0 ? 'none' : '6 8'}
+                opacity={dy === 28 ? '0.24' : '0.2'}
+              />
+            ))}
+            {[0, 12, 24].map((dy) => (
+              <path
+                key={`top-${dy}`}
+                d={`M-40 ${160 + dy} C 300 ${60 + dy}, 640 ${230 + dy}, 1020 ${90 + dy} C 1220 ${20 + dy}, 1360 ${80 + dy}, 1480 ${50 + dy}`}
+                fill="none"
+                stroke="#10b981"
+                strokeWidth="1.35"
+                strokeDasharray="5 9"
+                opacity="0.18"
+              />
+            ))}
+          </svg>
+          <img
+            src={ART.corners.tl}
+            alt=""
+            className="hh-wc-corner hh-sec2-corner-tl"
+            draggable={false}
+          />
+          <img
+            src={ART.corners.br}
+            alt=""
+            className="hh-wc-corner hh-sec2-corner-br"
+            draggable={false}
+          />
+          <span
+            className="hh-px hh-wc-pos-sec2-wand"
+            style={{ '--px-y': '-54px', '--px-x': '16px' } as React.CSSProperties}
+          >
+            <img src={ART.wand} alt="" className="hh-wc-sticker hh-wc-wand" draggable={false} />
+          </span>
+          <span
+            className="hh-px hh-wc-pos-sec2-notes"
+            style={{ '--px-y': '48px', '--px-x': '-14px' } as React.CSSProperties}
+          >
+            <img
+              src={ART.stickers.note}
+              alt=""
+              className="hh-wc-sticker hh-wc-notes"
+              draggable={false}
+            />
+          </span>
           <span
             className="hh-px hh-sec2-dec-1"
             style={{ '--px-y': '-74px', '--px-x': '-16px' } as React.CSSProperties}
@@ -1822,8 +1942,59 @@ export function HomeHub({
         data-active={activeSection === 2 ? 'true' : 'false'}
         aria-label="Không gian Nhạc cụ, Thư viện và Góc Nhạc Cụ Âm nhạc 4.0"
       >
-        {/* Subtle scroll-parallax musical accents for Section 3 */}
+        {/* Softly feathered golden-lavender twilight festival horizon (backdrop-dusk.webp) */}
+        <div className="hh-horizon hh-portals-horizon" aria-hidden="true" />
+
+        {/* Twinkling twilight stars & watercolour festival stickers with scroll parallax */}
         <div className="hh-sky-decor" aria-hidden="true">
+          <span
+            className="hh-px hh-wc-pos-sec3-star"
+            style={{ '--px-y': '-58px', '--px-x': '-16px' } as React.CSSProperties}
+          >
+            <img
+              src={ART.stickers.star}
+              alt=""
+              className="hh-wc-sticker hh-wc-star"
+              draggable={false}
+            />
+          </span>
+          <span
+            className="hh-px hh-wc-pos-sec3-notes"
+            style={{ '--px-y': '-52px', '--px-x': '16px' } as React.CSSProperties}
+          >
+            <img
+              src={ART.stickers.note}
+              alt=""
+              className="hh-wc-sticker hh-wc-notes-twilight"
+              draggable={false}
+            />
+          </span>
+          <span
+            className="hh-px hh-wc-pos-sec3-star-sm"
+            style={{ '--px-y': '44px', '--px-x': '-10px' } as React.CSSProperties}
+          >
+            <img
+              src={ART.stickers.star}
+              alt=""
+              className="hh-wc-sticker hh-wc-star-sm"
+              draggable={false}
+            />
+          </span>
+          <span className="hh-twinkle-star hh-twinkle-1">
+            <SparkleSvg color="#f59e0b" size={18} />
+          </span>
+          <span className="hh-twinkle-star hh-twinkle-2">
+            <SparkleSvg color="#8b5cf6" size={15} />
+          </span>
+          <span className="hh-twinkle-star hh-twinkle-3">
+            <SparkleSvg color="#fbbf24" size={20} />
+          </span>
+          <span className="hh-twinkle-star hh-twinkle-4">
+            <SparkleSvg color="#ec4899" size={14} />
+          </span>
+          <span className="hh-twinkle-star hh-twinkle-5">
+            <SparkleSvg color="#f59e0b" size={16} />
+          </span>
           <span
             className="hh-px hh-sec3-dec-1"
             style={{ '--px-y': '-66px', '--px-x': '-16px' } as React.CSSProperties}

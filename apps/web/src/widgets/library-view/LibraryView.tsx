@@ -12,6 +12,7 @@ import {
   openExample,
   openScore,
 } from '@/features/library'
+import { ART } from '@/shared/assets/art'
 import logo128 from '@/shared/assets/brand/logo-128.webp'
 import { audio, previewPerc } from '@/shared/audio'
 import { percMeta } from '@/shared/lib/bandMeta'
@@ -651,6 +652,102 @@ export function LibraryView({ onOpened }: LibraryViewProps) {
 
   return (
     <div className="lv-stage">
+      {/* Unobtrusive illustrated watercolour music-garden atmosphere (static/GPU-only, 100% offline) */}
+      <div className="lv-ambient-bg" aria-hidden="true">
+        <div className="lv-ambient-glow" />
+        <svg
+          className="lv-ambient-waves"
+          viewBox="0 0 1440 300"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path
+            d="M-30 96 C 220 26, 480 154, 760 88 C 1020 28, 1240 124, 1470 58"
+            fill="none"
+            stroke="#f59e0b"
+            strokeWidth="2.2"
+            strokeDasharray="6 9"
+            strokeLinecap="round"
+            opacity="0.34"
+          />
+          <path
+            d="M-30 118 C 220 48, 480 176, 760 110 C 1020 50, 1240 146, 1470 80"
+            fill="none"
+            stroke="#0ea5e9"
+            strokeWidth="1.9"
+            strokeDasharray="5 10"
+            strokeLinecap="round"
+            opacity="0.28"
+          />
+          <path
+            d="M-30 140 C 220 70, 480 198, 760 132 C 1020 72, 1240 168, 1470 102"
+            fill="none"
+            stroke="#10b981"
+            strokeWidth="1.7"
+            strokeDasharray="4 11"
+            strokeLinecap="round"
+            opacity="0.24"
+          />
+        </svg>
+
+        <img
+          src={ART.corners.tl}
+          alt=""
+          className="lv-ambient-corner lv-ambient-corner-tl"
+          draggable={false}
+        />
+        <img
+          src={ART.corners.tr}
+          alt=""
+          className="lv-ambient-corner lv-ambient-corner-tr"
+          draggable={false}
+        />
+        <img
+          src={ART.corners.bl}
+          alt=""
+          className="lv-ambient-corner lv-ambient-corner-bl"
+          draggable={false}
+        />
+        <img
+          src={ART.corners.br}
+          alt=""
+          className="lv-ambient-corner lv-ambient-corner-br"
+          draggable={false}
+        />
+
+        <img
+          src={ART.stickers.rainbow}
+          alt=""
+          className="lv-ambient-sticker lv-ambient-rainbow"
+          draggable={false}
+        />
+        <img
+          src={ART.stickers.sun}
+          alt=""
+          className="lv-ambient-sticker lv-ambient-sun"
+          draggable={false}
+        />
+        <img
+          src={ART.stickers.butterfly}
+          alt=""
+          className="lv-ambient-sticker lv-ambient-butterfly"
+          draggable={false}
+        />
+        <img
+          src={ART.stickers.bird}
+          alt=""
+          className="lv-ambient-sticker lv-ambient-bird"
+          draggable={false}
+        />
+        <img
+          src={ART.stickers.note}
+          alt=""
+          className="lv-ambient-sticker lv-ambient-notes"
+          draggable={false}
+        />
+      </div>
+
       <div className="lv-inner">
         <header className="lv-hero">
           <div className="lv-hero-decor" aria-hidden="true">

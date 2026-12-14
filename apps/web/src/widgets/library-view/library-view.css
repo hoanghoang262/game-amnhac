@@ -6,18 +6,143 @@
    ===================================================================== */
 
 .lv-stage {
+  position: relative;
   flex: 1;
   min-height: 0;
   width: 100%;
   height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 14px clamp(16px, 2.8vw, 30px) 40px;
+  padding: 14px clamp(16px, 2.8vw, 30px) 44px;
   box-sizing: border-box;
-  background: linear-gradient(180deg, #dcf3ff 0%, #eef9ff 26%, #fffaf0 66%, #f2f9ec 100%);
+  /* Translucent sunlit glaze letting the bundled watercolour meadow backdrop shine cleanly through */
+  background: linear-gradient(
+    180deg,
+    rgba(220, 244, 255, 0.22) 0%,
+    rgba(255, 252, 242, 0.12) 48%,
+    rgba(255, 248, 228, 0.08) 100%
+  );
+}
+
+/* ---------- ILLUSTRATED STORYBOOK MUSIC GARDEN AMBIENT LAYER ---------- */
+.lv-ambient-bg {
+  position: fixed;
+  inset: 66px 0 0 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+  transform: translateZ(0);
+}
+
+.lv-ambient-glow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 36%;
+  background:
+    radial-gradient(ellipse 72% 88% at 50% 108%, rgba(254, 240, 178, 0.34) 0%, transparent 72%),
+    linear-gradient(180deg, transparent 0%, rgba(235, 247, 214, 0.22) 100%);
+}
+
+.lv-ambient-waves {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 240px;
+  display: block;
+}
+
+.lv-ambient-corner {
+  position: absolute;
+  display: block;
+  height: auto;
+  user-select: none;
+  filter: drop-shadow(0 4px 10px rgba(72, 48, 16, 0.1));
+}
+
+.lv-ambient-corner-tl {
+  top: -6px;
+  left: -6px;
+  width: clamp(92px, 8.8vw, 132px);
+  opacity: 0.72;
+}
+
+.lv-ambient-corner-tr {
+  top: -6px;
+  right: -6px;
+  width: clamp(92px, 8.8vw, 132px);
+  opacity: 0.72;
+}
+
+.lv-ambient-corner-bl {
+  bottom: -6px;
+  left: -6px;
+  width: clamp(114px, 11vw, 162px);
+  opacity: 0.88;
+}
+
+.lv-ambient-corner-br {
+  bottom: -6px;
+  right: -6px;
+  width: clamp(114px, 11vw, 162px);
+  opacity: 0.88;
+}
+
+.lv-ambient-sticker {
+  position: absolute;
+  display: block;
+  height: auto;
+  user-select: none;
+  will-change: transform;
+  filter: drop-shadow(0 6px 12px rgba(72, 48, 16, 0.14));
+}
+
+.lv-ambient-rainbow {
+  top: 74px;
+  left: 10px;
+  width: 82px;
+  opacity: 0.86;
+  animation: lv-ambient-bob 7.4s ease-in-out infinite;
+}
+
+.lv-ambient-sun {
+  top: 62px;
+  right: 14px;
+  width: 68px;
+  opacity: 0.88;
+  animation: lv-ambient-sway 8.2s ease-in-out infinite;
+}
+
+.lv-ambient-butterfly {
+  top: 43%;
+  left: 16px;
+  width: 56px;
+  opacity: 0.88;
+  animation: lv-ambient-flutter 5.6s ease-in-out infinite;
+}
+
+.lv-ambient-bird {
+  top: 47%;
+  right: 12px;
+  width: 60px;
+  opacity: 0.88;
+  animation: lv-ambient-bob 6.8s ease-in-out 1.2s infinite;
+}
+
+.lv-ambient-notes {
+  bottom: 132px;
+  left: 18px;
+  width: 52px;
+  opacity: 0.84;
+  animation: lv-ambient-sway 6.4s ease-in-out 0.6s infinite;
 }
 
 .lv-inner {
+  position: relative;
+  z-index: 2;
   max-width: 1140px;
   margin: 0 auto;
   display: flex;
@@ -35,12 +160,17 @@
   gap: 12px 18px;
   padding: 14px 20px;
   border-radius: 24px;
-  background: linear-gradient(135deg, #fffef8 0%, #fff4d6 48%, #e8f7ff 100%);
-  border: 2px solid #ecd39c;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 254, 249, 0.96) 0%,
+    rgba(255, 244, 214, 0.95) 50%,
+    rgba(236, 248, 255, 0.95) 100%
+  );
+  border: 2px solid #e7ca8d;
   box-shadow:
     inset 0 2px 0 rgba(255, 255, 255, 0.96),
-    0 5px 0 #e2c484,
-    0 18px 34px -18px rgba(74, 48, 12, 0.28);
+    0 5px 0 #dec07c,
+    0 18px 34px -16px rgba(58, 38, 12, 0.34);
   overflow: hidden;
   box-sizing: border-box;
 }
@@ -291,12 +421,14 @@
   height: 36px;
   padding: 0 9px 0 13px;
   border-radius: 999px;
-  border: 1.5px solid #e3cfab;
-  background: rgba(255, 254, 249, 0.92);
+  border: 1.5px solid #e0ca9f;
+  background: rgba(255, 254, 250, 0.95);
   color: #594a3f;
   font: 800 0.85rem / 1 var(--font-display);
   cursor: pointer;
-  box-shadow: 0 2px 0 #e2cba1;
+  box-shadow:
+    0 2px 0 #dcc292,
+    0 6px 14px -10px rgba(48, 32, 12, 0.28);
   transition: transform 160ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
   will-change: transform;
 }
@@ -382,9 +514,17 @@
 }
 
 .lv-sec-head {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 9px;
+  width: fit-content;
+  padding: 5px 14px 5px 6px;
+  border-radius: 999px;
+  background: rgba(255, 254, 250, 0.9);
+  border: 1.5px solid rgba(230, 208, 166, 0.88);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 6px 14px -10px rgba(58, 38, 12, 0.28);
 }
 
 .lv-sec-dot {
@@ -466,12 +606,12 @@
   gap: 0;
   padding: 0;
   border-radius: 22px;
-  background: linear-gradient(180deg, #ffffff 0%, #fffefb 100%);
+  background: rgba(255, 254, 251, 0.96);
   border: 2px solid var(--card-border);
   box-shadow:
     inset 0 2px 0 #ffffff,
     0 4px 0 var(--card-lip),
-    0 14px 26px -16px rgba(48, 32, 12, 0.28);
+    0 16px 28px -15px rgba(48, 32, 12, 0.34);
   overflow: hidden;
   text-align: left;
   cursor: default;
@@ -879,12 +1019,14 @@
   min-height: 188px;
   padding: 16px;
   border-radius: 22px;
-  border: 2.5px dashed #e2b55d;
-  background: linear-gradient(135deg, rgba(255, 254, 248, 0.94) 0%, rgba(254, 245, 219, 0.9) 100%);
+  border: 2.5px dashed #dfae52;
+  background: linear-gradient(135deg, rgba(255, 254, 250, 0.96) 0%, rgba(254, 245, 220, 0.94) 100%);
   color: #78350f;
   text-align: center;
   cursor: pointer;
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.86);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.92),
+    0 12px 24px -16px rgba(72, 46, 12, 0.26);
   transition: transform 200ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
   will-change: transform;
   box-sizing: border-box;
@@ -999,9 +1141,54 @@
   }
 }
 
-/* ---------- HIGH CONTRAST ACCESSIBILITY ---------- */
+@keyframes lv-ambient-bob {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-2deg);
+  }
+  50% {
+    transform: translate3d(0, -8px, 0) rotate(2.5deg);
+  }
+}
+
+@keyframes lv-ambient-sway {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-4deg);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0) rotate(4deg);
+  }
+}
+
+@keyframes lv-ambient-flutter {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-6deg) scale(1);
+  }
+  50% {
+    transform: translate3d(4px, -9px, 0) rotate(6deg) scale(1.05);
+  }
+}
+
+/* ---------- HIGH CONTRAST & MINIMAL THEME ACCESSIBILITY ---------- */
+[data-theme="minimal"] .lv-stage {
+  background: transparent;
+}
+
+[data-theme="minimal"] .lv-ambient-bg,
+[data-contrast="high"] .lv-ambient-bg {
+  display: none;
+}
+
 [data-contrast="high"] .lv-stage {
   background: #ebebeb;
+}
+
+[data-contrast="high"] .lv-sec-head {
+  background: #ffffff;
+  border-color: #000000;
+  box-shadow: none;
 }
 
 [data-contrast="high"] .lv-stage .lv-hero,
@@ -1040,7 +1227,16 @@
 }
 
 /* ---------- RESPONSIVE ---------- */
+@media (max-width: 1260px) {
+  .lv-ambient-sticker {
+    display: none;
+  }
+}
+
 @media (max-width: 720px) {
+  .lv-ambient-bg {
+    display: none;
+  }
   .lv-stage .lv-hero {
     padding: 14px 16px;
   }
@@ -1065,6 +1261,7 @@
     transition: none;
   }
   .lv-hero-float,
+  .lv-ambient-sticker,
   .lv-wave-bar,
   .lv-contour[data-playing="true"] .lv-contour-dot {
     animation: none;

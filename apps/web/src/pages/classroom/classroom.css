@@ -1,8 +1,15 @@
 /* V8 Vibrant Elementary Shell Overrides & 66px TopBar Sync (loaded before studio.css, so use high specificity) */
 
 .classroom-app.studio-app {
-  /* Soft harmonious sunny pastel sky-to-cream storybook canvas (no clashing grass seam!) */
-  --bg-canvas: linear-gradient(180deg, #d7f0ff 0%, #ecf8ff 34%, #fff9ec 74%, #f1f8e9 100%);
+  /* Vivid sunlit watercolour meadow storybook world (bundled offline backdrop-meadow.webp) */
+  --bg-canvas:
+    linear-gradient(
+      180deg,
+      rgba(212, 241, 255, 0.22) 0%,
+      rgba(255, 252, 242, 0.08) 52%,
+      rgba(255, 250, 236, 0.06) 100%
+    ),
+    var(--art-backdrop) center bottom / cover no-repeat;
   --paper: var(--v8-sheet-white, #fffefb);
   --paper-edge: #e2cfa9;
   --paper-border: #dfcaa1;
@@ -32,6 +39,17 @@
   --row-band: #fbf6eb;
   --band-barline: #c9b79c;
   --sidebar-w: 72px;
+}
+
+.classroom-app.studio-app[data-theme="festival"] {
+  --bg-canvas:
+    linear-gradient(
+      180deg,
+      rgba(255, 238, 214, 0.14) 0%,
+      rgba(254, 226, 212, 0.08) 54%,
+      rgba(255, 244, 224, 0.06) 100%
+    ),
+    var(--art-backdrop-dusk) center bottom / cover no-repeat;
 }
 
 .classroom-app.studio-app[data-theme="minimal"] {
@@ -68,6 +86,7 @@
 
 .classroom-app.studio-app .studio-shell::before {
   filter: none;
+  will-change: transform;
 }
 
 .classroom-app.studio-app .studio-workspace,
