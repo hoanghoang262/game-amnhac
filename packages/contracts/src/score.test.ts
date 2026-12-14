@@ -690,19 +690,35 @@ describe('V9 contracts: M1 parse-safety, M2 pitch constants, M3 bookPages quota,
     }
   })
 
-  it('rests forbid acc, tie, and lyric in parseStoredScore', () => {
-    const mk = (note: Record<string, unknown>) => {
+  it('rests reject tie while silently stripping acc and lyric (W1-F1 backward load safety)', () => {
+    const mk = (note: Record<string, unknown>, version = 5) => {
       const c = JSON.parse(JSON.stringify(toStoredScore(score())))
+      c.version = version
       c.pickupTicks = 0
       c.rhythm = []
       c.volumes.rows = {}
       c.melody.bars = [[note]]
-      return parseStoredScore(c).ok
+      if (version < 5) delete c.bookPages
+      return parseStoredScore(c)
     }
-    expect(mk({ p: null, d: 4 })).toBe(true)
-    expect(mk({ p: null, d: 4, acc: 'sharp' })).toBe(false)
-    expect(mk({ p: null, d: 4, tie: true })).toBe(false)
-    expect(mk({ p: null, d: 4, lyric: ['la'] })).toBe(false)
+    expect(mk({ p: null, d: 4 }).ok).toBe(true)
+    expect(mk({ p: null, d: 4, tie: true }).ok).toBe(false)
+
+    const withAcc = mk({ p: null, d: 4, acc: 'sharp' })
+    expect(withAcc.ok).toBe(true)
+    if (withAcc.ok) expect(withAcc.score.melody.bars[0]).toEqual([{ p: null, d: 4 }])
+
+    const withLyric = mk({ p: null, d: 4, lyric: ['la'] })
+    expect(withLyric.ok).toBe(true)
+    if (withLyric.ok) expect(withLyric.score.melody.bars[0]).toEqual([{ p: null, d: 4 }])
+
+    // v4 stored file with a rest carrying a lyric still loads cleanly without vanishing from Thư viện
+    const v4RestLyric = mk({ p: null, d: 4, lyric: ['la'] }, 4)
+    expect(v4RestLyric.ok).toBe(true)
+    if (v4RestLyric.ok) {
+      expect(v4RestLyric.score.version).toBe(5)
+      expect(v4RestLyric.score.melody.bars[0]).toEqual([{ p: null, d: 4 }])
+    }
   })
 
   it('dropBrokenTies compares sounding pitch in key', () => {

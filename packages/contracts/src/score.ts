@@ -755,8 +755,8 @@ function parseNoteBars(
       if (p !== null && !isWrittenPitch(p)) return { ok: false, error: 'Cao độ nốt không hợp lệ.' }
       used += raw.d
       const note: ScoreNote = { p: p as number | null, d: raw.d }
-      if (raw.acc !== undefined) {
-        if (p === null || !isAccidentalKind(raw.acc)) {
+      if (raw.acc !== undefined && p !== null) {
+        if (!isAccidentalKind(raw.acc)) {
           return { ok: false, error: 'Dấu hóa không hợp lệ.' }
         }
         note.acc = raw.acc
@@ -765,8 +765,7 @@ function parseNoteBars(
         if (p === null) return { ok: false, error: 'Dấu nối không hợp lệ.' }
         note.tie = true
       }
-      if (raw.lyric !== undefined) {
-        if (p === null) return { ok: false, error: 'Lời bài hát không hợp lệ.' }
+      if (raw.lyric !== undefined && p !== null) {
         const ly = raw.lyric
         if (!Array.isArray(ly) || ly.length > verses) {
           return { ok: false, error: 'Lời bài hát không hợp lệ.' }
