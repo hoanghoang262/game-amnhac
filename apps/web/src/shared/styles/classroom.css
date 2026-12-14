@@ -416,6 +416,59 @@ body:has(.classroom-app) {
   flex-direction: column;
   gap: 8px;
 }
+.classroom-app .verse-paste-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px;
+  border-radius: 12px;
+  background: #f0f9ff;
+  border: 1.5px solid #bae6fd;
+}
+.classroom-app .verse-paste-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 9px;
+  border: 1.5px solid #93c5fd;
+  border-radius: 9px;
+  background: #ffffff;
+  color: var(--ink);
+  font: 600 0.8rem / 1.3 var(--font-body);
+  outline: none;
+}
+.classroom-app .verse-paste-input:focus {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.16);
+}
+.classroom-app .verse-paste-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+}
+.classroom-app .verse-paste-select {
+  height: 28px;
+  padding: 0 6px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--ink);
+  font: 700 0.74rem var(--font-display);
+}
+.classroom-app .verse-paste-btn {
+  height: 28px;
+  padding: 0 10px;
+  border: 1.5px solid #0284c7;
+  border-radius: 8px;
+  background: #0ea5e9;
+  color: #ffffff;
+  font: 800 0.75rem var(--font-display);
+  cursor: pointer;
+}
+.classroom-app .verse-paste-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .classroom-app .verse-box {
   display: flex;
   align-items: flex-start;
@@ -703,7 +756,7 @@ body:has(.classroom-app) {
   left: 50%;
   bottom: calc(var(--hit) * 1.2 + 12px + clamp(56px, 10vh, 112px) + 12px);
   transform: translateX(-50%);
-  z-index: 80;
+  z-index: var(--z-toast, 1100);
   pointer-events: none;
 }
 .classroom-app .toast {

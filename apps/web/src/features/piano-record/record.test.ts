@@ -1,5 +1,5 @@
 import { MAX_SCORE_BARS } from '@vonhac/contracts'
-import { newCreativeScore } from '@vonhac/core'
+import { newCreativeScore, setKey } from '@vonhac/core'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { getEditor, loadScore, select, setTool, undo } from '@/entities/score'
 import {
@@ -99,11 +99,50 @@ describe('piano-record feature slice', () => {
     expect(getEditor().score.melody.bars.length).toBe(MAX_SCORE_BARS)
   })
 
-  it('normalizes out-of-range and black-key MIDI inputs to valid written pitches', () => {
+  it('preserves full 48..84 chromatic range and folds only outside C3..C6', () => {
     expect(normalizeRecordedPitch(60)).toBe(60)
-    expect(normalizeRecordedPitch(48)).toBe(60) // C3 -> C4
-    expect(normalizeRecordedPitch(84)).toBe(72) // C6 -> C5
-    expect(normalizeRecordedPitch(61)).toBe(60) // C#4 -> C4
+    expect(normalizeRecordedPitch(48)).toBe(48) // C3 kept intact
+    expect(normalizeRecordedPitch(84)).toBe(84) // C6 kept intact
+    expect(normalizeRecordedPitch(61)).toBe(61) // C#4 kept chromatic
+    expect(normalizeRecordedPitch(36)).toBe(48) // C2 -> C3
+    expect(normalizeRecordedPitch(96)).toBe(84) // C7 -> C6
     expect(normalizeRecordedPitch(Number.NaN)).toBeNull()
+  })
+
+  it('spells chromatic black keys according to score.key and splits across barlines with ties', () => {
+    // Key of C: C#4 -> { p: 60, acc: 'sharp' }; C3 -> { p: 48 }; C6 -> { p: 84 }
+    loadScore(newCreativeScore({ bars: 2, timeSig: '2/4' }), 'rec-chrom-c')
+    setRecording(true)
+    setTool({ base: 4, dot: false, rest: false })
+
+    expect(recordMidiNote(61)).toEqual({ bar: 0, index: 0 })
+    expect(recordMidiNote(48)).toEqual({ bar: 0, index: 1 })
+    expect(recordMidiNote(84)).toEqual({ bar: 1, index: 0 })
+    expect(getEditor().score.melody.bars[0]).toEqual([
+      { p: 60, d: 4, acc: 'sharp' },
+      { p: 48, d: 4 },
+    ])
+    expect(getEditor().score.melody.bars[1]).toEqual([{ p: 84, d: 4 }])
+
+    // Half note (d=8) when bar 1 only has 4 ticks free -> splits across barline with tie!
+    setTool({ base: 8, dot: false, rest: false })
+    expect(recordMidiNote(66)).toEqual({ bar: 2, index: 0 })
+    expect(getEditor().score.melody.bars[1]?.[1]).toEqual({
+      p: 65,
+      d: 4,
+      acc: 'sharp',
+      tie: true,
+    })
+    expect(getEditor().score.melody.bars[2]?.[0]).toEqual({ p: 65, d: 4, acc: 'sharp' })
+
+    // Key of F: Bb4 (70) is in key (no explicit acc), B4 natural (71) gets acc: 'natural'
+    loadScore(setKey(newCreativeScore({ bars: 1, timeSig: '2/4' }), 'F'), 'rec-chrom-f')
+    setTool({ base: 4, dot: false, rest: false })
+    expect(recordMidiNote(70)).toEqual({ bar: 0, index: 0 })
+    expect(recordMidiNote(71)).toEqual({ bar: 0, index: 1 })
+    expect(getEditor().score.melody.bars[0]).toEqual([
+      { p: 71, d: 4 },
+      { p: 71, d: 4, acc: 'natural' },
+    ])
   })
 })

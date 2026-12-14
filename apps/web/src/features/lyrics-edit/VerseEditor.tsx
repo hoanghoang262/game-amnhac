@@ -3,11 +3,78 @@ import { useEffect, useState } from 'react'
 import { useEditor } from '@/entities/score'
 import { writeVerse } from './lyrics'
 
-/** One box per verse: type the words of the whole verse; one word goes under each note. */
+/** One-paste Vietnamese sentence distributor + per-verse boxes: one word maps onto each note. */
 export function VerseEditor() {
   const score = useEditor((s) => s.score)
+  const [pasteText, setPasteText] = useState('')
+  const [targetVerse, setTargetVerse] = useState(0)
+
+  const clampedVerse = Math.min(targetVerse, score.verses - 1)
+
+  const handleDistribute = (raw: string) => {
+    const trimmed = raw.trim()
+    if (!trimmed) return
+    const res = writeVerse(clampedVerse, trimmed)
+    if (res) setPasteText('')
+  }
+
   return (
     <div className="verse-editor">
+      <div className="verse-paste-bar">
+        <input
+          type="text"
+          className="verse-paste-input"
+          data-testid="lyric-paste-input"
+          aria-label="Dán cả câu lời Việt"
+          placeholder="Dán cả câu lời Việt -> tự chia từng chữ vào từng nốt"
+          spellCheck={false}
+          value={pasteText}
+          onChange={(e) => setPasteText(e.target.value)}
+          onPaste={(e) => {
+            const pasted = e.clipboardData.getData('text')
+            if (pasted.trim()) {
+              e.preventDefault()
+              handleDistribute(pasted)
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') return
+            e.stopPropagation()
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              handleDistribute(pasteText)
+            }
+          }}
+        />
+        <div className="verse-paste-actions">
+          {score.verses > 1 && (
+            <select
+              className="verse-paste-select"
+              aria-label="Chọn lời để chia"
+              value={clampedVerse}
+              onChange={(e) => setTargetVerse(Number(e.target.value))}
+            >
+              {[0, 1, 2]
+                .filter((v) => v < score.verses)
+                .map((v) => (
+                  <option key={v} value={v}>
+                    Lời {v + 1}
+                  </option>
+                ))}
+            </select>
+          )}
+          <button
+            type="button"
+            className="verse-paste-btn"
+            data-testid="lyric-paste-btn"
+            disabled={!pasteText.trim()}
+            onClick={() => handleDistribute(pasteText)}
+          >
+            Chia lời
+          </button>
+        </div>
+      </div>
+
       {[0, 1, 2]
         .filter((v) => v < score.verses)
         .map((v) => (

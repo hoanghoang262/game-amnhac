@@ -1,21 +1,14 @@
-import { isWrittenPitch, MAX_PITCH, MIN_PITCH } from '@vonhac/contracts'
-import {
-  addBar,
-  barCount,
-  capacityOf,
-  insertNoteOnTrack,
-  isNatural,
-  melodyTrackBars,
-  ticksUsed,
-} from '@vonhac/core'
+import { MAX_WRITTEN_PITCH, MIN_WRITTEN_PITCH } from '@vonhac/contracts'
+import { barCount, melodyTrackBars, spellMidi, stepInsertNote } from '@vonhac/core'
 import { useSyncExternalStore } from 'react'
 import { commit, emitFx, getEditor, REFUSAL_TEXT, showStaff, toolTicks } from '@/entities/score'
 import { showToast } from '@/shared/lib/toast'
 
 /**
  * Piano-to-Score REC mode: when armed, pressing piano keys writes notes directly into the
- * active melodic track using the active rhythmic tool (`base`, `dot`), automatically advancing bars
- * and appending new bars (up to `MAX_SCORE_BARS`) when the end is reached.
+ * active melodic track using the active rhythmic tool (`base`, `dot`), spelling chromatic pitches
+ * across the full `48..84` (`C3..C6`) range via `spellMidi(midi, score.key)` and auto-splitting
+ * / auto-appending bars via `stepInsertNote` (up to `MAX_SCORE_BARS`).
  */
 
 export interface RecordedSlot {
@@ -56,31 +49,32 @@ export function useRecording(): boolean {
 }
 
 /**
- * Map any played piano MIDI key into a valid written natural pitch (`A3..G5`).
- * Keys outside the treble staff range are folded by octaves; accidentals snap to the nearest
- * lower natural so young learners can keep recording smoothly without dead keys.
+ * Normalize any played piano MIDI key into the full chromatic V9 written range (`48..84`, `C3..C6`).
+ * Keys outside `48..84` are folded by octaves; chromatic black keys are preserved for `spellMidi`.
  */
 export function normalizeRecordedPitch(midi: number): number | null {
   if (!Number.isInteger(midi) || midi < 0 || midi > 127) return null
   let p = midi
-  while (p < MIN_PITCH) p += 12
-  while (p > MAX_PITCH) p -= 12
-  if (!isNatural(p)) p -= 1
-  return isWrittenPitch(p) ? p : null
+  while (p < MIN_WRITTEN_PITCH) p += 12
+  while (p > MAX_WRITTEN_PITCH) p -= 12
+  return p
 }
 
 /**
  * Record a piano MIDI note into the active melody track when REC mode is active.
- * Starts looking at the selected bar (or the first bar with room), appends a new bar via `addBar`
- * if the last bar is full (up to `MAX_SCORE_BARS`), commits as a single undo step, and updates
- * selection to the newly inserted note.
+ * Spells chromatic pitches with `spellMidi(midi, score.key)` and step-inserts via `stepInsertNote`
+ * (automatically splitting across barlines with ties and appending bars up to `MAX_SCORE_BARS`),
+ * committing as a single undo step and advancing selection to the newly inserted note.
  */
 export function recordMidiNote(midi: number): RecordedSlot | null {
   if (!recording) return null
-  const pitch = normalizeRecordedPitch(midi)
-  if (pitch === null) return null
+  const normMidi = normalizeRecordedPitch(midi)
+  if (normMidi === null) return null
 
   const { score, tool, selection, activeMelodyId } = getEditor()
+  const spelled = spellMidi(normMidi, score.key)
+  if (!spelled) return null
+
   const trackId = activeMelodyId || 'melody'
   const d = toolTicks(tool)
   const total = barCount(score)
@@ -89,43 +83,31 @@ export function recordMidiNote(midi: number): RecordedSlot | null {
     selection?.kind === 'note' && (selection.trackId ?? 'melody') === trackId
   const startBar = sameTrackSelection ? Math.max(0, Math.min(selection.bar, total - 1)) : 0
 
-  let working = score
-  let targetBar = -1
-  let targetIndex = 0
-  const trackBars = melodyTrackBars(working, trackId) ?? working.melody.bars
-
-  for (let b = startBar; b < total; b++) {
-    const notes = trackBars[b] ?? []
-    if (ticksUsed(notes) + d <= capacityOf(working, b)) {
-      targetBar = b
-      if (sameTrackSelection && selection.bar === b) {
-        targetIndex = Math.min(selection.index + 1, notes.length)
-      } else {
-        targetIndex = notes.length
-      }
-      break
-    }
-  }
-
-  if (targetBar === -1) {
-    const added = addBar(working)
-    if (!added.ok) {
-      emitFx({ kind: 'refused', bar: total - 1, reason: added.reason })
-      const text = REFUSAL_TEXT[added.reason]
-      if (text) showToast(text, 1800)
-      return null
-    }
-    working = added.score
-    targetBar = barCount(working) - 1
-    targetIndex = 0
-  }
-
-  const inserted = insertNoteOnTrack(working, trackId, targetBar, targetIndex, { p: pitch, d })
-  if (!inserted.ok) {
-    emitFx({ kind: 'refused', bar: targetBar, reason: inserted.reason })
-    const text = REFUSAL_TEXT[inserted.reason]
+  const beforeBars = melodyTrackBars(score, trackId) ?? score.melody.bars
+  const res = stepInsertNote(
+    score,
+    trackId,
+    { p: spelled.p, d, ...(spelled.acc ? { acc: spelled.acc } : {}) },
+    startBar,
+  )
+  if (!res.ok) {
+    emitFx({ kind: 'refused', bar: Math.max(0, total - 1), reason: res.reason })
+    const text = REFUSAL_TEXT[res.reason]
     if (text) showToast(text, 1800)
     return null
+  }
+
+  const afterBars = melodyTrackBars(res.score, trackId) ?? res.score.melody.bars
+  let targetBar = startBar
+  let targetIndex = 0
+  for (let b = afterBars.length - 1; b >= 0; b--) {
+    const afterLen = afterBars[b]?.length ?? 0
+    const beforeLen = beforeBars[b]?.length ?? 0
+    if (afterLen > beforeLen) {
+      targetBar = b
+      targetIndex = afterLen - 1
+      break
+    }
   }
 
   showStaff()
@@ -133,7 +115,7 @@ export function recordMidiNote(midi: number): RecordedSlot | null {
     trackId === 'melody'
       ? { kind: 'note' as const, bar: targetBar, index: targetIndex }
       : { kind: 'note' as const, bar: targetBar, index: targetIndex, trackId }
-  commit(inserted.score, { select: sel, activeMelodyId: trackId })
+  commit(res.score, { select: sel, activeMelodyId: trackId })
   emitFx({
     kind: 'placed',
     bar: targetBar,

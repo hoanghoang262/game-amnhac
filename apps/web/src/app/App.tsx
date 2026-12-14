@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { startAutosave, useEditor } from '@/entities/score'
 import { initPlaybackSync, preparePlayback, stop } from '@/features/playback'
 import { Classroom } from '@/pages/classroom'
 import { applyArtVars } from '@/shared/assets/art'
-import { audio } from '@/shared/audio'
+import { audio, band } from '@/shared/audio'
 import { ConfirmHost, Toaster, useDialogOpen } from '@/shared/ui'
 import type { ToolboxTabId } from '@/widgets/toolbox'
 import type { StudioMode } from '@/widgets/top-bar'
@@ -66,9 +66,15 @@ export function App() {
     }
   }, [])
 
+  const handleMode = useCallback((next: StudioMode) => {
+    stop()
+    band.stop()
+    setMode(next)
+  }, [])
+
   const host = useMemo(
     () => ({
-      enabled: !dialogOpen && mode !== 'piano' && mode !== 'home',
+      enabled: !dialogOpen && mode === 'compose',
       pageBy: (d: 1 | -1) => setStagePage((p) => Math.max(0, p + d)),
       toggleStage: () => {
         setStageOpen((o) => !o)
@@ -93,7 +99,7 @@ export function App() {
     <div className="classroom-app studio-app" data-theme={theme}>
       <Classroom
         mode={mode}
-        onMode={setMode}
+        onMode={handleMode}
         stageOpen={stageOpen}
         onStageOpen={setStageOpen}
         openTab={openTab}

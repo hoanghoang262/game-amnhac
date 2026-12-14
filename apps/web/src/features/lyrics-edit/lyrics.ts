@@ -1,9 +1,9 @@
 import type { NoteRef } from '@vonhac/core'
-import { setLyric, setLyricLine, setVerseText, stepLyricSlot } from '@vonhac/core'
+import { distributeVietnameseLyrics, setLyric, setLyricLine, stepLyricSlot } from '@vonhac/core'
 import { apply, commit, getEditor } from '@/entities/score'
 import { showToast } from '@/shared/lib/toast'
 
-/** Lyrics: one syllable per note, typed in place or as a whole verse line. */
+/** Lyrics: one syllable per note, typed in place or distributed from a Vietnamese sentence. */
 
 export interface LyricSlot {
   verse: number
@@ -36,10 +36,18 @@ export function stepSlot(slot: LyricSlot, dir: 1 | -1): LyricSlot | null {
   return r ? { verse: slot.verse, ...r } : null
 }
 
-/** Replace a whole verse from a line of text. */
-export function writeVerse(verse: number, text: string): void {
-  const r = setVerseText(getEditor().score, verse, text)
-  if (!r.ok) return
+/** Replace a whole verse from a Vietnamese sentence using `distributeVietnameseLyrics`. */
+export function writeVerse(
+  verse: number,
+  text: string,
+): { assigned: number; leftover: number } | null {
+  const r = distributeVietnameseLyrics(getEditor().score, verse, text)
+  if (!r.ok) return null
   commit(r.score)
-  if (r.leftover > 0) showToast(`Còn ${r.leftover} chữ chưa có nốt`)
+  if (r.leftover > 0) {
+    showToast(`Đã chia ${r.assigned} tiếng (còn ${r.leftover} chữ chưa có nốt)`, 2200)
+  } else if (r.assigned > 0) {
+    showToast(`Đã chia ${r.assigned} tiếng vào khuông nhạc!`, 1800)
+  }
+  return { assigned: r.assigned, leftover: r.leftover }
 }

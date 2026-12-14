@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { parseStoredScore, type Score } from '@vonhac/contracts'
+import { parseStoredScore, SCORE_FORMAT_VERSION, type Score } from '@vonhac/contracts'
 import { describe, expect, it } from 'vitest'
 import {
   FLOOR_TOLERANCE,
@@ -81,7 +81,7 @@ describe('fitScore: legibility wins over density', () => {
   it('multi-instrument ensemble never clips vertically in Stage/TV paginated mode', () => {
     const ensemble = load({
       ...demo,
-      version: 4,
+      version: SCORE_FORMAT_VERSION,
       showLyrics: false,
       extraMelodies: [
         {
@@ -98,12 +98,12 @@ describe('fitScore: legibility wins over density', () => {
   })
 })
 
-describe('fitScrollableScore: flexible 5–6 bar lines and 4-bar phrase grouping', () => {
-  it('keeps 5-bar and 6-bar scores on ONE balanced line on desktop width (no orphan bar)', () => {
+describe('fitScrollableScore: V9 Master Column Grid, overflow guard & C3 pitch-extent padding', () => {
+  it('wraps 5-bar and 6-bar scores on the Master 4-Column Grid with 0.00px aligned vertical barlines', () => {
     for (const count of [5, 6] as const) {
       const s = load({
         ...demo,
-        version: 4,
+        version: SCORE_FORMAT_VERSION,
         showLyrics: false,
         rhythm: [],
         melody: {
@@ -112,8 +112,100 @@ describe('fitScrollableScore: flexible 5–6 bar lines and 4-bar phrase grouping
         },
       })
       const f = fitScrollableScore(s, 960, 'medium')
-      expect(f.layout.systems.length).toBe(1)
-      expect(f.layout.systems[0]?.bars.length).toBe(count)
+      expect(f.layout.systems.length).toBe(2)
+      expect(f.layout.systems[0]?.bars.length).toBe(4)
+      expect(f.layout.systems[1]?.bars.length).toBe(count - 4)
+      const bar0 = f.layout.bars[0]
+      const bar4 = f.layout.bars[4]
+      expect(bar0).toBeDefined()
+      expect(bar4).toBeDefined()
+      if (bar0 && bar4) {
+        expect(Math.abs(bar4.x - bar0.x)).toBe(0)
+        expect(Math.abs(bar4.width - bar0.width)).toBeLessThanOrEqual(1e-6)
+      }
+    }
+  })
+
+  it('respects 3-column grid density with exact vertical barline alignment', () => {
+    const s = load({
+      ...demo,
+      version: SCORE_FORMAT_VERSION,
+      columnGrid: 3,
+      showLyrics: false,
+      rhythm: [],
+      melody: {
+        ...demo.melody,
+        bars: Array.from({ length: 6 }, () => [
+          { p: 60, d: 4 },
+          { p: 64, d: 4 },
+        ]),
+      },
+    })
+    const f = fitScrollableScore(s, 960, 'medium')
+    expect(f.layout.systems.length).toBe(2)
+    expect(f.layout.systems[0]?.bars.length).toBe(3)
+    expect(f.layout.systems[1]?.bars.length).toBe(3)
+    expect(Math.abs((f.layout.bars[3]?.x ?? 0) - (f.layout.bars[0]?.x ?? 1))).toBe(0)
+  })
+
+  it('scales down dense-bar rows so the SVG never overflows horizontally (A4)', () => {
+    const dense = load({
+      ...demo,
+      version: SCORE_FORMAT_VERSION,
+      timeSig: '4/4',
+      verses: 1,
+      showLyrics: true,
+      rhythm: [],
+      melody: {
+        ...demo.melody,
+        bars: Array.from({ length: 4 }, () =>
+          Array.from({ length: 16 }, (_, i) => ({
+            p: 60 + (i % 2 === 0 ? 0 : 2),
+            d: 1,
+            acc: i % 2 === 0 ? ('sharp' as const) : ('natural' as const),
+            lyric: ['nghiêng'],
+          })),
+        ),
+      },
+    })
+    const f = fitScrollableScore(dense, 720, 'medium')
+    expect(f.pageW * f.s).toBeLessThanOrEqual(720 + 0.5)
+  })
+
+  it('keeps C3 (p=48) + showNoteNames lowest ink above solfegeY and solfegeY above lyric lane 1 (#153)', () => {
+    const lowSong = load({
+      ...demo,
+      version: SCORE_FORMAT_VERSION,
+      verses: 2,
+      showLyrics: true,
+      showNoteNames: true,
+      rhythm: [{ ...demo.rhythm[0], bars: demo.rhythm[0].bars.slice(0, 4) }],
+      melody: {
+        ...demo.melody,
+        bars: [
+          [
+            { p: 48, d: 4, lyric: ['Đô', 'một'] },
+            { p: 60, d: 4, lyric: ['cao', 'hai'] },
+          ],
+          [{ p: 50, d: 8, lyric: ['Rê', 'ba'] }],
+          [],
+          [],
+        ],
+      },
+    })
+    const f = fitScrollableScore(lowSong, 1040, 'medium')
+    const sys = f.layout.systems[0]
+    expect(sys).toBeDefined()
+    if (!sys) return
+    const c3 = sys.notes.find((n) => n.p === 48)
+    expect(c3).toBeDefined()
+    if (!c3) return
+    const lowestInk = Math.max(c3.y + f.layout.metrics.headRy, ...(c3.ledgers ?? []))
+    expect(sys.staff.solfegeY).toBeGreaterThan(lowestInk)
+    const lane0 = sys.lyricLanes[0]
+    expect(lane0).toBeDefined()
+    if (lane0) {
+      expect(lane0.y - f.layout.metrics.lyricLaneH / 2).toBeGreaterThan(sys.staff.solfegeY)
     }
   })
 

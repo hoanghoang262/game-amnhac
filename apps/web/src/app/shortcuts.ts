@@ -42,6 +42,7 @@ export function useShortcuts(host: ShortcutHost): void {
       pointerFocused = performance.now() - lastPointer < 800 && sameControl ? e.target : null
     }
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector('[data-art-page-active="true"]')) return
       if (isTypingTarget(e.target) || e.altKey) return
       if (keyBelongsToTarget(e.target, e.key, pointerFocused === e.target)) return
       const mod = e.ctrlKey || e.metaKey

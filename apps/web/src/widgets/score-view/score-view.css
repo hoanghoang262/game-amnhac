@@ -30,7 +30,7 @@
   border: 1.5px solid var(--paper-border);
   box-shadow: var(--paper-shadow);
   box-sizing: border-box;
-  z-index: var(--z-page);
+  z-index: var(--z-sheet, 10);
   contain: layout style;
   transform: translateZ(0);
 }
@@ -179,11 +179,11 @@
   }
 }
 
-/* ---- V8 Ultra-Clean Top Sheet Strip (Play + Dừng từng câu + Tốc độ popover | + Trang trắng + Câu mới) ---- */
+/* ---- V9 Streamlined Top Sheet Strip ---- */
 .sv-util-bar.sv-v8-header {
   flex: none;
   position: relative;
-  z-index: 22;
+  z-index: var(--z-sticky-header, 22);
   min-height: 58px;
   container-type: inline-size;
   display: flex;
@@ -358,7 +358,7 @@
   border-color: #f59e0b;
 }
 
-/* 3-mode Canvas Cursor Switcher (Viết nốt | Chọn | Di chuyển) */
+/* 3-mode Canvas Cursor Switcher with clear Vietnamese labels (Viết · Chọn · Kéo) */
 .sv-cursor-seg {
   display: inline-flex;
   align-items: center;
@@ -371,16 +371,23 @@
   box-sizing: border-box;
 }
 .sv-cursor-btn {
-  width: 32px;
   height: 30px;
+  padding: 0 9px;
   border: 0;
   border-radius: 999px;
   background: transparent;
   color: #6b5338;
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font: 800 0.78rem / 1 var(--font-display);
+  white-space: nowrap;
   cursor: pointer;
   transition: transform 80ms ease-out;
+}
+.sv-cursor-lbl {
+  line-height: 1;
 }
 .sv-cursor-btn:hover:not([aria-checked="true"]) {
   background: rgba(255, 255, 255, 0.65);
@@ -414,7 +421,49 @@
 }
 .sv-tune-pop {
   left: 0;
-  width: 268px;
+  width: 296px;
+}
+.sv-transpose-ctrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.sv-step-btn {
+  width: 30px;
+  height: 30px;
+  border: 1.5px solid #dfd0b4;
+  border-radius: 9px;
+  background: #fffdf8;
+  color: #3d3128;
+  font: 800 1rem / 1 var(--font-display);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.sv-step-btn:hover:not(:disabled) {
+  background: #fef3c7;
+  border-color: #f59e0b;
+}
+.sv-step-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.sv-step-val {
+  min-width: 36px;
+  height: 30px;
+  padding: 0 6px;
+  border: 1.5px solid #e2d2b4;
+  border-radius: 9px;
+  background: #faf4e6;
+  color: #3d3128;
+  font: 800 0.84rem / 1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.sv-grid-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
 }
 .sv-pop-sec {
   display: flex;
@@ -552,7 +601,7 @@
   overflow-x: auto;
   contain: paint;
   margin-right: 6px;
-  padding: 24px 28px 36px 14px;
+  padding: 24px 28px 78px 14px;
   background: #f8f2e6;
   border-radius: 0 0 22px 22px;
   scroll-behavior: smooth;
@@ -709,7 +758,7 @@
 .sv-lane-col {
   flex: none;
   position: relative;
-  z-index: 16;
+  z-index: var(--z-lane-badges, 16);
 }
 .sv-lane-badges {
   position: relative;
@@ -948,6 +997,10 @@
 .sv-slot-btn[data-beacon="true"][data-hot="true"] {
   animation: none;
   transform: scale(1.06);
+}
+.sv-slot-btn[data-guide="true"] {
+  opacity: 0.55;
+  border-style: dashed;
 }
 .sv-slot-clef[data-beacon="true"] {
   border-color: #ef4444;
@@ -1282,6 +1335,11 @@
   font-weight: 600;
   fill: var(--ink);
   text-anchor: middle;
+  transition: fill 110ms ease-out;
+}
+.lyric[data-on="true"] {
+  fill: #d93829;
+  font-weight: 800;
 }
 .hint-head {
   fill: none;
@@ -1381,24 +1439,30 @@
   will-change: transform, opacity;
 }
 
-/* ---- Phrase Badges (▶ Câu 1, Câu 2...) & Bar Labels (Ô 1 ●●, Ô 2 ●○...) ---- */
+/* ---- Phrase Badges (Câu 1, Câu 2...) & Bar Labels (Ô 1 ●●, Ô 2 ●○...) ---- */
 .sv-bar-triggers {
   position: absolute;
   inset: 0;
   z-index: 7;
   pointer-events: none;
 }
-.sv-bar-triggers[data-playing="true"] {
+.sv-bar-triggers[data-playing="true"] > :not([data-active-phrase="true"]) {
   opacity: 0;
   pointer-events: none;
 }
-.sv-bar-triggers[data-playing="true"] * {
+.sv-bar-triggers[data-playing="true"] > :not([data-active-phrase="true"]) * {
   pointer-events: none;
 }
 
-.sv-phrase-btn {
+.sv-phrase-group {
   position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   pointer-events: auto;
+}
+
+.sv-phrase-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1418,6 +1482,11 @@
   border-color: #0284c7;
   transform: translateY(-1px);
 }
+.sv-phrase-btn[data-playing="true"] {
+  background: #dcfce7;
+  border-color: #16a34a;
+  color: #15803d;
+}
 .sv-phrase-btn[data-phrase-alt="true"] {
   background: #fef3c7;
   border-color: #f59e0b;
@@ -1426,6 +1495,35 @@
 .sv-phrase-btn[data-phrase-alt="true"]:hover {
   background: #fde68a;
   border-color: #d97706;
+}
+.sv-phrase-btn[data-phrase-alt="true"][data-playing="true"] {
+  background: #dcfce7;
+  border-color: #16a34a;
+  color: #15803d;
+}
+
+.sv-phrase-loop-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1.5px solid #d4c3a3;
+  border-radius: 50%;
+  background: #fffdf8;
+  color: #6b5338;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 80ms ease-out;
+}
+.sv-phrase-loop-btn:hover {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #78350f;
+}
+.sv-phrase-loop-btn[aria-pressed="true"] {
+  background: #fef3c7;
+  border-color: #d97706;
+  color: #92400e;
 }
 
 /* Spatial right-edge + / − measure controls beside the final staff line */
@@ -1720,6 +1818,10 @@
   background: var(--rec-soft);
   color: var(--play);
 }
+.hbtn-acc {
+  width: 36px;
+  font: 800 1.25rem / 1 var(--font-display);
+}
 
 .lyric-input {
   position: absolute;
@@ -1787,11 +1889,16 @@
 }
 
 @container (max-width: 720px) {
-  .sv-pill-text {
+  .sv-pill-text,
+  .sv-cursor-lbl {
     display: none;
   }
   .sv-phrase-pill {
     width: 38px;
+    padding: 0;
+  }
+  .sv-cursor-btn {
+    width: 32px;
     padding: 0;
   }
 }

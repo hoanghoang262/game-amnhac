@@ -108,6 +108,10 @@ export function TopBar({
   }
 
   useEffect(() => {
+    if (mode !== 'compose' && editingTitle) setEditingTitle(false)
+  }, [mode, editingTitle])
+
+  useEffect(() => {
     if (!editingTitle) setTitleDraft(title)
   }, [title, editingTitle])
 
@@ -187,6 +191,14 @@ export function TopBar({
         <div className="tb-brand-stack">
           {mode === 'home' ? (
             <span className="tb-brand-name">Vở Nhạc Sáng Tạo</span>
+          ) : mode === 'piano' ? (
+            <span className="tb-context-badge tb-context-piano" data-context-badge="piano">
+              Phòng Nhạc Cụ · Thực hành &amp; Ghi nháp
+            </span>
+          ) : mode === 'library' ? (
+            <span className="tb-context-badge tb-context-library" data-context-badge="library">
+              Thư Viện Bài Hát &amp; Bài Mẫu
+            </span>
           ) : editingTitle ? (
             <input
               ref={titleInputRef}
@@ -251,7 +263,7 @@ export function TopBar({
       </div>
 
       <div className="tb-right">
-        {mode !== 'home' && (
+        {mode === 'compose' && (
           <div className="tb-history">
             <button
               type="button"
@@ -290,16 +302,18 @@ export function TopBar({
           </button>
         )}
 
-        <button
-          type="button"
-          className="tb-action-btn"
-          aria-label="Trình chiếu"
-          title="Chế độ trình chiếu TV (F)"
-          onClick={onStage}
-        >
-          <Icon name="chieu-tv" size={20} />
-          <span className="tb-action-label">Trình chiếu</span>
-        </button>
+        {mode === 'compose' && (
+          <button
+            type="button"
+            className="tb-action-btn"
+            aria-label="Trình chiếu"
+            title="Chế độ trình chiếu TV (F)"
+            onClick={onStage}
+          >
+            <Icon name="chieu-tv" size={20} />
+            <span className="tb-action-label">Trình chiếu</span>
+          </button>
+        )}
 
         <div className="tb-menu-wrap" ref={menuRef}>
           <button

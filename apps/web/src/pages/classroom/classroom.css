@@ -1,15 +1,15 @@
 /* V8 Vibrant Elementary Shell Overrides & 66px TopBar Sync (loaded before studio.css, so use high specificity) */
 
 .classroom-app.studio-app {
-  /* Vivid sunlit watercolour meadow storybook world (bundled offline backdrop-meadow.webp) */
+  /* Lush V9 sunlit wildflower & rainbow watercolour meadow garden (bundled offline v9-enchanted-meadow.webp) */
   --bg-canvas:
     linear-gradient(
       180deg,
-      rgba(212, 241, 255, 0.22) 0%,
-      rgba(255, 252, 242, 0.08) 52%,
-      rgba(255, 250, 236, 0.06) 100%
+      rgba(212, 241, 255, 0.16) 0%,
+      rgba(255, 252, 242, 0.06) 52%,
+      rgba(255, 250, 236, 0.04) 100%
     ),
-    var(--art-backdrop) center bottom / cover no-repeat;
+    var(--art-v9-meadow, var(--art-backdrop)) center bottom / cover no-repeat;
   --paper: var(--v8-sheet-white, #fffefb);
   --paper-edge: #e2cfa9;
   --paper-border: #dfcaa1;
@@ -42,14 +42,15 @@
 }
 
 .classroom-app.studio-app[data-theme="festival"] {
+  /* Lush V9 golden lotus & lantern festival stage (bundled offline v9-festival-stage.webp) */
   --bg-canvas:
     linear-gradient(
       180deg,
-      rgba(255, 238, 214, 0.14) 0%,
-      rgba(254, 226, 212, 0.08) 54%,
-      rgba(255, 244, 224, 0.06) 100%
+      rgba(255, 238, 214, 0.12) 0%,
+      rgba(254, 226, 212, 0.07) 54%,
+      rgba(255, 244, 224, 0.05) 100%
     ),
-    var(--art-backdrop-dusk) center bottom / cover no-repeat;
+    var(--art-v9-festival-stage, var(--art-backdrop-dusk)) center bottom / cover no-repeat;
 }
 
 .classroom-app.studio-app[data-theme="minimal"] {

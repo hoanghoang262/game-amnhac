@@ -1,5 +1,5 @@
 import type { Score } from '@vonhac/contracts'
-import { barCount, hasPickup, layoutScore, type ScoreLayout, type ScoreMetrics } from '@vonhac/core'
+import { layoutScore, type ScoreLayout, type ScoreMetrics } from '@vonhac/core'
 
 /**
  * How the score fills its area. The layout is always computed at a virtual staff gap of 20 and the
@@ -29,7 +29,7 @@ export const METRICS: Partial<ScoreMetrics> = {
   bottomPad: G * 2.4,
 }
 
-/** Tall, joyful metrics for V8 scrollable notebook mode (airy phrase cards, crisp solfège pills). */
+/** Tall, joyful metrics for V9 scrollable notebook mode (airy phrase cards, crisp solfège pills, clear percussion rest syllables). */
 export const SCROLL_METRICS: Partial<ScoreMetrics> = {
   sidePad: G * 1.4,
   barPad: G * 1.3,
@@ -37,7 +37,7 @@ export const SCROLL_METRICS: Partial<ScoreMetrics> = {
   bottomPad: G * 2.95,
   lyricLaneH: G * 1.45,
   lyricFontPx: G * 1.05,
-  rhythmRowH: G * 3.85,
+  rhythmRowH: G * 4.15,
   rhythmStemLen: G * 2.65,
   syllableFontPx: G * 0.82,
   systemGap: G * 1.85,
@@ -139,37 +139,54 @@ export function fitScore(
     s0 = Math.min(h / sys, sMax * ONE_SYSTEM_GROWTH)
   }
   s0 = Math.max(0.2, s0)
-  const run = (s: number) =>
+  const cols = score.columnGrid ?? 4
+  const runWith = (s: number, masterCols: 3 | 4 | undefined) =>
     layoutScore(score, {
       width: w / s,
       gap: G,
-      barsPerSystem: 4,
+      barsPerSystem: masterCols ?? cols,
+      ...(masterCols !== undefined ? { masterColumns: masterCols } : {}),
       systemsPerPage: perPage,
       metrics: METRICS,
       textWidth: measureText,
       hideMelody,
       ...(focusTrackId ? { focusTrackId } : {}),
     })
-  const full = (l: ScoreLayout) =>
-    l.systems.slice(0, -1).every((sy) => sy.bars.filter((b) => !b.isPickup).length >= 4)
-  let best: { layout: ScoreLayout; s: number } | null = null
-  for (const k of [1, 0.93, 0.86, 0.8]) {
-    const s = s0 * k
-    if (best && s < sMin * (1 - FLOOR_TOLERANCE)) break
-    const layout = run(s)
-    if (!best || layout.systems.length < best.layout.systems.length) best = { layout, s }
-    if (full(layout)) break
+
+  // Prefer the score's Master Column Grid (4 -> 3 -> flexible) while preserving the classroom legibility floor.
+  const candidates: (3 | 4 | undefined)[] = cols === 4 ? [4, 3, undefined] : [3, undefined]
+  let chosen: { layout: ScoreLayout; s: number } | null = null
+  for (const mc of candidates) {
+    const targetCols = mc ?? cols
+    const full = (l: ScoreLayout) =>
+      l.systems.slice(0, -1).every((sy) => sy.bars.filter((b) => !b.isPickup).length >= targetCols)
+    let best: { layout: ScoreLayout; s: number } | null = null
+    for (const k of [1, 0.93, 0.86, 0.8]) {
+      const sTry = s0 * k
+      if (best && sTry < sMin * (1 - FLOOR_TOLERANCE)) break
+      const lTry = runWith(sTry, mc)
+      if (!best || lTry.systems.length < best.layout.systems.length)
+        best = { layout: lTry, s: sTry }
+      if (full(lTry) && lTry.width * sTry <= w + 0.5) break
+    }
+    let { layout: lCur, s: sCur } = best as { layout: ScoreLayout; s: number }
+    const maxHScale = h / Math.max(1, perPage * lCur.systemHeight)
+    if (sCur > maxHScale) {
+      sCur = Math.max(0.2, maxHScale)
+      lCur = runWith(sCur, mc)
+    }
+    if (lCur.width * sCur > w + 0.5) {
+      const fitS = w / lCur.width
+      if (mc !== undefined && fitS < sMin * (1 - FLOOR_TOLERANCE)) {
+        // Dense bars would break the classroom legibility floor at this column count: step down cleanly.
+        continue
+      }
+      sCur = Math.max(0.1, Math.min(sCur, fitS))
+    }
+    chosen = { layout: lCur, s: sCur }
+    break
   }
-  let { layout, s } = best as { layout: ScoreLayout; s: number }
-  const maxHScale = h / Math.max(1, perPage * layout.systemHeight)
-  if (s > maxHScale) {
-    s = Math.max(0.2, maxHScale)
-    layout = run(s)
-  }
-  if (layout.width > w / s + 0.5) {
-    s = Math.min(s, w / layout.width)
-    layout = run(s)
-  }
+  const { layout, s } = chosen as { layout: ScoreLayout; s: number }
   return { layout, s, perPage, pageW: layout.width, pageH: perPage * layout.systemHeight }
 }
 
@@ -210,21 +227,20 @@ export function fitScrollableScore(
 
   const metrics: Partial<ScoreMetrics> = {
     ...SCROLL_METRICS,
-    // Keep extra bottom room when solfège pills sit cleanly below downward stems & C4 ledgers
+    // Keep extra bottom room when solfège pills sit cleanly below downward stems & C4 ledgers;
+    // scoreLayout's applyPitchExtentPads uses max(callerBottomPad, inkNeed) so low notes expand automatically.
     bottomPad: score.showNoteNames ? G * 2.95 : G * 2.15,
   }
 
-  // Flexible bars on a single line: when a user adds 1–2 extra bars to a 4-bar phrase (5 or 6 bars
-  // total) on desktop width, keep them cleanly on ONE balanced line instead of an orphan bar!
-  // Songs with 8+ bars stay neatly grouped in 4-bar phrases (Câu 1, Câu 2...).
-  const normalBars = barCount(score) - (hasPickup(score) ? 1 : 0)
-  const targetBarsPerSystem = (normalBars === 5 || normalBars === 6) && w >= 760 ? normalBars : 4
+  // V9 Master Column Grid: align vertical barlines to 0.00px across all systems (default 4 columns, or 3).
+  const cols = score.columnGrid ?? 4
 
-  const run = (s: number, maxBars = targetBarsPerSystem) =>
+  const run = (s: number) =>
     layoutScore(score, {
       width: Math.max(520, w / s),
       gap: G,
-      barsPerSystem: maxBars,
+      barsPerSystem: cols,
+      masterColumns: cols,
       scrollable: true,
       metrics,
       textWidth: measureText,
@@ -235,12 +251,9 @@ export function fitScrollableScore(
   let s = targetScale
   let layout = run(s)
 
-  // If bars didn't fit cleanly on targetBarsPerSystem at targetScale, gently step down so they fit
   const isFullLine = (l: ScoreLayout) =>
-    targetBarsPerSystem > 4
-      ? l.systems.length === 1
-      : l.systems.length <= 1 ||
-        l.systems.slice(0, -1).every((sy) => sy.bars.filter((b) => !b.isPickup).length >= 4)
+    l.systems.length <= 1 ||
+    l.systems.slice(0, -1).every((sy) => sy.bars.filter((b) => !b.isPickup).length >= cols)
 
   if (!isFullLine(layout)) {
     for (const k of [0.92, 0.84, 0.76]) {
@@ -254,9 +267,14 @@ export function fitScrollableScore(
     }
   }
 
-  if (layout.width > w / s + 0.5) {
-    s = Math.max(0.45, w / layout.width)
-    layout = run(s)
+  // A4 Horizontal Overflow Guard: never allow dense-bar fallback to exceed available width `w`.
+  if (layout.width * s > w + 0.5) {
+    s = Math.max(0.1, Math.min(s, w / layout.width))
+    const reLayout = run(s)
+    layout = reLayout
+    if (layout.width * s > w + 0.5) {
+      s = Math.max(0.1, Math.min(s, w / layout.width))
+    }
   }
 
   const pageH = Math.max(layout.systemHeight, layout.pages[0]?.height ?? layout.systemHeight)

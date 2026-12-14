@@ -1,7 +1,8 @@
 import {
-  MAX_PITCH,
+  type AccidentalKind,
+  MAX_WRITTEN_PITCH,
   type MelodyInstrument,
-  MIN_PITCH,
+  MIN_WRITTEN_PITCH,
   type Score,
   type ScoreNote,
 } from '@vonhac/contracts'
@@ -12,11 +13,12 @@ import {
   moveNotePitchOnTrack,
   naturalMidi,
   nextNoteRefOnTrack,
+  noteSoundingMidi,
   octaveOf,
   PRESETS,
   removeNoteOnTrack,
+  setNoteAccidentalOnTrack,
   setNoteDurationOnTrack,
-  soundingMidi,
   startTicks,
   stepNotePitchOnTrack,
   toggleTieOnTrack,
@@ -31,17 +33,14 @@ function trackInstrument(s: Score, trackId: string): MelodyInstrument {
   return s.extraMelodies.find((m) => m.id === trackId)?.instrument ?? s.melody.instrument
 }
 
-function hear(p: number | null, d = 4, trackId = 'melody'): void {
+function hear(p: number | null, d = 4, trackId = 'melody', acc?: AccidentalKind): void {
   if (p === null) return
   const s = getEditor().score
+  const midi = noteSoundingMidi({ p, ...(acc ? { acc } : {}) }, s.key, s.transpose)
+  if (midi === null) return
   void audio.unlock()
   const dur = Math.max(0.3, Math.min(1, (d * 60) / s.bpm / 4))
-  audio.noteWith(
-    trackInstrument(s, trackId),
-    soundingMidi(p, s.key, s.transpose),
-    audio.now() + 0.005,
-    dur,
-  )
+  audio.noteWith(trackInstrument(s, trackId), midi, audio.now() + 0.005, dur)
 }
 
 export function selectedNote():
@@ -56,7 +55,7 @@ export function selectedNote():
 
 export function hearSelected(): void {
   const n = selectedNote()
-  if (n) hear(n.p, n.d, n.trackId)
+  if (n) hear(n.p, n.d, n.trackId, n.acc)
 }
 
 /** Select the next (1) or previous (-1) note of the active melody track, or hit of the same row. */
@@ -113,11 +112,11 @@ export function pitchBy(steps: number): void {
   }
 }
 
-/** Set the selected note (or rest) to a written pitch. */
+/** Set the selected note (or rest) to a written pitch (`48..84`, C3..C6). */
 export function setPitch(p: number): void {
   const n = selectedNote()
   if (!n || p === n.p) return
-  const clamped = Math.max(MIN_PITCH, Math.min(MAX_PITCH, p))
+  const clamped = Math.max(MIN_WRITTEN_PITCH, Math.min(MAX_WRITTEN_PITCH, p))
   if (
     apply(moveNotePitchOnTrack(getEditor().score, n.trackId, n.bar, n.index, clamped), {
       bar: n.bar,
@@ -127,14 +126,27 @@ export function setPitch(p: number): void {
   }
 }
 
+/** Toggle an explicit accidental (`'sharp' | 'flat' | 'natural'`) on the selected pitched note. */
+export function toggleNoteAccidental(acc: AccidentalKind): boolean {
+  const n = selectedNote()
+  if (!n || n.p === null) return false
+  const nextAcc = n.acc === acc ? undefined : acc
+  const ok = apply(
+    setNoteAccidentalOnTrack(getEditor().score, n.trackId, n.bar, n.index, nextAcc),
+    { bar: n.bar },
+  )
+  if (ok) hearSelected()
+  return ok
+}
+
 /** Solfège digit 1..7 (Đô..Si) on the selected note, in the octave of its pitch (else octave 4). */
 export function setSolfege(i: number): boolean {
   const n = selectedNote()
   if (!n) return false
   const oct = n.p === null ? 4 : octaveOf(n.p)
   let p = naturalMidi(i, oct)
-  if (p > MAX_PITCH) p -= 12
-  if (p < MIN_PITCH) p += 12
+  if (p > MAX_WRITTEN_PITCH) p -= 12
+  if (p < MIN_WRITTEN_PITCH) p += 12
   setPitch(p)
   return true
 }
@@ -153,7 +165,10 @@ export function canTie(): boolean {
   if (n.tie) return true
   const nx = nextNoteRefOnTrack(s, n.trackId, n.bar, n.index)
   const bars = melodyTrackBars(s, n.trackId)
-  return !!nx && bars?.[nx.bar]?.[nx.index]?.p === n.p
+  const target = nx ? bars?.[nx.bar]?.[nx.index] : undefined
+  if (!target) return false
+  const curSound = noteSoundingMidi(n, s.key, 0)
+  return curSound !== null && noteSoundingMidi(target, s.key, 0) === curSound
 }
 
 export function toggleTieSelected(): void {

@@ -1,3 +1,4 @@
+import type { AccidentalKind } from '@vonhac/contracts'
 import { PRESETS } from '@vonhac/core'
 import { useState } from 'react'
 import { useEditor } from '@/entities/score'
@@ -9,8 +10,15 @@ import {
   pitchBy,
   selectedNote,
   setValue,
+  toggleNoteAccidental,
   toggleTieSelected,
 } from './edit'
+
+const ACC_BTNS: readonly { kind: AccidentalKind; glyph: string; label: string }[] = [
+  { kind: 'sharp', glyph: '♯', label: 'Dấu thăng' },
+  { kind: 'flat', glyph: '♭', label: 'Dấu giáng' },
+  { kind: 'natural', glyph: '♮', label: 'Dấu bình' },
+]
 
 /**
  * The small handle next to the selected note: Nghe · value · up/down · tie · delete. Positioned by
@@ -70,6 +78,20 @@ export function NoteHandle({
             <button type="button" className="hbtn" onClick={() => pitchBy(-1)} aria-label="Xuống">
               <Icon name="xuong" size={30} />
             </button>
+            {ACC_BTNS.map((a) => (
+              <button
+                key={a.kind}
+                type="button"
+                className="hbtn hbtn-acc"
+                aria-label={a.label}
+                aria-pressed={note.acc === a.kind}
+                data-active={note.acc === a.kind ? 'true' : 'false'}
+                title={a.label}
+                onClick={() => toggleNoteAccidental(a.kind)}
+              >
+                {a.glyph}
+              </button>
+            ))}
           </>
         )}
         {note && canTie() && (
