@@ -2,6 +2,7 @@ import { melodyTrackBars, noteColor, noteName } from '@vonhac/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getEditor, onEditorFx, subscribeEditor } from '@/entities/score'
 import { subscribePlayhead, usePlayback } from '@/features/playback'
+import { ART } from '@/shared/assets/art'
 import charDrum from '@/shared/assets/brand/char-drum.webp'
 import charTeacher from '@/shared/assets/brand/char-teacher.webp'
 import { audio, previewPerc } from '@/shared/audio'
@@ -25,16 +26,6 @@ const PIANO_TIPS = [
   'Thử đánh một câu ngắn rồi quay sang Sáng tác viết lại trên khuông nhạc nào!',
   'Bé Trống con sẵn sàng giữ nhịp cùng em bất cứ lúc nào!',
 ] as const
-
-const NOTE_SHADE: Record<string, string> = {
-  '#e53935': '#991b1b',
-  '#fb8c00': '#9a3412',
-  '#fdd835': '#a16207',
-  '#43a047': '#166534',
-  '#00acc1': '#155e75',
-  '#1e88e5': '#1e40af',
-  '#8e24aa': '#581c87',
-}
 
 /** Crisp 4-point sparkle SVG (zero OS emojis). */
 function PetSparkleSvg({ size = 14, color = '#f59e0b' }: { size?: number; color?: string }) {
@@ -65,153 +56,6 @@ function ChevronSvg({ collapsed }: { collapsed: boolean }) {
       aria-hidden="true"
     >
       {collapsed ? <path d="M12 5 L7 10 L12 15" /> : <path d="M6 8 L10 12 L14 8" />}
-    </svg>
-  )
-}
-
-/** Adorable Anthropomorphic Rainbow Music Note Pet ("Bé Nốt") SVG. */
-function BeNotSvg({
-  color,
-  shade,
-  noteLabel,
-  happy,
-  size = 54,
-}: {
-  color: string
-  shade: string
-  noteLabel: string
-  happy: boolean
-  size?: number
-}) {
-  return (
-    <svg
-      viewBox="0 0 88 94"
-      width={size}
-      height={Math.round(size * (94 / 88))}
-      aria-hidden="true"
-      focusable="false"
-      className="mp-pet-svg"
-    >
-      <ellipse cx="42" cy="88" rx="20" ry="4.5" fill={shade} opacity="0.2" />
-      <ellipse cx="33" cy="80" rx="6.5" ry="4.2" fill={shade} />
-      <ellipse cx="51" cy="80" rx="6.5" ry="4.2" fill={shade} />
-
-      <path
-        d="M61 52 V14 C61 11 64 10 67 12 C75 17 82 23 78 34 C74 28 69 25 65 24 V52 Z"
-        fill={color}
-        stroke={shade}
-        strokeWidth="2.5"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M64 15 C69 18 73 21 75 26"
-        fill="none"
-        stroke="#ffffff"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        opacity="0.65"
-      />
-
-      <path
-        className="mp-arm-l"
-        d="M17 56 C10 53 7 47 10 42"
-        fill="none"
-        stroke={shade}
-        strokeWidth="4.2"
-        strokeLinecap="round"
-      />
-      <circle cx="10" cy="42" r="3.2" fill={color} stroke={shade} strokeWidth="1.6" />
-      <path
-        className="mp-arm-r"
-        d="M65 56 C73 53 76 47 73 42"
-        fill="none"
-        stroke={shade}
-        strokeWidth="4.2"
-        strokeLinecap="round"
-      />
-      <circle cx="73" cy="42" r="3.2" fill={color} stroke={shade} strokeWidth="1.6" />
-
-      <ellipse
-        cx="41"
-        cy="57"
-        rx="25.5"
-        ry="21.5"
-        transform="rotate(-9 41 57)"
-        fill={color}
-        stroke={shade}
-        strokeWidth="2.8"
-      />
-      <ellipse
-        cx="34"
-        cy="45"
-        rx="11"
-        ry="5"
-        transform="rotate(-18 34 45)"
-        fill="#ffffff"
-        opacity="0.38"
-      />
-
-      <g className="mp-pet-eyes">
-        {happy ? (
-          <>
-            <path
-              d="M29 55 Q33 50 37 55"
-              fill="none"
-              stroke="#231914"
-              strokeWidth="2.8"
-              strokeLinecap="round"
-            />
-            <path
-              d="M45 54 Q49 49 53 54"
-              fill="none"
-              stroke="#231914"
-              strokeWidth="2.8"
-              strokeLinecap="round"
-            />
-          </>
-        ) : (
-          <>
-            <circle cx="33" cy="54" r="3.8" fill="#231914" />
-            <circle cx="34.2" cy="52.6" r="1.4" fill="#ffffff" />
-            <circle cx="49" cy="53" r="3.8" fill="#231914" />
-            <circle cx="50.2" cy="51.6" r="1.4" fill="#ffffff" />
-          </>
-        )}
-      </g>
-
-      <ellipse cx="26" cy="60" rx="4.4" ry="2.7" fill="#ff8fa3" opacity="0.72" />
-      <ellipse cx="56" cy="59" rx="4.4" ry="2.7" fill="#ff8fa3" opacity="0.72" />
-
-      {happy ? (
-        <path
-          d="M36 61 Q41 69 47 61 Z"
-          fill="#7f1d1d"
-          stroke="#231914"
-          strokeWidth="1.8"
-          strokeLinejoin="round"
-        />
-      ) : (
-        <path
-          d="M36 61 Q41.5 67 47 61"
-          fill="none"
-          stroke="#231914"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-        />
-      )}
-
-      <rect x="30" y="68" width="22" height="10" rx="5" fill="#ffffff" fillOpacity="0.92" />
-      <text
-        x="41"
-        y="75.5"
-        textAnchor="middle"
-        fontSize="7.4"
-        fontWeight="800"
-        fill="#2b221c"
-        fontFamily="Quicksand, Be Vietnam Pro, sans-serif"
-      >
-        {noteLabel}
-      </text>
     </svg>
   )
 }
@@ -399,8 +243,6 @@ export function MusicPet({ mode }: MusicPetProps) {
     triggerCheer()
   }
 
-  const shade = NOTE_SHADE[petColor] ?? '#991b1b'
-
   return (
     <aside
       ref={rootRef}
@@ -430,7 +272,14 @@ export function MusicPet({ mode }: MusicPetProps) {
           title="Mở Bé Nốt"
         >
           <span className="mp-pill-dot" style={{ background: petColor }} aria-hidden="true" />
-          <BeNotSvg color={petColor} shade={shade} noteLabel={noteLabel} happy={false} size={30} />
+          <img
+            src={ART.v10MascotNote}
+            alt=""
+            width={34}
+            height={34}
+            className="mp-pet-mascot"
+            decoding="async"
+          />
         </button>
       ) : (
         <div className="mp-tray">
@@ -471,12 +320,13 @@ export function MusicPet({ mode }: MusicPetProps) {
               <PetSparkleSvg size={11} color={petColor} />
             </span>
             <span className="mp-pet-body">
-              <BeNotSvg
-                color={petColor}
-                shade={shade}
-                noteLabel={noteLabel}
-                happy={cheering}
-                size={52}
+              <img
+                src={ART.v10MascotNote}
+                alt=""
+                width={52}
+                height={52}
+                className="mp-pet-mascot"
+                decoding="async"
               />
             </span>
           </button>

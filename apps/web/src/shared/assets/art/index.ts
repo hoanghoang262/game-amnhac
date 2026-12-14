@@ -25,6 +25,12 @@ import wood from './texture-wood.webp'
 import v9Meadow from './v9-enchanted-meadow.webp'
 import v9FestivalStage from './v9-festival-stage.webp'
 import v9FloralFrame from './v9-floral-paper-frame.webp'
+import v10CoverFestival from './v10-cover-festival.webp'
+import v10CoverMeadow from './v10-cover-meadow.webp'
+import v10CoverOcean from './v10-cover-ocean.webp'
+import v10CoverStars from './v10-cover-stars.webp'
+import v10HomeHero from './v10-home-hero.webp'
+import v10MascotNote from './v10-mascot-note.webp'
 
 export const ART = {
   notes,
@@ -34,6 +40,14 @@ export const ART = {
   v9Meadow,
   v9FestivalStage,
   v9FloralFrame,
+  v10HomeHero,
+  v10MascotNote,
+  v10Covers: {
+    meadow: v10CoverMeadow,
+    festival: v10CoverFestival,
+    ocean: v10CoverOcean,
+    stars: v10CoverStars,
+  },
   paper,
   wood,
   mascot,
@@ -73,6 +87,8 @@ export function applyArtVars(): void {
   s.setProperty('--art-v9-meadow', `url(${v9Meadow})`)
   s.setProperty('--art-v9-festival-stage', `url(${v9FestivalStage})`)
   s.setProperty('--art-v9-floral-frame', `url(${v9FloralFrame})`)
+  s.setProperty('--art-v10-home-hero', `url(${v10HomeHero})`)
+  s.setProperty('--art-v10-mascot-note', `url(${v10MascotNote})`)
   s.setProperty('--art-paper', `url(${paper})`)
   s.setProperty('--art-wood', `url(${wood})`)
 }

@@ -137,7 +137,8 @@ test('flipping Trang Nhạc <-> Trang Vẽ during playback stays within 4x throt
   context,
 }) => {
   test.setTimeout(180_000)
-  // Pre-create one Art page and flip back to Trang Nhạc before starting throttled playback
+  // Pre-create one Art page via browser-tab '+' menu and flip back to Trang Nhạc before starting throttled playback
+  await p.locator('[data-book-add-menu="true"]').click()
   await p.locator('[data-book-add="true"]').click()
   await expect(p.locator('[data-creative-book="true"]')).toHaveAttribute(
     'data-art-page-active',

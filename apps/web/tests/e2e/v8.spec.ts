@@ -124,17 +124,17 @@ test.describe('V8 Sáng tác Blank-Page Assembly, Tall Notes, Top Play Strip & M
       expect(head0Box.x - bar0Box.x).toBeGreaterThanOrEqual(18)
     }
 
-    // Top sheet Play bar: Phát, Dừng từng câu, Tốc độ popover (Lặp lại, Nhịp máy, Điệu nền)
+    // Top sheet Play bar: Phát + compact 2-column Cài đặt popover (Lặp lại, Nhịp máy, Dừng từng câu, Điệu nền)
     await expect(p.locator('.tbar-pill')).toHaveCount(0)
     const pop = await openTunePopover(p)
     await expect(pop.getByRole('button', { name: 'Lặp lại' })).toBeVisible()
     await expect(pop.getByRole('button', { name: 'Nhịp máy' })).toBeVisible()
     await expect(pop.getByRole('radio', { name: 'Vui tươi' })).toBeVisible()
-    await p.keyboard.press('Escape')
-
-    const phraseBtn = p.getByRole('button', { name: 'Dừng từng câu' })
+    const phraseBtn = pop.getByRole('button', { name: 'Dừng từng câu' })
     await phraseBtn.click()
     await expect(phraseBtn).toHaveAttribute('aria-pressed', 'true')
+    await p.keyboard.press('Escape')
+
     await playBtn(p).click()
     await expect(playBtn(p)).toHaveAttribute('data-playing', 'true')
     await playBtn(p).click()
@@ -158,9 +158,11 @@ test.describe('V8 Dừng từng câu phrase auto-pause', () => {
 
   test('Dừng từng câu pauses cleanly after Câu 1 and offers Câu 2', async ({ app: p }) => {
     await setTempo(p, 180)
-    const phraseBtn = p.getByRole('button', { name: 'Dừng từng câu' })
+    const pop = await openTunePopover(p)
+    const phraseBtn = pop.getByRole('button', { name: 'Dừng từng câu' })
     await phraseBtn.click()
     await expect(phraseBtn).toHaveAttribute('aria-pressed', 'true')
+    await p.keyboard.press('Escape')
     await playBtn(p).click()
     await expect(playBtn(p)).toHaveAttribute('data-playing', 'true')
     await expect(playBtn(p)).toHaveAttribute('data-playing', 'false', { timeout: 10_000 })

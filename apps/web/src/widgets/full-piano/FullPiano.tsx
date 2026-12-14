@@ -25,6 +25,7 @@ import {
   draftHasContent,
   getInstrumentDraft,
   redoDraft,
+  resolvePercHitId,
   setDraftSurface,
   stepWriteMidi,
   stepWritePercHit,
@@ -332,6 +333,14 @@ export function FullPiano({ initialInstrument, onNotePress, onOpenCompose }: Ful
     const tl = buildPlayTimeline(currentScore, currentScore.bpm)
     if (tl.totalTicks <= 0) return
 
+    // Resolve true per-hit percussion timbre encoded in `hit.syllable` so all 8 instruments
+    // sound with their real timbre and light their exact matching pad during playback.
+    const playbackEvents: PlayEvent[] = tl.events.map((ev) =>
+      ev.perc && !ev.rest && ev.syllable
+        ? { ...ev, perc: resolvePercHitId(ev.syllable, ev.perc) }
+        : ev,
+    )
+
     clearPlaybackDom()
     setPlaying(true)
 
@@ -420,7 +429,7 @@ export function FullPiano({ initialInstrument, onNotePress, onOpenCompose }: Ful
     }
 
     band.play({
-      events: tl.events,
+      events: playbackEvents,
       bpm: currentScore.bpm,
       totalTicks: tl.totalTicks,
       tracks: trackSettings,
@@ -797,7 +806,7 @@ export function FullPiano({ initialInstrument, onNotePress, onOpenCompose }: Ful
     }
   }, [surface, startLiveRecording, syncActiveList])
 
-  // Percussion surface: computer keyboard keys 1–7 (Digit1..Digit7 & Numpad1..Numpad7)
+  // Percussion surface: computer keyboard keys 1–8 (Digit1..Digit8 & Numpad1..Numpad8)
   useEffect(() => {
     if (surface !== 'percussion') return
 

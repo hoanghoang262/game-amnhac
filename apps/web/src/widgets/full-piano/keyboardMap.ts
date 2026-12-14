@@ -211,7 +211,7 @@ export function getPlaygroundInstrumentMeta(id: PlaygroundInstrumentId): Playgro
   return INSTRUMENT_BY_ID[id]
 }
 
-/** Map KeyboardEvent.code (`Digit1`–`Digit7`, `Numpad1`–`Numpad7`) to a percussion pad ID. */
+/** Map KeyboardEvent.code (`Digit1`–`Digit8`, `Numpad1`–`Numpad8`) to a percussion pad ID. */
 export function codeToPercId(code: string): PercId | null {
   return CODE_TO_PERC[code] ?? null
 }

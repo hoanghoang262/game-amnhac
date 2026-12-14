@@ -211,43 +211,43 @@ export function InstrumentWheel({
         >
           <defs>
             <linearGradient id={rimGradId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#e8cf9b" />
-              <stop offset="55%" stopColor="#d3af6b" />
-              <stop offset="100%" stopColor="#b98e46" />
+              <stop offset="0%" stopColor="#bae6fd" />
+              <stop offset="55%" stopColor="#7dd3fc" />
+              <stop offset="100%" stopColor="#38bdf8" />
             </linearGradient>
             <radialGradient id={domeGradId} cx="50%" cy="68%" r="68%">
-              <stop offset="0%" stopColor="#fffef8" />
-              <stop offset="54%" stopColor="#fbf1d8" />
-              <stop offset="86%" stopColor="#f3e2bc" />
-              <stop offset="100%" stopColor="#ead2a1" />
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="54%" stopColor="#f4faff" />
+              <stop offset="86%" stopColor="#e6f4fe" />
+              <stop offset="100%" stopColor="#d5ecfc" />
             </radialGradient>
             <radialGradient id={hubGradId} cx="50%" cy="38%" r="65%">
-              <stop offset="0%" stopColor="#fef9e7" />
-              <stop offset="65%" stopColor="#edd6a2" />
-              <stop offset="100%" stopColor="#cfa862" />
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="65%" stopColor="#e0f2fe" />
+              <stop offset="100%" stopColor="#bae6fd" />
             </radialGradient>
           </defs>
 
-          {/* Outer warm gilded wood turntable bezel + grounded base */}
+          {/* Outer luminous sky-porcelain turntable bezel + grounded base */}
           <path
             className="fp-wheel-bezel"
             d="M 10 156 A 180 144 0 0 1 370 156 L 370 206 Q 370 216 358 216 L 22 216 Q 10 216 10 206 Z"
             fill={`url(#${rimGradId})`}
-            stroke="#b68d4c"
+            stroke="#7dd3fc"
             strokeWidth="1.6"
           />
 
-          {/* Main ivory-parchment semicircular turntable platter */}
+          {/* Main luminous sky-porcelain semicircular turntable platter */}
           <path
             className="fp-wheel-dome"
             d="M 18 158 A 172 136 0 0 1 362 158 L 362 203 Q 362 210 354 210 L 26 210 Q 18 210 18 203 Z"
             fill={`url(#${domeGradId})`}
-            stroke="#fffaf0"
+            stroke="#ffffff"
             strokeWidth="1.8"
           />
 
           {/* Subtle radial sunburst wedges radiating from hub */}
-          <g className="fp-wheel-sunburst" opacity="0.52">
+          <g className="fp-wheel-sunburst" opacity="0.58">
             {[-57, -19, 19, 57].map((startDeg, i) => {
               const a1 = ((startDeg - 19) * Math.PI) / 180
               const a2 = (startDeg * Math.PI) / 180
@@ -261,7 +261,7 @@ export function InstrumentWheel({
                 <path
                   key={startDeg}
                   d={`M ${cx} ${cy} L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${rx} ${ry} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z`}
-                  fill={i % 2 === 0 ? '#fffcf4' : '#efe0bb'}
+                  fill={i % 2 === 0 ? '#ffffff' : '#e0f2fe'}
                 />
               )
             })}
@@ -272,7 +272,7 @@ export function InstrumentWheel({
             className="fp-wheel-arc"
             d="M 38 158 A 152 120 0 0 1 342 158"
             fill="none"
-            stroke="#d4b882"
+            stroke="#93c5fd"
             strokeWidth="1.5"
             strokeDasharray="4 5"
           />
@@ -280,7 +280,7 @@ export function InstrumentWheel({
             className="fp-wheel-arc"
             d="M 76 158 A 114 90 0 0 1 304 158"
             fill="none"
-            stroke="#dfc896"
+            stroke="#bae6fd"
             strokeWidth="1.25"
             strokeDasharray="3 5"
           />
@@ -288,7 +288,7 @@ export function InstrumentWheel({
             className="fp-wheel-arc-inner"
             d="M 114 158 A 76 58 0 0 1 266 158"
             fill="none"
-            stroke="#caa766"
+            stroke="#7dd3fc"
             strokeWidth="1.2"
             opacity="0.7"
           />
@@ -312,24 +312,24 @@ export function InstrumentWheel({
                     y1={y1.toFixed(1)}
                     x2={x2.toFixed(1)}
                     y2={y2.toFixed(1)}
-                    stroke={deg === 0 ? '#10b981' : '#cfa968'}
+                    stroke={deg === 0 ? '#10b981' : '#7dd3fc'}
                     strokeWidth={deg === 0 ? '2.2' : '1.3'}
                     strokeLinecap="round"
-                    opacity={deg === 0 ? '0.68' : '0.58'}
+                    opacity={deg === 0 ? '0.72' : '0.65'}
                   />
                   <circle
                     cx={tx.toFixed(1)}
                     cy={ty.toFixed(1)}
                     r={deg === 0 ? 3.2 : 2.3}
-                    fill={deg === 0 ? '#10b981' : '#c6994d'}
-                    opacity={deg === 0 ? '0.9' : '0.65'}
+                    fill={deg === 0 ? '#10b981' : '#38bdf8'}
+                    opacity={deg === 0 ? '0.9' : '0.7'}
                   />
                 </g>
               )
             })}
           </g>
 
-          {/* Crafted Golden-Emerald Hub Rosette cradling the lower-center spin dock */}
+          {/* Crafted Sky-Emerald Hub Rosette cradling the lower-center spin dock */}
           <g className="fp-wheel-rosette">
             <ellipse
               cx={cx}
@@ -337,7 +337,7 @@ export function InstrumentWheel({
               rx={128}
               ry={36}
               fill={`url(#${hubGradId})`}
-              stroke="#c79e54"
+              stroke="#7dd3fc"
               strokeWidth="1.8"
             />
             <ellipse
@@ -349,11 +349,11 @@ export function InstrumentWheel({
               stroke="#10b981"
               strokeWidth="1.2"
               strokeDasharray="3 4"
-              opacity="0.6"
+              opacity="0.65"
             />
-            {/* Decorative brass corner rivets on the turntable base */}
-            <circle cx={34} cy={196} r={3.2} fill="#c89a45" stroke="#fff7df" strokeWidth="1" />
-            <circle cx={346} cy={196} r={3.2} fill="#c89a45" stroke="#fff7df" strokeWidth="1" />
+            {/* Decorative sky-pearl corner rivets on the turntable base */}
+            <circle cx={34} cy={196} r={3.2} fill="#38bdf8" stroke="#ffffff" strokeWidth="1" />
+            <circle cx={346} cy={196} r={3.2} fill="#38bdf8" stroke="#ffffff" strokeWidth="1" />
           </g>
         </svg>
 

@@ -13,204 +13,37 @@
   height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 14px clamp(16px, 2.8vw, 30px) 44px;
+  padding: 18px clamp(16px, 2.8vw, 32px) 48px;
   box-sizing: border-box;
-  /* Translucent sunlit glaze letting the bundled watercolour meadow backdrop shine cleanly through */
-  background: linear-gradient(
-    180deg,
-    rgba(220, 244, 255, 0.22) 0%,
-    rgba(255, 252, 242, 0.12) 48%,
-    rgba(255, 248, 228, 0.08) 100%
-  );
-}
-
-/* ---------- ILLUSTRATED STORYBOOK MUSIC GARDEN AMBIENT LAYER ---------- */
-.lv-ambient-bg {
-  position: fixed;
-  inset: 66px 0 0 0;
-  z-index: 0;
-  pointer-events: none;
-  overflow: hidden;
-  contain: strict;
-  transform: translateZ(0);
-}
-
-.lv-ambient-glow {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 36%;
-  background:
-    radial-gradient(ellipse 72% 88% at 50% 108%, rgba(254, 240, 178, 0.34) 0%, transparent 72%),
-    linear-gradient(180deg, transparent 0%, rgba(235, 247, 214, 0.22) 100%);
-}
-
-.lv-ambient-waves {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 240px;
-  display: block;
-}
-
-.lv-ambient-corner {
-  position: absolute;
-  display: block;
-  height: auto;
-  user-select: none;
-  filter: drop-shadow(0 4px 10px rgba(72, 48, 16, 0.1));
-}
-
-.lv-ambient-corner-tl {
-  top: -6px;
-  left: -6px;
-  width: clamp(92px, 8.8vw, 132px);
-  opacity: 0.72;
-}
-
-.lv-ambient-corner-tr {
-  top: -6px;
-  right: -6px;
-  width: clamp(92px, 8.8vw, 132px);
-  opacity: 0.72;
-}
-
-.lv-ambient-corner-bl {
-  bottom: -6px;
-  left: -6px;
-  width: clamp(114px, 11vw, 162px);
-  opacity: 0.88;
-}
-
-.lv-ambient-corner-br {
-  bottom: -6px;
-  right: -6px;
-  width: clamp(114px, 11vw, 162px);
-  opacity: 0.88;
-}
-
-.lv-ambient-sticker {
-  position: absolute;
-  display: block;
-  height: auto;
-  user-select: none;
-  will-change: transform;
-  filter: drop-shadow(0 6px 12px rgba(72, 48, 16, 0.14));
-}
-
-.lv-ambient-rainbow {
-  top: 74px;
-  left: 10px;
-  width: 82px;
-  opacity: 0.86;
-  animation: lv-ambient-bob 7.4s ease-in-out infinite;
-}
-
-.lv-ambient-sun {
-  top: 62px;
-  right: 14px;
-  width: 68px;
-  opacity: 0.88;
-  animation: lv-ambient-sway 8.2s ease-in-out infinite;
-}
-
-.lv-ambient-butterfly {
-  top: 43%;
-  left: 16px;
-  width: 56px;
-  opacity: 0.88;
-  animation: lv-ambient-flutter 5.6s ease-in-out infinite;
-}
-
-.lv-ambient-bird {
-  top: 47%;
-  right: 12px;
-  width: 60px;
-  opacity: 0.88;
-  animation: lv-ambient-bob 6.8s ease-in-out 1.2s infinite;
-}
-
-.lv-ambient-notes {
-  bottom: 132px;
-  left: 18px;
-  width: 52px;
-  opacity: 0.84;
-  animation: lv-ambient-sway 6.4s ease-in-out 0.6s infinite;
+  /* Crisp Lingora × WonderLearn sunlit snow-sky canvas */
+  background: linear-gradient(180deg, #ecf7ff 0%, #f7fbff 42%, #ffffff 100%);
 }
 
 .lv-inner {
   position: relative;
   z-index: 2;
-  max-width: 1140px;
+  max-width: 1180px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 15px;
+  gap: 18px;
 }
 
-/* ---------- JOYFUL STORYBOOK HERO BANNER ---------- */
+/* ---------- LINGORA-STYLE LUMINOUS SKY WELCOME BANNER ---------- */
 .lv-stage .lv-hero {
   position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px 18px;
-  padding: 14px 20px;
-  border-radius: 24px;
-  background: linear-gradient(
-    135deg,
-    rgba(255, 254, 249, 0.96) 0%,
-    rgba(255, 244, 214, 0.95) 50%,
-    rgba(236, 248, 255, 0.95) 100%
-  );
-  border: 2px solid #e7ca8d;
-  box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.96),
-    0 5px 0 #dec07c,
-    0 18px 34px -16px rgba(58, 38, 12, 0.34);
+  gap: 14px 20px;
+  padding: 14px 22px;
+  border-radius: var(--radius-2xl, 24px);
+  background: linear-gradient(125deg, #dbeafe 0%, #bae6fd 44%, #e0f7ff 78%, #fef9c3 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.94);
+  box-shadow: var(--shadow-card-luminous, 0 18px 36px -18px rgba(14, 116, 144, 0.24));
   overflow: hidden;
   box-sizing: border-box;
-}
-
-.lv-hero-decor {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.lv-hero-float {
-  position: absolute;
-  display: block;
-  opacity: 0.44;
-  will-change: transform;
-}
-
-.lv-hero-float-1 {
-  top: 7px;
-  left: 44%;
-  animation: lv-hero-float 5.2s ease-in-out infinite;
-}
-
-.lv-hero-float-2 {
-  bottom: 5px;
-  left: 52%;
-  animation: lv-hero-float 6s ease-in-out 0.9s infinite;
-}
-
-.lv-hero-float-3 {
-  top: 10px;
-  right: 36%;
-  animation: lv-hero-twinkle 3.8s ease-in-out infinite;
-}
-
-.lv-hero-float-4 {
-  bottom: 10px;
-  left: 36%;
-  animation: lv-hero-twinkle 4.4s ease-in-out 1.1s infinite;
 }
 
 .lv-hero-brand {
@@ -222,17 +55,26 @@
   min-width: 0;
 }
 
+.lv-mascot-3d {
+  flex: none;
+  width: 76px;
+  height: 76px;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 8px 14px rgba(14, 116, 144, 0.24));
+  animation: lv-hero-float 4.8s ease-in-out infinite;
+  will-change: transform;
+}
+
 .lv-logo-frame {
   flex: none;
-  width: 58px;
-  height: 58px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
   padding: 2px;
   background: #ffffff;
-  border: 3px solid #f59e0b;
-  box-shadow:
-    0 0 0 3px rgba(254, 240, 138, 0.65),
-    0 6px 14px -4px rgba(217, 119, 6, 0.42);
+  border: 2.5px solid #f59e0b;
+  box-shadow: 0 6px 14px -6px rgba(15, 23, 42, 0.24);
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -240,8 +82,8 @@
 }
 
 .lv-logo-img {
-  width: 52px;
-  height: 52px;
+  width: 46px;
+  height: 46px;
   border-radius: 50%;
   object-fit: cover;
   display: block;
@@ -263,15 +105,10 @@
 
 .lv-stage .lv-title {
   margin: 0;
-  font: 800 clamp(1.36rem, 2.1vw, 1.66rem) / 1.15 var(--font-display);
-  color: #5c1f19;
-  letter-spacing: -0.015em;
-  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.85);
-}
-
-.lv-title-note {
-  display: inline-flex;
-  transform: rotate(8deg);
+  font: 800 clamp(1.38rem, 2.1vw, 1.7rem) / 1.15 var(--font-display);
+  color: #0f2942;
+  letter-spacing: -0.02em;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
 .lv-stage .lv-school-pill {
@@ -279,13 +116,13 @@
   align-items: center;
   gap: 6px;
   margin: 0;
-  padding: 3px 12px;
+  padding: 4px 12px;
   border-radius: 999px;
-  background: linear-gradient(90deg, #fef3c7 0%, #dcfce7 100%);
-  border: 1.5px solid #e5b84b;
-  font: 700 0.81rem / 1.3 var(--font-body);
-  color: #14532d;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.88);
+  border: 1.5px solid rgba(255, 255, 255, 0.96);
+  font: 700 0.8rem / 1.3 var(--font-body);
+  color: #1e3a5f;
+  box-shadow: 0 4px 10px -6px rgba(15, 23, 42, 0.16);
 }
 
 .lv-hero-acts {
@@ -304,10 +141,10 @@
   height: 42px;
   padding: 0 11px 0 14px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.96);
-  border: 2px solid #e4cca0;
-  color: #7c6852;
-  box-shadow: inset 0 2px 4px rgba(120, 82, 34, 0.06);
+  background: #ffffff;
+  border: 1.5px solid var(--studio-border, #dce7f3);
+  color: #64748b;
+  box-shadow: 0 4px 12px -8px rgba(15, 23, 42, 0.14);
   box-sizing: border-box;
 }
 
@@ -391,19 +228,16 @@
 }
 
 .lv-stage .lv-btn.lv-btn-secondary {
-  border: 2px solid #e2c99b;
-  background: linear-gradient(180deg, #ffffff 0%, #fff9ed 100%);
-  color: #4b3827;
-  box-shadow:
-    inset 0 1px 0 #ffffff,
-    0 3px 0 #d5b682,
-    0 8px 16px -10px rgba(90, 56, 12, 0.24);
+  border: 1.5px solid var(--studio-border, #dce7f3);
+  background: #ffffff;
+  color: #1e293b;
+  box-shadow: 0 4px 12px -8px rgba(15, 23, 42, 0.16);
 }
 
 .lv-stage .lv-btn.lv-btn-secondary:hover {
-  background: #ffffff;
-  border-color: #d9a44a;
-  color: #231914;
+  background: var(--studio-surface-subtle, #f6faff);
+  border-color: #0ea5e9;
+  color: #0369a1;
 }
 
 /* ---------- QUICK FILTER CHIPS ---------- */
@@ -421,21 +255,20 @@
   height: 36px;
   padding: 0 9px 0 13px;
   border-radius: 999px;
-  border: 1.5px solid #e0ca9f;
-  background: rgba(255, 254, 250, 0.95);
-  color: #594a3f;
+  border: 1.5px solid var(--studio-border, #dce7f3);
+  background: #ffffff;
+  color: #475569;
   font: 800 0.85rem / 1 var(--font-display);
   cursor: pointer;
-  box-shadow:
-    0 2px 0 #dcc292,
-    0 6px 14px -10px rgba(48, 32, 12, 0.28);
+  box-shadow: 0 4px 10px -8px rgba(15, 23, 42, 0.14);
   transition: transform 160ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
   will-change: transform;
 }
 
 .lv-stage .lv-filter-chip:hover {
-  background: #ffffff;
-  color: #231914;
+  background: var(--studio-surface-subtle, #f6faff);
+  border-color: var(--studio-border-hover, #b6cde5);
+  color: #0f172a;
   transform: translateY(-2px);
 }
 
@@ -455,8 +288,8 @@
   height: 21px;
   padding: 0 6px;
   border-radius: 999px;
-  background: #f5ebd7;
-  color: #6b5643;
+  background: #eff6ff;
+  color: #334155;
   font: 800 0.74rem / 1 var(--font-display);
   box-sizing: border-box;
 }
@@ -520,11 +353,9 @@
   width: fit-content;
   padding: 5px 14px 5px 6px;
   border-radius: 999px;
-  background: rgba(255, 254, 250, 0.9);
-  border: 1.5px solid rgba(230, 208, 166, 0.88);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.94),
-    0 6px 14px -10px rgba(58, 38, 12, 0.28);
+  background: #ffffff;
+  border: 1.5px solid var(--studio-border, #dce7f3);
+  box-shadow: var(--shadow-xs, 0 4px 12px -8px rgba(15, 23, 42, 0.1));
 }
 
 .lv-sec-dot {
@@ -549,14 +380,14 @@
 
 .lv-sec-title {
   margin: 0;
-  font: 800 1.08rem / 1.2 var(--font-display);
-  color: #3f2e22;
+  font: 800 1.06rem / 1.2 var(--font-display);
+  color: #0f2942;
 }
 
 .lv-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(252px, 1fr));
-  gap: 15px;
+  grid-template-columns: repeat(auto-fill, minmax(256px, 1fr));
+  gap: 18px;
 }
 
 .lv-empty-note {
@@ -605,18 +436,17 @@
   justify-content: flex-start;
   gap: 0;
   padding: 0;
-  border-radius: 22px;
-  background: rgba(255, 254, 251, 0.96);
-  border: 2px solid var(--card-border);
-  box-shadow:
-    inset 0 2px 0 #ffffff,
-    0 4px 0 var(--card-lip),
-    0 16px 28px -15px rgba(48, 32, 12, 0.34);
+  border-radius: var(--radius-xl, 20px);
+  background: var(--studio-surface, #ffffff);
+  border: 1.5px solid var(--studio-border, #dce7f3);
+  box-shadow: var(--shadow-card-luminous, 0 14px 30px -16px rgba(15, 23, 42, 0.14));
   overflow: hidden;
   text-align: left;
   cursor: default;
   box-sizing: border-box;
-  transition: transform 200ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
+  transition:
+    transform 200ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1)),
+    box-shadow 200ms ease-out;
   will-change: transform;
 }
 
@@ -676,29 +506,23 @@
 
 .lv-stage .lv-card:not([data-broken="true"]):hover {
   transform: translateY(-4px);
-  box-shadow:
-    inset 0 2px 0 #ffffff,
-    0 5px 0 var(--card-lip),
-    0 18px 32px -14px rgba(48, 32, 12, 0.34);
+  border-color: var(--studio-border-hover, #b6cde5);
+  box-shadow: 0 20px 36px -16px rgba(15, 23, 42, 0.2);
 }
 
 .lv-stage .lv-card.lib-item[data-open="true"] {
-  border-color: #f59e0b;
+  border-color: #0ea5e9;
   box-shadow:
-    inset 0 2px 0 #ffffff,
-    0 0 0 3px rgba(251, 191, 36, 0.36),
-    0 5px 0 #d97706,
-    0 18px 30px -14px rgba(217, 119, 6, 0.38);
+    0 0 0 3px rgba(14, 165, 233, 0.2),
+    0 18px 32px -14px rgba(2, 132, 199, 0.24);
 }
 
 .lv-stage .lv-card[data-auditioning="true"],
 .lv-stage .lv-card.lv-ex-card.ex-card[data-auditioning="true"] {
   border-color: #f43f5e;
   box-shadow:
-    inset 0 2px 0 #ffffff,
-    0 0 0 3px rgba(244, 63, 94, 0.28),
-    0 5px 0 #e11d48,
-    0 18px 30px -14px rgba(225, 29, 72, 0.36);
+    0 0 0 3px rgba(244, 63, 94, 0.22),
+    0 18px 32px -14px rgba(225, 29, 72, 0.26);
 }
 
 .lv-card-top {
@@ -744,39 +568,51 @@
   cursor: default;
 }
 
-/* Pastel Stage + 76px Contour + Subtle Watermark */
-.lv-preview {
+/* WonderLearn Magical Stories: Inset Rounded 16:10 Pixar Storybook Cover Thumbnail */
+.lv-cover-wrap {
+  width: 100%;
+  padding: 8px 8px 0;
+  box-sizing: border-box;
+}
+
+.lv-cover-stage {
   position: relative;
   width: 100%;
-  min-height: 104px;
-  background: var(--card-stage);
-  border-bottom: 1.5px solid var(--card-stage-line);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding: 26px 10px 2px;
-  box-sizing: border-box;
+  aspect-ratio: 16 / 10;
+  border-radius: 14px;
   overflow: hidden;
+  background: var(--card-stage);
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.06);
 }
 
-.lv-watermark {
-  position: absolute;
-  left: 8px;
-  bottom: 2px;
-  opacity: 0.14;
-  pointer-events: none;
+.lv-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 280ms ease-out;
+  will-change: transform;
 }
 
-.lv-watermark-drum {
-  bottom: 6px;
-  left: 10px;
+.lv-stage .lv-card:not([data-broken="true"]):hover .lv-cover-img {
+  transform: scale(1.04);
+}
+
+/* Compact crisp melody/rhythm contour bar inside pure-white card body */
+.lv-contour-pill {
+  width: 100%;
+  padding: 3px 6px;
+  border-radius: 10px;
+  background: var(--studio-surface-subtle, #f6faff);
+  border: 1px solid var(--studio-border, #dce7f3);
+  box-sizing: border-box;
 }
 
 .lv-contour {
   position: relative;
   z-index: 1;
   width: 100%;
-  height: 76px;
+  height: 36px;
   display: block;
   overflow: visible;
 }
@@ -818,24 +654,24 @@
   background: linear-gradient(180deg, #fb7185 0%, #e11d48 100%);
 }
 
-/* 1-Click Live Audition Button (top-right corner of preview) */
+/* 1-Click Live Audition Button (top-right corner of cover) */
 .lv-stage .lv-audition-btn {
   position: absolute;
-  top: 7px;
-  right: 9px;
+  top: 16px;
+  right: 16px;
   z-index: 3;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 27px;
+  height: 28px;
   padding: 0 11px;
   border-radius: 999px;
-  border: 1.5px solid rgba(255, 255, 255, 0.94);
+  border: 1.5px solid rgba(255, 255, 255, 0.96);
   background: rgba(255, 255, 255, 0.94);
-  color: #3f2e22;
+  color: #0f2942;
   font: 800 0.75rem / 1 var(--font-display);
   cursor: pointer;
-  box-shadow: 0 4px 10px -4px rgba(48, 32, 12, 0.28);
+  box-shadow: 0 6px 14px -6px rgba(15, 23, 42, 0.34);
   transition: transform 160ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
   will-change: transform;
 }
@@ -1028,9 +864,9 @@
   display: flex;
   align-items: center;
   gap: 3px;
-  padding: 5px 8px;
-  border-top: 1px solid rgba(212, 189, 146, 0.48);
-  background: rgba(255, 251, 242, 0.85);
+  padding: 6px 9px;
+  border-top: 1px solid var(--studio-border, #dce7f3);
+  background: var(--studio-surface-subtle, #f6faff);
   box-sizing: border-box;
 }
 
@@ -1082,17 +918,15 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 188px;
-  padding: 16px;
-  border-radius: 22px;
-  border: 2.5px dashed #dfae52;
-  background: linear-gradient(135deg, rgba(255, 254, 250, 0.96) 0%, rgba(254, 245, 220, 0.94) 100%);
-  color: #78350f;
+  min-height: 240px;
+  padding: 18px;
+  border-radius: var(--radius-xl, 20px);
+  border: 2px dashed #7dd3fc;
+  background: linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%);
+  color: #0369a1;
   text-align: center;
   cursor: pointer;
-  box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.92),
-    0 12px 24px -16px rgba(72, 46, 12, 0.26);
+  box-shadow: var(--shadow-card-luminous, 0 12px 24px -16px rgba(15, 23, 42, 0.12));
   transition: transform 200ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
   will-change: transform;
   box-sizing: border-box;
@@ -1100,8 +934,8 @@
 
 .lv-stage .lv-add-card:hover {
   transform: translateY(-4px);
-  border-color: #ea580c;
-  background: linear-gradient(135deg, #ffffff 0%, #fff3d1 100%);
+  border-color: #0284c7;
+  background: linear-gradient(135deg, #ffffff 0%, #e0f2fe 100%);
 }
 
 .lv-stage .lv-add-card:active {
@@ -1151,12 +985,12 @@
 
 .lv-add-label {
   font: 800 1.02rem / 1.2 var(--font-display);
-  color: #9a3412;
+  color: #0369a1;
 }
 
 .lv-add-sub {
   font: 600 0.8rem / 1.35 var(--font-body);
-  color: #7c6248;
+  color: #475569;
   max-width: 24ch;
 }
 
@@ -1168,18 +1002,6 @@
   }
   50% {
     transform: translate3d(0, -6px, 0) rotate(5deg);
-  }
-}
-
-@keyframes lv-hero-twinkle {
-  0%,
-  100% {
-    opacity: 0.25;
-    transform: scale(0.86);
-  }
-  50% {
-    opacity: 0.72;
-    transform: scale(1.12);
   }
 }
 
@@ -1207,44 +1029,9 @@
   }
 }
 
-@keyframes lv-ambient-bob {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) rotate(-2deg);
-  }
-  50% {
-    transform: translate3d(0, -8px, 0) rotate(2.5deg);
-  }
-}
-
-@keyframes lv-ambient-sway {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) rotate(-4deg);
-  }
-  50% {
-    transform: translate3d(0, -6px, 0) rotate(4deg);
-  }
-}
-
-@keyframes lv-ambient-flutter {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) rotate(-6deg) scale(1);
-  }
-  50% {
-    transform: translate3d(4px, -9px, 0) rotate(6deg) scale(1.05);
-  }
-}
-
 /* ---------- HIGH CONTRAST & MINIMAL THEME ACCESSIBILITY ---------- */
 [data-theme="minimal"] .lv-stage {
   background: transparent;
-}
-
-[data-theme="minimal"] .lv-ambient-bg,
-[data-contrast="high"] .lv-ambient-bg {
-  display: none;
 }
 
 [data-contrast="high"] .lv-stage {
@@ -1267,9 +1054,14 @@
   box-shadow: none;
 }
 
-[data-contrast="high"] .lv-preview {
+[data-contrast="high"] .lv-cover-stage {
   background: #f5f5f5;
-  border-bottom-color: #000000;
+  border: 1.5px solid #000000;
+}
+
+[data-contrast="high"] .lv-mascot-3d,
+[data-contrast="high"] .lv-cover-img {
+  filter: none;
 }
 
 [data-contrast="high"] .lv-stage .lv-school-pill,
@@ -1293,15 +1085,10 @@
 }
 
 /* ---------- RESPONSIVE ---------- */
-@media (max-width: 1260px) {
-  .lv-ambient-sticker {
-    display: none;
-  }
-}
-
 @media (max-width: 720px) {
-  .lv-ambient-bg {
-    display: none;
+  .lv-mascot-3d {
+    width: 56px;
+    height: 56px;
   }
   .lv-stage .lv-hero {
     padding: 14px 16px;
@@ -1323,11 +1110,11 @@
   .lv-stage .lv-btn,
   .lv-stage .lv-filter-chip,
   .lv-stage .lv-audition-btn,
-  .lv-stage .lv-add-card {
+  .lv-stage .lv-add-card,
+  .lv-cover-img {
     transition: none;
   }
-  .lv-hero-float,
-  .lv-ambient-sticker,
+  .lv-mascot-3d,
   .lv-wave-bar,
   .lv-contour[data-playing="true"] .lv-contour-dot {
     animation: none;

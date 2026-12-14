@@ -1,7 +1,9 @@
 import {
   type AccidentalKind,
+  barCapacity,
   DEFAULT_VOLUME,
   type DraftSurface,
+  isPercId,
   type KeySig,
   MAX_RHYTHM_ROWS,
   MAX_SCORE_BARS,
@@ -9,6 +11,7 @@ import {
   type PercId,
   type RhythmHit,
   type RhythmRow,
+  SCORE_DURATIONS,
   type Score,
   type ScoreNote,
   type ScoreTimeSig,
@@ -24,7 +27,6 @@ import {
   normalize,
   placeNoteOnTrack,
   quantizeLiveNotes,
-  quantizeLivePercHits,
   type ScoreRefusal,
   type ScoreResult,
   setBpm,
@@ -88,6 +90,65 @@ export interface DraftCommitOptions {
 }
 
 const HISTORY = 100
+
+/**
+ * Bijective Vietnamese sound-word tags stored in `RhythmHit.syllable` so a single sequential
+ * percussion rhythm row can carry all 8 classroom instruments (SGK p.28) cleanly through
+ * Score v6 storage, Ring-0 layout, and real-time multi-timbre playback.
+ */
+export const PERC_HIT_TAGS: Record<PercId, string> = {
+  trong: 'Tùng!',
+  'thanh-phach': 'Cắc!',
+  'song-loan': 'Cốc!',
+  triangle: 'Keng!',
+  tambourine: 'Xèng!',
+  maracas: 'Xắc!',
+  'vo-tay': 'Bốp!',
+  'giam-chan': 'Thịch!',
+}
+
+const PERC_TAG_LOOKUP: ReadonlyMap<string, PercId> = new Map<string, PercId>([
+  ['trong', 'trong'],
+  ['tùng', 'trong'],
+  ['tùng!', 'trong'],
+  ['trống', 'trong'],
+  ['thanh-phach', 'thanh-phach'],
+  ['cắc', 'thanh-phach'],
+  ['cắc!', 'thanh-phach'],
+  ['thanh phách', 'thanh-phach'],
+  ['song-loan', 'song-loan'],
+  ['cốc', 'song-loan'],
+  ['cốc!', 'song-loan'],
+  ['song loan', 'song-loan'],
+  ['triangle', 'triangle'],
+  ['keng', 'triangle'],
+  ['keng!', 'triangle'],
+  ['trai-en-gô', 'triangle'],
+  ['tambourine', 'tambourine'],
+  ['xèng', 'tambourine'],
+  ['xèng!', 'tambourine'],
+  ['tem-bơ-rin', 'tambourine'],
+  ['maracas', 'maracas'],
+  ['xắc', 'maracas'],
+  ['xắc!', 'maracas'],
+  ['ma-ra-cát', 'maracas'],
+  ['vo-tay', 'vo-tay'],
+  ['bốp', 'vo-tay'],
+  ['bốp!', 'vo-tay'],
+  ['vỗ tay', 'vo-tay'],
+  ['giam-chan', 'giam-chan'],
+  ['thịch', 'giam-chan'],
+  ['thịch!', 'giam-chan'],
+  ['giậm chân', 'giam-chan'],
+])
+
+/** Resolve the per-hit percussion instrument encoded in `hit.syllable`, falling back to `fallback`. */
+export function resolvePercHitId(syllable: string | undefined, fallback: PercId): PercId {
+  if (!syllable) return fallback
+  const trimmed = syllable.trim()
+  if (isPercId(trimmed)) return trimmed
+  return PERC_TAG_LOOKUP.get(trimmed.toLowerCase()) ?? fallback
+}
 
 const DRAFT_REFUSAL_TEXT: Record<ScoreRefusal, string> = {
   full: 'Ô nhịp đầy rồi',
@@ -456,34 +517,29 @@ export function stepWriteRest(): boolean {
 }
 
 /**
- * Step-insert a percussion hit for `percId`: reuses matching row, else claims an empty row,
- * else adds a new row (up to `MAX_RHYTHM_ROWS = 3`).
+ * Step-insert a percussion hit for any of the 8 classroom percussion instruments (`percId`)
+ * sequentially onto the draft's primary rhythm track (`rhythm[0]`), tagging each beat with its
+ * instrument via `PERC_HIT_TAGS[percId]` so all 8 instruments flow beat-by-beat across measures
+ * and play back with their true per-hit timbre.
  */
 export function stepWritePercHit(percId: PercId): boolean {
   let cur = state.score
-  let row = cur.rhythm.find((r) => r.instrument === percId)
+  let row = cur.rhythm[0]
   if (!row) {
-    const emptyRow = cur.rhythm.find((r) => r.bars.every((b) => b.length === 0))
-    if (emptyRow) {
-      const changed = setRowInstrument(cur, emptyRow.id, percId)
-      if (changed.ok) {
-        cur = changed.score
-        row = cur.rhythm.find((r) => r.id === emptyRow.id)
-      }
-    } else if (cur.rhythm.length < MAX_RHYTHM_ROWS) {
-      const added = addRhythmRow(cur, percId)
-      if (added.ok) {
-        cur = added.score
-        row = cur.rhythm[cur.rhythm.length - 1]
-      }
-    } else {
-      showToast('Tối đa 3 nhạc cụ gõ trong cùng bản nháp', 2000)
-      return false
+    const added = addRhythmRow(cur, percId)
+    if (!added.ok) return false
+    cur = added.score
+    row = cur.rhythm[0]
+  } else if (row.bars.every((b) => b.length === 0) && row.instrument !== percId) {
+    const changed = setRowInstrument(cur, row.id, percId)
+    if (changed.ok) {
+      cur = changed.score
+      row = cur.rhythm[0]
     }
   }
   if (!row) return false
   const d = draftToolTicks(state.tool)
-  const res = stepInsertPercHit(cur, row.id, { d })
+  const res = stepInsertPercHit(cur, row.id, { d, syllable: PERC_HIT_TAGS[percId] })
   if (!res.ok) {
     const text = DRAFT_REFUSAL_TEXT[res.reason]
     if (text) showToast(text, 2000)
@@ -525,8 +581,16 @@ export function placeDraftHitAt(
   tick: number,
   d = draftToolTicks(state.tool),
   rest = state.tool.rest,
+  percId?: PercId,
 ): boolean {
-  const res = setRhythmHit(state.score, rowId, bar, tick, rest ? { d, rest: true } : { d })
+  const rowBefore = state.score.rhythm.find((r) => r.id === rowId)
+  const effectivePerc = percId ?? rowBefore?.instrument
+  const hit: RhythmHit = rest
+    ? { d, rest: true }
+    : effectivePerc
+      ? { d, syllable: PERC_HIT_TAGS[effectivePerc] }
+      : { d }
+  const res = setRhythmHit(state.score, rowId, bar, tick, hit)
   if (!res.ok) {
     const text = DRAFT_REFUSAL_TEXT[res.reason]
     if (text) showToast(text, 2000)
@@ -643,32 +707,134 @@ export function applyLiveMelodyRecording(
   return true
 }
 
+const DESC_DURATIONS: readonly number[] = [...SCORE_DURATIONS].sort((a, b) => b - a)
+
+function decomposeDuration(ticks: number): number[] {
+  const out: number[] = []
+  let rem = ticks
+  while (rem > 0) {
+    const pick = DESC_DURATIONS.find((d) => d <= rem) ?? 1
+    out.push(pick)
+    rem -= pick
+  }
+  return out
+}
+
+function quantizePercLayer(
+  events: readonly { start: number; percId: PercId }[],
+  cap: number,
+  grid: number,
+  maxBars: number,
+): RhythmHit[][] {
+  if (events.length === 0) return [[]]
+  const maxTicks = maxBars * cap
+  const hits = events.map((ev, idx) => {
+    const barEnd = (Math.floor(ev.start / cap) + 1) * cap
+    const nextStart = idx + 1 < events.length ? (events[idx + 1]?.start ?? maxTicks) : maxTicks
+    const dur = Math.min(grid, barEnd - ev.start, nextStart - ev.start)
+    return { start: ev.start, end: ev.start + Math.max(1, dur), percId: ev.percId }
+  })
+  const lastEnd = hits[hits.length - 1]?.end ?? 0
+  const numBars = Math.min(maxBars, Math.max(1, Math.ceil(lastEnd / cap)))
+  const bars: RhythmHit[][] = Array.from({ length: numBars }, () => [])
+
+  const pushRestSpan = (fromTick: number, toTick: number) => {
+    let t = fromTick
+    while (t < toTick) {
+      const b = Math.floor(t / cap)
+      const barEnd = Math.min(toTick, (b + 1) * cap)
+      let local = t
+      while (local < barEnd) {
+        const beatBoundary = (Math.floor(local / 4) + 1) * 4
+        const segEnd = local % 4 === 0 ? barEnd : Math.min(barEnd, beatBoundary)
+        for (const d of decomposeDuration(segEnd - local)) {
+          ;(bars[b] as RhythmHit[]).push({ d, rest: true })
+        }
+        local = segEnd
+      }
+      t = barEnd
+    }
+  }
+
+  let cursor = 0
+  for (const h of hits) {
+    if (h.start > cursor) pushRestSpan(cursor, h.start)
+    const b = Math.floor(h.start / cap)
+    const parts = decomposeDuration(h.end - h.start)
+    parts.forEach((d, idx) => {
+      ;(bars[b] as RhythmHit[]).push(
+        idx === 0 ? { d, syllable: PERC_HIT_TAGS[h.percId] } : { d, rest: true },
+      )
+    })
+    cursor = h.end
+  }
+  return bars
+}
+
 /**
- * Commit live-recorded percussion hits (grouped by `PercId`) into the draft's rhythm rows in
- * 1 Undo step via Ring-0 `quantizeLivePercHits`.
+ * Commit live-recorded percussion hits (supporting ALL 8 classroom percussion instruments)
+ * sequentially onto the primary rhythm row (plus extra rows up to `MAX_RHYTHM_ROWS` only for
+ * true simultaneous multi-touch strikes on the exact same quantized beat) in 1 Undo step.
  */
 export function applyLivePercRecording(
   eventsByPerc: ReadonlyMap<PercId, readonly LivePercEvent[]>,
   originMs: number,
   gridTicks = 2,
 ): boolean {
-  const entries = [...eventsByPerc.entries()].filter(([, list]) => list.length > 0)
-  if (entries.length === 0) return false
+  const bpm = state.score.bpm
+  if (!Number.isFinite(bpm) || bpm <= 0) return false
+  const grid = Math.max(1, Math.round(gridTicks))
+  const cap = barCapacity(state.score.timeSig)
+  const maxTicks = MAX_SCORE_BARS * cap
+  const tickMs = (60 / bpm / 4) * 1000
 
-  const capped = entries.slice(0, MAX_RHYTHM_ROWS)
+  const flat: { start: number; onMs: number; percId: PercId }[] = []
+  for (const [percId, list] of eventsByPerc.entries()) {
+    for (const ev of list) {
+      if (!Number.isFinite(ev.onMs)) continue
+      const start = Math.max(0, Math.round((ev.onMs - originMs) / tickMs / grid) * grid)
+      if (start < maxTicks) {
+        flat.push({ start, onMs: ev.onMs, percId })
+      }
+    }
+  }
+  if (flat.length === 0) return false
+
+  flat.sort((a, b) => a.start - b.start || a.onMs - b.onMs)
+
+  // Group simultaneous strikes at the same quantized tick (deduping identical percId at same tick)
+  const byTick = new Map<number, PercId[]>()
+  for (const item of flat) {
+    const arr = byTick.get(item.start) ?? []
+    if (!arr.includes(item.percId)) {
+      arr.push(item.percId)
+      byTick.set(item.start, arr)
+    }
+  }
+
+  const layers: { start: number; percId: PercId }[][] = []
+  for (const [start, percs] of byTick.entries()) {
+    const capped = percs.slice(0, MAX_RHYTHM_ROWS)
+    capped.forEach((percId, layerIdx) => {
+      let layer = layers[layerIdx]
+      if (!layer) {
+        layer = []
+        layers[layerIdx] = layer
+      }
+      layer.push({ start, percId })
+    })
+  }
+
   const quantizedRows: { instrument: PercId; bars: RhythmHit[][] }[] = []
   let maxBarsNeeded = Math.max(4, barCount(state.score))
-
-  for (const [percId, list] of capped) {
-    const qBars = quantizeLivePercHits(list, {
-      bpm: state.score.bpm,
-      timeSig: state.score.timeSig,
-      gridTicks,
-      maxBars: MAX_SCORE_BARS,
-      originMs,
-    })
+  for (const layer of layers) {
+    if (layer.length === 0) continue
+    const qBars = quantizePercLayer(layer, cap, grid, MAX_SCORE_BARS)
     if (qBars.some((b) => b.length > 0)) {
-      quantizedRows.push({ instrument: percId, bars: qBars })
+      quantizedRows.push({
+        instrument: layer[0]?.percId ?? 'trong',
+        bars: qBars,
+      })
       maxBarsNeeded = Math.max(maxBarsNeeded, qBars.length)
     }
   }

@@ -10,9 +10,9 @@ export interface PercussionPadsProps {
 }
 
 /**
- * 7 large tactile illustrated percussion pads ("Bộ gõ lớp học"):
- * Supports simultaneous multi-touch drumming + keyboard keys 1–7.
- * Responsive 4+3 layout on desktop, 3+4 / 2-column layout on narrow portrait tablets.
+ * 8 large tactile illustrated percussion pads ("Bộ gõ lớp học"):
+ * Supports simultaneous multi-touch drumming + keyboard keys 1–8.
+ * Symmetric 4×2 grid on desktop & landscape tablets, 2×4 grid on narrow portrait screens.
  */
 export function PercussionPads({ activePercs, onPadPress, onPadRelease }: PercussionPadsProps) {
   const gridRef = useRef<HTMLDivElement>(null)
@@ -74,7 +74,7 @@ export function PercussionPads({ activePercs, onPadPress, onPadRelease }: Percus
           <span className="fp-case-title">Bộ gõ · Lớp học</span>
         </div>
         <div className="fp-case-bar-right">
-          <span className="fp-case-range">Chạm nhiều mặt trống hoặc bấm phím 1 – 7</span>
+          <span className="fp-case-range">Chạm nhiều mặt trống hoặc bấm phím 1 – 8</span>
           <span className="fp-bezel-rivet" aria-hidden="true" />
         </div>
       </div>
@@ -83,7 +83,7 @@ export function PercussionPads({ activePercs, onPadPress, onPadRelease }: Percus
         ref={gridRef}
         className="fp-perc-grid"
         role="group"
-        aria-label="Bảy mặt gõ nhạc cụ"
+        aria-label="Tám mặt gõ nhạc cụ"
         onContextMenu={(e) => e.preventDefault()}
       >
         {PERCUSSION_PADS.map((pad, idx) => {
@@ -111,7 +111,7 @@ export function PercussionPads({ activePercs, onPadPress, onPadRelease }: Percus
                 {pad.keyCap}
               </span>
               <span className="fp-perc-art" aria-hidden="true">
-                <InstrumentArt id={pad.id} size={38} />
+                <InstrumentArt id={pad.id} size={46} />
               </span>
               <span className="fp-perc-label">{pad.label}</span>
             </div>

@@ -1,20 +1,21 @@
 /* V8 Vibrant Elementary Shell Overrides & 66px TopBar Sync (loaded before studio.css, so use high specificity) */
 
 .classroom-app.studio-app {
-  /* Lush V9 sunlit wildflower & rainbow watercolour meadow garden (bundled offline v9-enchanted-meadow.webp) */
+  /* Unified WonderLearn × Lingora sunlit azure-sky ambiance inheriting Trang chủ's Pixar world */
   --bg-canvas:
     linear-gradient(
       180deg,
-      rgba(212, 241, 255, 0.16) 0%,
-      rgba(255, 252, 242, 0.06) 52%,
-      rgba(255, 250, 236, 0.04) 100%
+      rgba(216, 241, 255, 0.8) 0%,
+      rgba(238, 248, 255, 0.9) 48%,
+      rgba(230, 245, 255, 0.84) 100%
     ),
-    var(--art-v9-meadow, var(--art-backdrop)) center bottom / cover no-repeat;
-  --paper: var(--v8-sheet-white, #fffefb);
-  --paper-edge: #e2cfa9;
-  --paper-border: #dfcaa1;
-  --paper-shadow: 0 2px 0 #ffffff inset, 0 5px 0 #e2cba1, 0 20px 42px -16px rgba(48, 32, 12, 0.34);
-  --paper-grain-opacity: 0.04;
+    var(--art-v10-home-hero, var(--art-v9-meadow, var(--art-backdrop))) center bottom / cover
+    no-repeat;
+  --paper: #ffffff;
+  --paper-edge: #dce7f3;
+  --paper-border: #dce7f3;
+  --paper-shadow: 0 18px 40px -16px rgba(15, 42, 80, 0.16), 0 2px 8px -2px rgba(15, 23, 42, 0.05);
+  --paper-grain-opacity: 0.012;
   --wood-frame:
     linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(84, 46, 12, 0.2)),
     var(--art-wood) 0 / 240px repeat, #c98f46;
@@ -24,11 +25,23 @@
     linear-gradient(180deg, #faebc9 0%, #f1d7a4 52%, #e7c281 100%)
   );
   --wood-lip: var(--v8-wood-lip, #744215);
-  --nav-bg: linear-gradient(180deg, #fffefb, #fcf5e7);
-  --nav-border: #e5d2ac;
-  --ink: #231914;
-  --ink-soft: #594a3f;
-  --ink-faint: #8c7b6b;
+  --nav-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.97), rgba(248, 251, 255, 0.94));
+  --nav-border: rgba(203, 217, 234, 0.72);
+  --chrome: #ffffff;
+  --chrome-glass: rgba(255, 255, 255, 0.94);
+  --chrome-line: #dce7f3;
+  --chrome-hover: #eff6ff;
+  --pill-track: #edf4fc;
+  --pill-active-bg: linear-gradient(180deg, #ffffff, #f0f8ff);
+  --pill-active-border: #7cc4fa;
+  --pill-active-ink: #0c4a6e;
+  --wood-tile-bg: #ffffff;
+  --wood-tile-border: #dce7f3;
+  --wood-tile-lip: #c4d7ec;
+  --wood-tile-hover-border: #7cc4fa;
+  --ink: #172033;
+  --ink-soft: #475569;
+  --ink-faint: #7c8da3;
   --accent: #f59e0b;
   --accent-lip: #c77b06;
   --accent-soft: #fef3c7;
@@ -36,9 +49,13 @@
   --play-lip: #9b1a12;
   --hl: #0ea5e9;
   --hl-soft: #e0f2fe;
-  --row-band: #fbf6eb;
-  --band-barline: #c9b79c;
-  --sidebar-w: 72px;
+  --row-band: #f7fbff;
+  --band-bracket: #94aec9;
+  --band-barline: #cbd8e8;
+  --lane-active-wash: rgba(224, 242, 254, 0.45);
+  --empty-banner-bg: #f0f9ff;
+  --empty-banner-border: #bae6fd;
+  --sidebar-w: var(--sidebar-rail-w, 64px);
 }
 
 .classroom-app.studio-app[data-theme="festival"] {
@@ -54,34 +71,62 @@
 }
 
 .classroom-app.studio-app[data-theme="minimal"] {
-  --bg-canvas: #f5f3ee;
+  --bg-canvas: #f5f8fc;
   --paper: #ffffff;
-  --paper-border: #d5cec2;
-  --paper-shadow: 0 8px 24px -14px #1f242126;
+  --paper-edge: #dce7f3;
+  --paper-border: #dce7f3;
+  --paper-shadow: 0 8px 24px -14px rgba(15, 23, 42, 0.14);
   --paper-grain-opacity: 0;
-  --wood-tray: #faf7f0;
-  --wood-border: #c8beac;
-  --wood-lip: #b8ae9c;
+  --wood-tray: #f8fbff;
+  --wood-border: #cbd8e8;
+  --wood-lip: #b4c5db;
 }
 
 [data-contrast="high"] .classroom-app.studio-app {
   --bg-canvas: #ebebeb;
   --paper: #ffffff;
+  --paper-edge: #000000;
   --paper-border: #000000;
   --paper-shadow: none;
   --paper-grain-opacity: 0;
+  --nav-bg: #ffffff;
+  --nav-border: #000000;
+  --chrome: #ffffff;
+  --chrome-glass: #ffffff;
+  --chrome-line: #000000;
+  --chrome-hover: #ececec;
+  --pill-track: #ececec;
+  --pill-active-bg: #ffffff;
+  --pill-active-border: #000000;
+  --pill-active-ink: #000000;
+  --wood-tile-bg: #ffffff;
+  --wood-tile-border: #000000;
+  --wood-tile-lip: #000000;
+  --glass-bg: #ffffff;
+  --glass-bg-soft: #ffffff;
+  --glass-bg-strong: #ffffff;
+  --glass-border: #000000;
+  --glass-border-strong: #000000;
+  --studio-surface: #ffffff;
+  --studio-surface-subtle: #f5f5f5;
+  --studio-border: #000000;
+  --ink: #000000;
+  --ink-soft: #111111;
+  --ink-faint: #333333;
+  --row-band: #f7f7f7;
+  --band-barline: #000000;
   --wood-tray: #ffffff;
   --wood-border: #000000;
   --wood-lip: #000000;
 }
 
-/* Sync 66px TopBar height across all modes so 54px logo never clips or overlaps */
+/* Sync TopBar height across all modes so 54px logo never clips or overlaps */
 .classroom-app.studio-app .studio-shell.classroom,
 .classroom-app.studio-app .studio-shell[data-mode="home"],
 .classroom-app.studio-app .studio-shell[data-mode="piano"],
 .classroom-app.studio-app .studio-shell[data-mode="library"] {
   position: relative;
-  grid-template-rows: 66px minmax(0, 1fr);
+  grid-template-rows: var(--topbar-h, 66px) minmax(0, 1fr);
   background: #dff3ff;
 }
 
@@ -92,39 +137,25 @@
 
 .classroom-app.studio-app .studio-workspace,
 .classroom-app.studio-app .studio-full-area {
-  height: calc(100dvh - 66px);
+  height: calc(100dvh - var(--topbar-h, 66px));
 }
 
 .classroom-app.studio-app .studio-home-area {
   display: block;
-  height: calc(100dvh - 66px);
+  height: calc(100dvh - var(--topbar-h, 66px));
   overflow-y: auto;
   overflow-x: hidden;
-  scroll-snap-type: y mandatory;
-  scroll-behavior: smooth;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
 }
 
-@media (max-height: 640px), (max-width: 1023px), (pointer: coarse) {
-  .classroom-app.studio-app .studio-home-area {
-    scroll-snap-type: y proximity;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .classroom-app.studio-app .studio-home-area {
-    scroll-behavior: auto;
-  }
-}
-
 /* Option A Canva/Figma Sidebar column: flush-left 64px 4-icon rail <-> 300px (64px rail + 236px drawer) */
 .classroom-app.studio-app .studio-shell[data-sidebar="collapsed"] .studio-workspace {
-  --sidebar-w: 64px;
+  --sidebar-w: var(--sidebar-rail-w, 64px);
 }
 
 .classroom-app.studio-app .studio-shell[data-sidebar="open"] .studio-workspace {
-  --sidebar-w: 300px;
+  --sidebar-w: var(--sidebar-open-w, 300px);
 }
 
 /* Toaster sits cleanly at bottom-center (zero bottom capsule now, never covers TopBar or Play strip!) */
@@ -169,6 +200,6 @@ body .drag-ghost[data-over="true"] {
     grid-template-columns: 1fr;
   }
   .classroom-app.studio-app .studio-drawer-backdrop {
-    inset: 66px 0 0 0;
+    inset: var(--topbar-h, 66px) 0 0 0;
   }
 }

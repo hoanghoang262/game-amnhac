@@ -45,6 +45,7 @@ import {
   draftToolTicks,
   placeDraftHitAt,
   placeDraftNoteAt,
+  resolvePercHitId,
   selectDraft,
 } from '@/entities/instrument-draft'
 import { audio, previewPerc } from '@/shared/audio'
@@ -116,6 +117,35 @@ function StageTimeSig({
         className="fp-ink-fill"
         d={DIGITS[den]}
         transform={`translate(${x - w / 2} ${bottomY - STAGE_GAP}) scale(${FS})`}
+      />
+    </g>
+  )
+}
+
+function StagePercTimeSig({
+  x,
+  centerY,
+  num,
+  den,
+}: {
+  x: number
+  centerY: number
+  num: number
+  den: number
+}) {
+  const s = FS * 0.72
+  const w = 440 * s
+  return (
+    <g className="fp-time-sig fp-perc-time-sig">
+      <path
+        className="fp-ink-fill"
+        d={DIGITS[num]}
+        transform={`translate(${x - w / 2} ${centerY - 15}) scale(${s})`}
+      />
+      <path
+        className="fp-ink-fill"
+        d={DIGITS[den]}
+        transform={`translate(${x - w / 2} ${centerY + 15}) scale(${s})`}
       />
     </g>
   )
@@ -341,10 +371,15 @@ export function InstrumentScoreStage({
   }, [])
 
   const isPerc = activeSurface === 'percussion'
-  // Airy engraving on Nhạc cụ: 2 wide spacious measures per line in 4/4 (Bars 1-2 on Line 1,
-  // Bars 3-4 dead-straight below on Line 2) and 3 spacious measures per line in 2/4 & 3/4.
-  const logicalWidth = stageWidth >= 640 ? Math.max(stageWidth, 1060) : stageWidth
-  const masterColumns = score.timeSig === '4/4' ? 2 : 3
+  // Balanced engraving on Nhạc cụ:
+  // - 2/4 fits all 4 default bars on 1 clean full-width line on desktop (zero orphan Bar 4!).
+  // - 3/4 and 4/4 put 2 spacious bars per line (Bars 1-2 on Line 1, Bars 3-4 dead-straight below on Line 2).
+  // - For 2-line percussion signatures (3/4 & 4/4), slightly wider logical canvas fits both rows 0px-clipped at 1366×768.
+  const logicalWidth =
+    stageWidth >= 640
+      ? Math.max(stageWidth, isPerc && score.timeSig !== '2/4' ? 1180 : 1060)
+      : stageWidth
+  const masterColumns = stageWidth < 640 ? 2 : score.timeSig === '2/4' ? 4 : 2
   const layout = useMemo(
     () =>
       layoutScore(score, {
@@ -352,17 +387,33 @@ export function InstrumentScoreStage({
         gap: STAGE_GAP,
         scrollable: true,
         masterColumns,
-        metrics: {
-          sidePad: 28,
-          endPad: 14,
-          clefW: STAGE_GAP * 3.55,
-          sigW: STAGE_GAP * 2.65,
-          barPad: STAGE_GAP * 1.75,
-          minCol: STAGE_GAP * 2.65,
-          topPad: STAGE_GAP * 1.45,
-          bottomPad: STAGE_GAP * 2.25,
-          systemGap: STAGE_GAP * 1.05,
-        },
+        ...(isPerc ? { textWidth: () => 0 } : {}),
+        metrics: isPerc
+          ? {
+              sidePad: 22,
+              endPad: 24,
+              clefW: STAGE_GAP * 4.4,
+              sigW: STAGE_GAP * 2.15,
+              barPad: STAGE_GAP * 1.1,
+              minCol: STAGE_GAP * 2.15,
+              rhythmRowH: STAGE_GAP * 6.2,
+              rhythmStemLen: STAGE_GAP * 1.9,
+              syllableFontPx: 0,
+              topPad: STAGE_GAP * 1.45,
+              bottomPad: STAGE_GAP * 2.25,
+              systemGap: STAGE_GAP * 0.35,
+            }
+          : {
+              sidePad: 28,
+              endPad: 14,
+              clefW: STAGE_GAP * 3.55,
+              sigW: STAGE_GAP * 2.65,
+              barPad: STAGE_GAP * 1.75,
+              minCol: STAGE_GAP * 2.65,
+              topPad: STAGE_GAP * 1.45,
+              bottomPad: STAGE_GAP * 2.25,
+              systemGap: STAGE_GAP * 1.05,
+            },
         tapPitchRange: { min: MIN_WRITTEN_PITCH, max: MAX_WRITTEN_PITCH },
         hideMelody: isPerc,
       }),
@@ -375,7 +426,7 @@ export function InstrumentScoreStage({
 
   const page = layout.pages[0]
   const svgW = layout.width
-  const svgH = Math.max(150, page?.height ?? 180)
+  const svgH = Math.max(150, (page?.height ?? 180) + (isPerc ? 8 : 0))
   const m = layout.metrics
   const hasContent = draftHasContent(score)
 
@@ -501,7 +552,11 @@ export function InstrumentScoreStage({
       if (hit.index !== undefined) {
         selectDraft({ kind: 'hit', row: hit.row, bar: hit.bar, index: hit.index })
         const row = score.rhythm.find((r) => r.id === hit.row)
-        if (row) previewSound(null, row.instrument)
+        if (row) {
+          const hitObj = row.bars[hit.bar]?.[hit.index]
+          const hitPerc = resolvePercHitId(hitObj?.syllable, row.instrument)
+          previewSound(null, hitPerc)
+        }
         return
       }
       const d = draftToolTicks(tool)
@@ -559,6 +614,7 @@ export function InstrumentScoreStage({
             <SystemGroup
               key={sys.index}
               sys={sys}
+              score={score}
               layout={layout}
               selection={selection}
               labelMode={labelMode}
@@ -620,12 +676,14 @@ export function InstrumentScoreStage({
 
 function SystemGroup({
   sys,
+  score,
   layout,
   selection,
   labelMode,
   isPerc,
 }: {
   sys: ScoreSystemLayout
+  score: Score
   layout: ScoreLayout
   selection: DraftSelection | null
   labelMode: FullLabelMode
@@ -862,52 +920,104 @@ function SystemGroup({
       {/* Rhythm Staff rows (shown prominently when activeSurface === 'percussion') */}
       {isPerc &&
         sys.rhythmRows.map((row) => {
-          const meta = percIdToMeta(row.instrument)
+          const scoreRow = score.rhythm.find((r) => r.id === row.rowId)
+          const distinctPercs = new Set<PercId>()
+          if (scoreRow) {
+            for (const bar of scoreRow.bars) {
+              for (const item of bar) {
+                if (!item.rest) {
+                  distinctPercs.add(resolvePercHitId(item.syllable, scoreRow.instrument))
+                }
+              }
+            }
+          }
+          const isMixedPercRow = distinctPercs.size > 1
+          const badgePerc: PercId =
+            distinctPercs.size === 1 ? ([...distinctPercs][0] ?? row.instrument) : row.instrument
+          const badgeMeta = percIdToMeta(badgePerc)
+          const badgeLabel = isMixedPercRow ? 'Bộ gõ' : badgeMeta.label
+          const badgeW = Math.max(76, m.clefW - 6)
+          const bandRightPad = 14
+          const bandTop = row.top + 6
+          const bandHeight = row.height - 2
+          const lineStartX = sys.timeSig
+            ? Math.max(sys.staff.left + badgeW + 4, sys.header.startX - m.sigW - 6)
+            : sys.header.startX - 8
           return (
             <g key={row.rowId} className="fp-rhythm-row" data-draft-rrow={row.rowId}>
               <rect
                 x={sys.staff.left}
-                y={row.top + 4}
-                width={sys.staff.right - sys.staff.left}
-                height={row.height - 8}
-                rx="8"
+                y={bandTop}
+                width={sys.staff.right - sys.staff.left + bandRightPad}
+                height={bandHeight}
+                rx="12"
                 className="fp-rrow-band"
               />
-              {/* Single percussion line */}
+              {/* Single percussion rhythm line */}
               <line
-                x1={sys.header.startX - 6}
+                x1={lineStartX}
                 y1={row.headY}
                 x2={sys.staff.right}
                 y2={row.headY}
                 className="fp-rrow-line"
               />
-              {/* Left percussion instrument badge */}
+              {/* Left percussion instrument badge (stacked vertically — zero label clipping) */}
               <foreignObject
                 x={sys.staff.left + 4}
-                y={row.top + 8}
-                width={86}
-                height={row.height - 16}
+                y={bandTop + 6}
+                width={badgeW}
+                height={bandHeight - 12}
               >
                 <div className="fp-rrow-chip">
-                  <InstrumentArt id={row.instrument} size={22} />
-                  <span>{meta.label}</span>
+                  <span className="fp-rrow-chip-art" aria-hidden="true">
+                    <InstrumentArt id={isMixedPercRow ? 'trong' : badgePerc} size={27} />
+                  </span>
+                  <span className="fp-rrow-chip-label">{badgeLabel}</span>
                 </div>
               </foreignObject>
-              {/* Barlines across rhythm row */}
+              {/* Crisp Time Signature on System 0 (SGK p.28 style) */}
+              {sys.timeSig && (
+                <StagePercTimeSig
+                  x={sys.timeSig.x}
+                  centerY={row.headY}
+                  num={sys.timeSig.num}
+                  den={sys.timeSig.den}
+                />
+              )}
+              {/* Barlines & bar numbers across rhythm row */}
               {sys.bars.map((bar) => {
                 const xRight = bar.x + bar.width
                 return (
-                  <g key={bar.index}>
-                    <text x={bar.x + 5} y={row.top + 14} className="fp-bar-num">
+                  <g key={bar.index} data-draft-bar={bar.index}>
+                    <text x={bar.x + 8} y={bandTop + 15} className="fp-bar-num">
                       {bar.index + 1}
                     </text>
-                    <line
-                      x1={xRight}
-                      y1={row.top + 10}
-                      x2={xRight}
-                      y2={row.top + row.height - 10}
-                      className={bar.end === 'final' ? 'fp-barline-final' : 'fp-barline'}
-                    />
+                    {bar.end === 'final' ? (
+                      <>
+                        <line
+                          x1={xRight - 6}
+                          y1={bandTop + 10}
+                          x2={xRight - 6}
+                          y2={bandTop + bandHeight - 10}
+                          className="fp-barline"
+                        />
+                        <line
+                          x1={xRight - 1.5}
+                          y1={bandTop + 10}
+                          x2={xRight - 1.5}
+                          y2={bandTop + bandHeight - 10}
+                          className="fp-barline-final"
+                        />
+                      </>
+                    ) : (
+                      <line
+                        x1={xRight}
+                        y1={bandTop + 10}
+                        x2={xRight}
+                        y2={bandTop + bandHeight - 10}
+                        className="fp-barline"
+                      />
+                    )}
                   </g>
                 )
               })}
@@ -927,44 +1037,88 @@ function SystemGroup({
           ))}
           {sys.hits.map((h) => {
             const row = sys.rhythmRows.find((r) => r.rowId === h.rowId)
-            const meta = row ? percIdToMeta(row.instrument) : null
-            const color = meta?.accentColor ?? '#d93829'
+            const hitPerc = resolvePercHitId(h.syllable, row?.instrument ?? 'trong')
+            const meta = percIdToMeta(hitPerc)
+            const color = meta.accentColor
+            const open = h.head === 'open' || h.head === 'whole'
             const isSel =
               selection?.kind === 'hit' &&
               selection.row === h.rowId &&
               selection.bar === h.bar &&
               selection.index === h.index
+            const iconBox = 28
             return (
               <g
                 key={`${h.rowId}:${h.bar}:${h.index}`}
                 className="fp-draft-hit"
                 data-draft-hit={`${h.rowId}:${h.bar}:${h.index}`}
+                data-hit-perc={h.rest ? undefined : hitPerc}
                 data-selected={isSel ? 'true' : undefined}
               >
+                {!h.rest && <title>{`${meta.label} (${meta.soundWord})`}</title>}
                 {h.rest && h.restBase !== null ? (
-                  <StageRest base={h.restBase} x={h.x} midY={h.y} />
+                  <>
+                    <StageRest base={h.restBase} x={h.x} midY={h.y} />
+                    {h.dots > 0 && (
+                      <circle cx={h.x + 11} cy={h.y - 4} r={2.1} className="fp-ink-fill" />
+                    )}
+                  </>
                 ) : (
                   <>
                     {h.stemEndY !== null && (
                       <line
                         x1={h.stemX}
-                        y1={h.y}
+                        y1={h.y - 1.5}
                         x2={h.stemX}
                         y2={h.stemEndY}
                         className="fp-note-stem"
                       />
                     )}
                     {!h.beamed && h.flags > 0 && <StageFlags it={h} count={h.flags} />}
-                    <circle className="fp-note-halo" cx={h.x} cy={h.y} r={m.headRx * 1.35} />
-                    <path
-                      d={`M${h.x - 5.5} ${h.y - 5.5}L${h.x + 5.5} ${h.y + 5.5}M${h.x + 5.5} ${h.y - 5.5}L${h.x - 5.5} ${h.y + 5.5}`}
+                    <ellipse
+                      className="fp-note-halo"
+                      cx={h.x}
+                      cy={h.y}
+                      rx={m.headRx * 1.24}
+                      ry={m.headRy * 1.22}
+                      transform={`rotate(-22 ${h.x} ${h.y})`}
+                    />
+                    {/* Crisp SGK-authentic rhythm notehead (filled for đen/đơn/kép, hollow for trắng/tròn) */}
+                    <ellipse
+                      className="fp-hit-head"
+                      cx={h.x}
+                      cy={h.y}
+                      rx={m.headRx * 0.9}
+                      ry={m.headRy * 0.9}
+                      transform={`rotate(-22 ${h.x} ${h.y})`}
+                      fill={open ? '#fffdf7' : color}
                       stroke={color}
-                      strokeWidth="2.8"
-                      strokeLinecap="round"
+                      strokeWidth={open ? 2.6 : 1.4}
                     />
                     {h.dots > 0 && (
-                      <circle cx={h.x + 9} cy={h.y - 3} r={2.1} className="fp-ink-fill" />
+                      <circle
+                        cx={h.x + m.headRx + 4.8}
+                        cy={h.y - 3.5}
+                        r={2.2}
+                        className="fp-ink-fill"
+                      />
                     )}
+                    {/* Crisp proportional 24–25px percussion instrument medallion cleanly beneath each beat (SGK p.28) */}
+                    <foreignObject
+                      x={h.x - iconBox / 2}
+                      y={h.y + 12.5}
+                      width={iconBox}
+                      height={iconBox}
+                      className="fp-hit-icon-fo"
+                    >
+                      <div
+                        className="fp-hit-icon-badge"
+                        data-hit-icon={hitPerc}
+                        style={{ borderColor: color }}
+                      >
+                        <InstrumentArt id={hitPerc} size={23} />
+                      </div>
+                    </foreignObject>
                   </>
                 )}
               </g>

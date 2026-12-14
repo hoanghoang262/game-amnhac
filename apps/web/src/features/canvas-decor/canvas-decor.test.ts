@@ -134,7 +134,7 @@ describe('canvas-decor stickers & component rendering', () => {
     }
   })
 
-  it('renders DecorLayer with pointer-events:none in off mode and progressive DecorPalette', () => {
+  it('renders DecorLayer with pointer-events:none in off mode and theme-only DecorPalette', () => {
     const layerHtml = renderToStaticMarkup(createElement(DecorLayer))
     expect(layerHtml).toContain('data-decor-mode="off"')
     expect(layerHtml).toContain('pointer-events:none')
@@ -145,12 +145,9 @@ describe('canvas-decor stickers & component rendering', () => {
     expect(paletteHtml).toContain('Đồng cỏ')
     expect(paletteHtml).toContain('Lễ hội')
     expect(paletteHtml).toContain('Giấy sạch')
-    // Progressive disclosure: stickers appear when sticker mode is selected
+    // Stickers belong strictly to Trang Vẽ and never clutter Trang Nhạc
     expect(paletteHtml).not.toContain('data-sticker="rainbow"')
     setDecorTool({ mode: 'sticker' })
-    const stickerPaletteHtml = renderToStaticMarkup(createElement(DecorPalette))
-    for (const kind of DECOR_STICKER_KINDS) {
-      expect(stickerPaletteHtml).toContain(`data-sticker="${kind}"`)
-    }
+    expect(renderToStaticMarkup(createElement(DecorPalette))).not.toContain('data-sticker=')
   })
 })

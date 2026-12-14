@@ -4,12 +4,7 @@ import {
   type MelodyInstrument,
   type PercId,
 } from '@vonhac/contracts'
-import {
-  addMelodyTrack,
-  removeMelodyTrack,
-  setLineInstrument,
-  setMelodyTrackInstrument,
-} from '@vonhac/core'
+import { addMelodyTrack, setLineInstrument, setMelodyTrackInstrument } from '@vonhac/core'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import {
   apply,
@@ -17,18 +12,17 @@ import {
   commit,
   getEditor,
   setActiveMelody,
-  setMuted,
   showStaff,
   useEditor,
 } from '@/entities/score'
 import { setDecorTool } from '@/features/canvas-decor'
 import { beginDockPress, type DragKind } from '@/features/place-note'
 import { setLiveTrack } from '@/features/playback'
-import { addRow, removeRow } from '@/features/rhythm-edit'
+import { addRow } from '@/features/rhythm-edit'
 import { audio, previewPerc } from '@/shared/audio'
 import { melodyMeta, percMeta } from '@/shared/lib/bandMeta'
 import { showToast } from '@/shared/lib/toast'
-import { Icon, InstrumentArt } from '@/shared/ui'
+import { InstrumentArt } from '@/shared/ui'
 
 const MELODY_ITEMS: readonly { id: MelodyInstrument; label: string; ariaName: string }[] = [
   { id: 'piano', label: 'Piano', ariaName: 'Piano' },
@@ -71,8 +65,6 @@ function playPickupClick() {
 export function InstrumentsTab() {
   const score = useEditor((s) => s.score)
   const assembly = useEditor((s) => s.assembly)
-  const activeMelodyId = useEditor((s) => s.activeMelodyId)
-  const muted = useEditor((s) => s.muted)
 
   const assignedLineInsts = (score.lineInstruments ?? []).filter(
     (inst): inst is MelodyInstrument => inst !== null,
@@ -90,19 +82,7 @@ export function InstrumentsTab() {
   ])
   const activePercInsts = new Set<PercId>(score.rhythm.map((r) => r.instrument))
 
-  const allMelodies = [
-    ...(hasPrimaryAssigned
-      ? [
-          {
-            id: 'melody',
-            instrument: assignedLineInsts[0] ?? score.melody.instrument,
-            isPrimary: true,
-          },
-        ]
-      : []),
-    ...score.extraMelodies.map((m) => ({ id: m.id, instrument: m.instrument, isPrimary: false })),
-  ]
-  const totalTracks = allMelodies.length + score.rhythm.length
+  const melodyCount = (hasPrimaryAssigned ? 1 : 0) + score.extraMelodies.length
 
   const handleTapMelody = (instrument: MelodyInstrument) => {
     setDecorTool({ mode: 'off' })
@@ -163,12 +143,6 @@ export function InstrumentsTab() {
     }
   }
 
-  const handleToggleMute = (trackId: string) => {
-    const next = !muted[trackId]
-    setMuted(trackId, next)
-    setLiveTrack(trackId, { muted: next })
-  }
-
   const startPress = (
     e: ReactPointerEvent<HTMLButtonElement>,
     kind: DragKind,
@@ -197,7 +171,7 @@ export function InstrumentsTab() {
         <div className="tbx-sec-head-row">
           <span className="jigsaw-sec-label">GIAI ĐIỆU</span>
           <span className="tbx-sec-count">
-            {allMelodies.length}/{1 + MAX_EXTRA_MELODIES}
+            {melodyCount}/{1 + MAX_EXTRA_MELODIES}
           </span>
         </div>
         <div className="tbx-inst-card-grid">
@@ -226,7 +200,7 @@ export function InstrumentsTab() {
               >
                 <span className="jigsaw-medallion-disc">
                   {present && <span className="jigsaw-present-dot" aria-hidden="true" />}
-                  <InstrumentArt id={item.id} size={28} />
+                  <InstrumentArt id={item.id} size={30} />
                 </span>
                 <span className="jigsaw-medallion-label">{item.label}</span>
               </button>
@@ -270,7 +244,7 @@ export function InstrumentsTab() {
               >
                 <span className="jigsaw-medallion-disc">
                   {present && <span className="jigsaw-present-dot" aria-hidden="true" />}
-                  <InstrumentArt id={item.id} size={26} />
+                  <InstrumentArt id={item.id} size={28} />
                 </span>
                 <span className="jigsaw-medallion-label">{item.label}</span>
               </button>
@@ -278,99 +252,6 @@ export function InstrumentsTab() {
           })}
         </div>
       </section>
-
-      {/* Active Band List (quick mute & remove) */}
-      {assembly.hasStaff && (
-        <section className="jigsaw-section tbx-active-band-sec" aria-label="Đang chơi trên trang">
-          <div className="tbx-sec-head-row">
-            <span className="jigsaw-sec-label">ĐANG CHƠI ({totalTracks})</span>
-          </div>
-          <div className="tbx-active-band-list">
-            {allMelodies.map((track) => {
-              const meta = melodyMeta(track.instrument)
-              const isActive = activeMelodyId === track.id && score.extraMelodies.length > 0
-              const isMuted = !!muted[track.id]
-              return (
-                <div
-                  key={track.id}
-                  className="tbx-active-track-row"
-                  data-active={isActive ? 'true' : undefined}
-                  data-muted={isMuted ? 'true' : undefined}
-                >
-                  <button
-                    type="button"
-                    className="tbx-active-track-main"
-                    onClick={() => setActiveMelody(track.id)}
-                    title={`Chọn viết trên dòng ${meta.name}`}
-                  >
-                    <InstrumentArt id={track.instrument} size={20} />
-                    <span className="tbx-active-track-name">{meta.shortName}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="tbx-track-icon-btn"
-                    aria-label={
-                      isMuted ? `Bật tiếng ${meta.shortName}` : `Tắt tiếng ${meta.shortName}`
-                    }
-                    aria-pressed={isMuted}
-                    onClick={() => handleToggleMute(track.id)}
-                  >
-                    <Icon name="am-luong" size={15} />
-                    {isMuted && <span className="tbx-track-mute-slash" aria-hidden="true" />}
-                  </button>
-                  {!track.isPrimary && (
-                    <button
-                      type="button"
-                      className="tbx-track-icon-btn tbx-track-del-btn"
-                      aria-label={`Bỏ ${meta.shortName}`}
-                      onClick={() => apply(removeMelodyTrack(getEditor().score, track.id))}
-                    >
-                      <Icon name="xoa" size={14} />
-                    </button>
-                  )}
-                </div>
-              )
-            })}
-
-            {score.rhythm.map((row) => {
-              const meta = percMeta(row.instrument)
-              const isMuted = !!muted[row.id]
-              return (
-                <div
-                  key={row.id}
-                  className="tbx-active-track-row"
-                  data-muted={isMuted ? 'true' : undefined}
-                >
-                  <div className="tbx-active-track-main tbx-active-track-static">
-                    <InstrumentArt id={row.instrument} size={20} />
-                    <span className="tbx-active-track-name">{meta.shortName}</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="tbx-track-icon-btn"
-                    aria-label={
-                      isMuted ? `Bật tiếng ${meta.shortName}` : `Tắt tiếng ${meta.shortName}`
-                    }
-                    aria-pressed={isMuted}
-                    onClick={() => handleToggleMute(row.id)}
-                  >
-                    <Icon name="am-luong" size={15} />
-                    {isMuted && <span className="tbx-track-mute-slash" aria-hidden="true" />}
-                  </button>
-                  <button
-                    type="button"
-                    className="tbx-track-icon-btn tbx-track-del-btn"
-                    aria-label={`Bỏ hàng ${meta.name}`}
-                    onClick={() => removeRow(row.id)}
-                  >
-                    <Icon name="xoa" size={14} />
-                  </button>
-                </div>
-              )
-            })}
-          </div>
-        </section>
-      )}
     </div>
   )
 }

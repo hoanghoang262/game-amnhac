@@ -155,13 +155,21 @@ test.describe('V9 Wave 2C: Shortcut Isolation, Context TopBar, Master Grid, Lyri
   test('PaperHeader streamliner, Nhịp & Đệm teacher popover, 3-column phraseRanges labels, clickable Câu 1 & 1-paste Vietnamese lyrics', async ({
     app: p,
   }) => {
-    // + Trang trắng removed from PaperHeader; Viết · Chọn · Kéo visible labels present
+    // 1 Job = 1 Place header: Chọn (default) | Viết only, no Kéo or top Kí hiệu tay bloat
     await expect(p.locator('.sv-blank-btn')).toHaveCount(0)
-    await expect(p.locator('[data-pointer-mode="write"] .sv-cursor-lbl')).toHaveText('Viết')
-    await expect(p.locator('[data-pointer-mode="select"] .sv-cursor-lbl')).toHaveText('Chọn')
-    await expect(p.locator('[data-pointer-mode="hand"] .sv-cursor-lbl')).toHaveText('Kéo')
+    await expect(p.locator('.sv-cursor-btn[data-pointer-mode="select"] .sv-cursor-lbl')).toHaveText(
+      'Chọn',
+    )
+    await expect(p.locator('.sv-cursor-btn[data-pointer-mode="select"]')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    await expect(p.locator('.sv-cursor-btn[data-pointer-mode="write"] .sv-cursor-lbl')).toHaveText(
+      'Viết',
+    )
+    await expect(p.locator('.sv-cursor-btn[data-pointer-mode="hand"]')).toHaveCount(0)
 
-    // Upgraded Nhịp & Đệm teacher popover: zero crooked wrapped text on toggle switches!
+    // Compact 2-column Cài đặt popover: zero crooked wrapped text on toggle switches!
     const pop = await openTunePopover(p)
     await expect(pop.getByRole('button', { name: 'Đếm 1-2 vào nhịp' })).toBeVisible()
     await expect(pop.getByRole('button', { name: 'Tên nốt Đô Rê Mi' })).toBeVisible()
@@ -172,7 +180,7 @@ test.describe('V9 Wave 2C: Shortcut Isolation, Context TopBar, Master Grid, Lyri
       .evaluateAll((els) =>
         els.map((el) => ({ h: el.getBoundingClientRect().height, sh: el.scrollHeight })),
       )
-    expect(switchHeights.length).toBeGreaterThanOrEqual(6)
+    expect(switchHeights.length).toBeGreaterThanOrEqual(8)
     for (const item of switchHeights) {
       expect(item.h).toBeLessThanOrEqual(42)
       expect(item.sh).toBeLessThanOrEqual(42)
@@ -192,9 +200,11 @@ test.describe('V9 Wave 2C: Shortcut Isolation, Context TopBar, Master Grid, Lyri
     await p.locator('[data-sys-remove-bar="0"]').click()
     await expect(p.locator('.system[data-system="0"] [data-bar-zone]')).toHaveCount(cau1ZonesBefore)
 
-    // Multi-music-page add, switch, and delete
+    // Multi-music-page add via browser-tab '+' menu opens a TRUE blank page, switch back restores song, delete removes blank page
+    await p.locator('[data-book-add-menu="true"]').click()
     await p.locator('[data-book-add-music="true"]').click()
     await expect(p.locator('[data-music-page-tab]')).toHaveCount(2)
+    await expect(p.locator('.sv-blank-drop')).toBeVisible()
     await p.locator('[data-music-page-tab]').first().click()
     await expect(p.locator('[data-n="0:0"] .head').first()).toBeVisible()
     await p.locator('[data-music-del]').nth(1).click()
@@ -228,10 +238,11 @@ test.describe('V9 Wave 2C: Shortcut Isolation, Context TopBar, Master Grid, Lyri
     await expect(p.locator('[data-n="0:0"] [data-acc="sharp"]')).toBeVisible()
     await notesTab.getByRole('button', { name: 'Dấu giáng (♭)' }).click()
     await expect(p.locator('[data-n="0:0"] [data-acc="flat"]')).toBeVisible()
-    // Switch key signature to D major (2♯: F♯ C♯) so C4 with ♮ cancels the key signature and renders natural glyph!
-    await notesTab.getByRole('button', { name: 'Dấu thăng / giáng' }).click()
-    await notesTab.getByRole('radio', { name: '2♯' }).click()
-    await notesTab.getByRole('button', { name: 'Dấu bình (♮)' }).click()
+    // Switch key signature to D major (2♯: F♯ C♯) in Khung tab so C4 with ♮ cancels the key signature and renders natural glyph!
+    const buildTab = await openToolboxTab(p, 'build')
+    await buildTab.getByRole('radio', { name: '2♯' }).click()
+    const notesTabAfterKey = await openToolboxTab(p, 'notes')
+    await notesTabAfterKey.getByRole('button', { name: 'Dấu bình (♮)' }).click()
     await expect(p.locator('[data-n="0:0"] [data-acc="natural"]')).toBeVisible()
   })
 })
@@ -251,8 +262,8 @@ test.describe('V9 Master 4-Column Grid 6-bar vertical barline alignment', () => 
     await p.locator('[data-sys-remove-bar="0"]').click()
     await expect(p.locator('.system[data-system="0"] [data-bar-zone]')).toHaveCount(4)
 
-    // 2. Append Câu 2 (+ Câu mới) and trim Câu 2 to 2 bars -> 4 + 2 (6 bars) with 0.00px vertical column alignment
-    await p.getByRole('button', { name: '+ Câu mới' }).click()
+    // 2. Append Câu 2 (+ Thêm câu mới) and trim Câu 2 to 2 bars -> 4 + 2 (6 bars) with 0.00px vertical column alignment
+    await p.getByRole('button', { name: '+ Thêm câu mới' }).click()
     await p.locator('[data-sys-remove-bar="1"]').click()
     await p.locator('[data-sys-remove-bar="1"]').click()
     await expect(p.locator('[data-bar-zone]')).toHaveCount(6)

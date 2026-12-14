@@ -20,7 +20,7 @@ export const ONE_SYSTEM_GROWTH = 1.3
 
 /** Metrics for paginated presentation mode (preserves classroom legibility contract). */
 export const METRICS: Partial<ScoreMetrics> = {
-  rhythmRowH: G * 4.6,
+  rhythmRowH: G * 5.6,
   lyricLaneH: G * 1.6,
   lyricFontPx: G * 1.15,
   syllableFontPx: G * 0.85,
@@ -29,20 +29,20 @@ export const METRICS: Partial<ScoreMetrics> = {
   bottomPad: G * 2.4,
 }
 
-/** Clean textbook proportions for V9.5 scrollable notebook mode (uncluttered header shelf, crisp solfège pills + Kodály hand signs, mini percussion icons below beats). */
+/** Clean textbook proportions for scrollable notebook mode (balanced airy bars, crisp solfège pills + Kodály hand signs, 28px shaded percussion icons below beats). */
 export const SCROLL_METRICS: Partial<ScoreMetrics> = {
-  sidePad: G * 3.3,
-  clefW: G * 3.65,
+  sidePad: G * 3.08,
+  clefW: G * 3.55,
   sigW: G * 2.5,
-  barPad: G * 1.88,
-  minCol: G * 2.25,
+  barPad: G * 1.78,
+  minCol: G * 2.0,
   topPad: G * 3.35,
   bottomPad: G * 2.85,
   lyricLaneH: G * 1.45,
   lyricFontPx: G * 1.05,
-  rhythmRowH: G * 6.3,
-  rhythmStemLen: G * 2.3,
-  syllableFontPx: G * 0.8,
+  rhythmRowH: G * 8.9,
+  rhythmStemLen: G * 2.6,
+  syllableFontPx: G * 0.78,
   systemGap: G * 1.85,
 }
 
@@ -234,7 +234,7 @@ export function fitScrollableScore(
   const metricsFor = (scale: number): Partial<ScoreMetrics> => ({
     ...SCROLL_METRICS,
     topPad: Math.max(G * 3.35, 47 + 36 / Math.max(0.45, scale)),
-    bottomPad: score.showHandSigns ? baseBottomPad + G * 2.15 : baseBottomPad,
+    bottomPad: score.showHandSigns ? baseBottomPad + G * 2.35 : baseBottomPad,
   })
 
   const cols = score.columnGrid ?? 4

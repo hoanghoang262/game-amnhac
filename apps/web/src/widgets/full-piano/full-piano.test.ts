@@ -1,10 +1,13 @@
+import { PERC_IDS } from '@vonhac/contracts'
 import { MIDI_C3, MIDI_C4, MIDI_C5, MIDI_C6 } from '@vonhac/core'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { createFreshDraftScore, PERC_HIT_TAGS } from '@/entities/instrument-draft'
 import { DanBauSurface } from './DanBauSurface'
 import { FluteSurface } from './FluteSurface'
 import { FullPiano } from './FullPiano'
+import { InstrumentScoreStage } from './InstrumentScoreStage'
 import { computeWheelSlot, InstrumentWheel } from './InstrumentWheel'
 import {
   clampKeyFocusOctave,
@@ -342,6 +345,8 @@ describe('FullPiano 5-surface rendering & zero-emoji contract', () => {
         expect(html).not.toContain('fp-controls')
         expect(html).toContain('data-draft-rrow=')
         expect(html).toContain('fp-perc-grid')
+        expect(html).toContain('phím 1 – 8')
+        expect(html).not.toContain('phím 1 – 7')
         for (const pad of PERCUSSION_PADS) {
           expect(html).toContain(`data-perc="${pad.id}"`)
           expect(html).toContain(pad.label)
@@ -477,6 +482,57 @@ describe('FullPiano 5-surface rendering & zero-emoji contract', () => {
     expect(stemMatches).toHaveLength(5)
     for (const m of stemMatches) {
       expect(Math.abs(Number(m[1]) - Number(m[2]))).toBeGreaterThanOrEqual(50)
+    }
+  })
+
+  it('renders sequential 8-instrument percussion notation with per-beat InstrumentArt icons and mixed Bộ gõ badge', () => {
+    const draft = createFreshDraftScore({ timeSig: '2/4' })
+    const row = draft.rhythm[0]
+    expect(row).toBeDefined()
+    if (!row) return
+    // Populate all 8 percussion instruments across 4 bars of 2/4
+    row.bars = [
+      [
+        { d: 4, syllable: PERC_HIT_TAGS.trong },
+        { d: 4, syllable: PERC_HIT_TAGS['thanh-phach'] },
+      ],
+      [
+        { d: 4, syllable: PERC_HIT_TAGS['song-loan'] },
+        { d: 4, syllable: PERC_HIT_TAGS.triangle },
+      ],
+      [
+        { d: 4, syllable: PERC_HIT_TAGS.tambourine },
+        { d: 4, syllable: PERC_HIT_TAGS.maracas },
+      ],
+      [
+        { d: 4, syllable: PERC_HIT_TAGS['vo-tay'] },
+        { d: 4, syllable: PERC_HIT_TAGS['giam-chan'] },
+      ],
+    ]
+    const html = renderToStaticMarkup(
+      createElement(InstrumentScoreStage, {
+        score: draft,
+        activeSurface: 'percussion',
+        tool: { base: 4, dot: false, rest: false },
+        eraseMode: false,
+        selection: null,
+        labelMode: 'solfege',
+        emptyPrompt: 'Chạm mặt trống để gõ nhịp',
+        isLiveRecording: false,
+        dragPreview: null,
+        svgRef: { current: null },
+        dropHandlerRef: { current: null },
+      }),
+    )
+    expect(OS_EMOJI_RE.test(html)).toBe(false)
+    expect(html).toContain('Bộ gõ')
+    expect(html).toContain('fp-perc-time-sig')
+    // All 4 bars of 2/4 fit cleanly onto 1 single symmetric system (zero 3+1 orphan bar 4 split)
+    expect(html).toContain('data-system="0"')
+    expect(html).not.toContain('data-system="1"')
+    for (const id of PERC_IDS) {
+      expect(html).toContain(`data-hit-perc="${id}"`)
+      expect(html).toContain(`data-hit-icon="${id}"`)
     }
   })
 })

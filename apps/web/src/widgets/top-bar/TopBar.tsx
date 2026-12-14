@@ -1,15 +1,7 @@
 import { setTitle } from '@vonhac/core'
+import { Home, Save } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import {
-  assembleAll,
-  commit,
-  getEditor,
-  newBlankScore,
-  redo,
-  saveNow,
-  undo,
-  useEditor,
-} from '@/entities/score'
+import { commit, getEditor, newBlankScore, redo, saveNow, undo, useEditor } from '@/entities/score'
 import { EXAMPLES, exportScore, importFile } from '@/features/library'
 import logo256 from '@/shared/assets/brand/logo-256.webp'
 import { audio } from '@/shared/audio'
@@ -18,46 +10,12 @@ import { setPrefs, usePrefs } from '@/shared/settings/prefs'
 import { Dialog, Icon, type IconName, NoteGlyph } from '@/shared/ui'
 import './top-bar.css'
 
-/** Clean custom SVG Save glyph (zero OS emoji). */
 function SaveSvg() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width={19}
-      height={19}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" />
-      <path d="M8 4v5h7V4" />
-      <path d="M8 20v-6h8v6" />
-    </svg>
-  )
+  return <Save size={18} strokeWidth={2.1} aria-hidden="true" />
 }
 
-/** Clean custom SVG Home glyph (zero OS emoji). */
 function HomeSvg() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width={20}
-      height={20}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2.1}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M3 10.5 L12 3 L21 10.5" />
-      <path d="M5.5 9.5 V19.5 A1 1 0 0 0 6.5 20.5 H17.5 A1 1 0 0 0 18.5 19.5 V9.5" />
-      <path d="M9.5 20.5 V14.5 H14.5 V20.5" />
-    </svg>
-  )
+  return <Home size={19} strokeWidth={2.1} aria-hidden="true" />
 }
 
 export type StudioMode = 'home' | 'compose' | 'piano' | 'library'
@@ -347,7 +305,6 @@ export function TopBar({
                 onClick={() => {
                   setMenu(false)
                   newBlankScore()
-                  assembleAll()
                   onMode('compose')
                   showToast('Đã tạo vở nhạc mới!', 1600)
                 }}

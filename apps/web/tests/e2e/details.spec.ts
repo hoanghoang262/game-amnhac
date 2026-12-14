@@ -38,8 +38,7 @@ test.describe('with the demo song', () => {
     app: p,
   }) => {
     const notesFlyout = await openToolboxTab(p, 'notes')
-    await notesFlyout.getByRole('radio', { name: /^Móc đơn/ }).click()
-    await notesFlyout.getByRole('button', { name: /^Dấu lặng/ }).click()
+    await notesFlyout.getByRole('radio', { name: 'Lặng đơn' }).click()
     await clickRow(p, 'r2', 0, 0.06)
     await expectStored(p, (s) => {
       const first = (s.rhythm as Rows).find((r) => r.id === 'r2')?.bars[0]?.[0]
@@ -81,7 +80,7 @@ test.describe('with the demo song', () => {
   })
 })
 
-test('all creative tools (Nốt tròn, Chấm dôi in Nốt tab; Tẩy tranh & 3 themes in Vẽ tab) are unlocked on blank score', async ({
+test('all creative tools (Nốt tròn, Chấm dôi in Nốt tab; Trang Vẽ & 3 themes in Lời & Nền tab) are unlocked on blank score', async ({
   app: p,
 }) => {
   const notesFlyout = await openToolboxTab(p, 'notes')
@@ -89,9 +88,9 @@ test('all creative tools (Nốt tròn, Chấm dôi in Nốt tab; Tẩy tranh & 3
   await expect(notesFlyout.getByRole('button', { name: /^Chấm dôi/ })).toBeVisible()
 
   const decorFlyout = await openToolboxTab(p, 'decor')
-  await expect(decorFlyout.getByRole('button', { name: 'Tẩy tranh' })).toBeVisible()
   await decorFlyout.locator('[data-theme-card="festival"]').click()
   await expect(p.locator('.studio-app')).toHaveAttribute('data-theme', 'festival')
+  await expect(p.locator('[data-book-add-menu="true"]')).toBeVisible()
 })
 
 test.describe('a broken library entry', () => {

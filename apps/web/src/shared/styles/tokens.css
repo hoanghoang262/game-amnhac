@@ -130,18 +130,112 @@
   --v8-wood-border: #8d5520;
   --v8-wood-lip: #744215;
 
-  /* 8pt Spacing Scale & Golden-Ratio Split Tokens (1 : 1.618) */
-  /* Responsive breakpoints: 768px (tablet), 1024px (compact desktop), 1280px (laptop), 1440px (desktop) */
+  /* =========================================================================
+     UNIFIED DESIGN SYSTEM TOKEN CONTRACT (V9 Studio — single source of truth)
+     Responsive breakpoints: 768px (tablet), 1024px (compact), 1280px (laptop), 1440px (desktop)
+     ========================================================================= */
+
+  /* 1. 8pt Spacing Scale & Golden-Ratio Split (1 : 1.618) */
+  --space-0: 0px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 32px;
+  --space-7: 40px;
+  --space-8: 48px;
+  --space-9: 64px;
   --golden-major: 61.8%;
   --golden-minor: 38.2%;
 
-  /* Unified V9 Z-Layer Scale */
+  /* 2. Studio Shell Dimensions */
+  --topbar-h: 66px;
+  --sidebar-rail-w: 64px;
+  --sidebar-open-w: 300px;
+
+  /* 3. Glass Surfaces, Luminous Studio Palette & Borders (Lingora × WonderLearn) */
+  --glass-bg: rgba(255, 255, 255, 0.92);
+  --glass-bg-soft: rgba(252, 253, 255, 0.86);
+  --glass-bg-strong: rgba(255, 255, 255, 0.97);
+  --glass-border: rgba(203, 217, 234, 0.72);
+  --glass-border-strong: rgba(180, 200, 224, 0.88);
+  --glass-blur: 14px;
+  --glass-blur-soft: 10px;
+  --studio-surface: #ffffff;
+  --studio-surface-subtle: #f6faff;
+  --studio-surface-ivory: #fffefb;
+  --studio-surface-hover: #ffffff;
+  --studio-border: #dce7f3;
+  --studio-border-warm: #e6dfd2;
+  --studio-border-hover: #b6cde5;
+  --studio-border-active: #0ea5e9;
+
+  /* 3b. Luminous Pastel Jewel Tints (storybook cards, badges & skill tiles) */
+  --tint-sky: #ebf6ff;
+  --tint-sky-border: #bae0fd;
+  --tint-emerald: #ecfdf5;
+  --tint-emerald-border: #a7f3d0;
+  --tint-amber: #fffbeb;
+  --tint-amber-border: #fde68a;
+  --tint-coral: #fff3ed;
+  --tint-coral-border: #fed7aa;
+  --tint-violet: #f5f0ff;
+  --tint-violet-border: #ddd6fe;
+  --tint-rose: #fff1f5;
+  --tint-rose-border: #fecdd3;
+
+  /* 4. Radii Scale */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-2xl: 24px;
+
+  /* 5. Shadow Elevation Tiers (airy luminous depth — zero muddy brown haze) */
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-sm: 0 3px 10px -3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 10px 26px -10px rgba(15, 23, 42, 0.12), 0 2px 6px -2px rgba(15, 23, 42, 0.05);
+  --shadow-lg: 0 18px 40px -14px rgba(15, 23, 42, 0.16), 0 4px 12px -4px rgba(15, 23, 42, 0.06);
+  --shadow-tooltip: 0 10px 24px -6px rgba(15, 23, 42, 0.24), 0 2px 6px rgba(15, 23, 42, 0.1);
+  --shadow-card-luminous:
+    0 8px 24px -8px rgba(14, 74, 134, 0.1), 0 2px 6px -2px rgba(15, 23, 42, 0.04);
+  --shadow-tactile-tile:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 2px 0 rgba(186, 206, 228, 0.55),
+    0 4px 10px -4px rgba(15, 23, 42, 0.08);
+  --shadow-tactile-active:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98), 0 0 0 2.5px rgba(14, 165, 233, 0.25),
+    0 6px 16px -6px rgba(2, 132, 199, 0.26);
+
+  /* 6. Icon-Tile, System-Control & Percussion Pad Module Sizes */
+  --tile-gap: 8px;
+  --tile-radius: 12px;
+  --tile-module: 64px;
+  --tile-w: 64px;
+  --tile-h-lg: 56px;
+  --tile-h-md: 48px;
+  --tile-icon-glyph: 28px;
+  --tile-icon-ui: 20px;
+  --ctrl-btn-sm: 26px;
+  --pad-grid-gap: 12px;
+  --pad-radius: 16px;
+  --perc-icon-score: 28px;
+  --perc-icon-stage: 24px;
+  --perc-icon-pad: 48px;
+
+  /* 7. Music & Studio Typography Variables */
+  --font-music: "Quicksand", "Be Vietnam Pro", system-ui, sans-serif;
+  --font-lyric: "Be Vietnam Pro", system-ui, sans-serif;
+  --music-title-size: clamp(1.25rem, 1.8vw, 1.55rem);
+  --music-meta-size: 0.8125rem;
+  --music-solfege-size: 0.875rem;
+  --music-lyric-size: 1.125rem;
+  --music-badge-size: 0.6875rem;
+  --ui-section-label: 0.6875rem;
+  --ui-tooltip-size: 0.75rem;
+
+  /* 8. Unified V9 Z-Layer Scale */
   --z-backdrop: 0;
   --z-sheet: 10;
   --z-lane-badges: 16;

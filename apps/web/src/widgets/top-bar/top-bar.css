@@ -1,16 +1,18 @@
 /* V8 Joyful 66px Warm Ivory Top Navigation Ribbon with Enlarged Team cô Thúy Logo */
 
 .topbar {
-  height: 66px;
-  min-height: 66px;
+  height: var(--topbar-h, 66px);
+  min-height: var(--topbar-h, 66px);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   padding: 0 16px;
-  background: linear-gradient(180deg, #fffefb 0%, #fffdf8 68%, #faf3e3 100%);
-  border-bottom: 1.5px solid #e6d5b2;
-  box-shadow: 0 3px 12px -8px rgba(74, 52, 18, 0.24);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(247, 251, 255, 0.92) 100%);
+  backdrop-filter: blur(var(--glass-blur-soft, 10px));
+  -webkit-backdrop-filter: blur(var(--glass-blur-soft, 10px));
+  border-bottom: 1.5px solid var(--studio-border, #dce7f3);
+  box-shadow: var(--shadow-sm, 0 4px 16px -8px rgba(15, 23, 42, 0.1));
   box-sizing: border-box;
   position: relative;
   z-index: var(--z-topbar, 50);
@@ -69,7 +71,7 @@
 .tb-brand-name {
   padding-left: 8px;
   font: 800 1.06rem / 1.2 var(--font-display);
-  color: #5c1f19;
+  color: #172554;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -172,9 +174,9 @@
   height: 48px;
   padding: 5px;
   border-radius: 999px;
-  background: #f5ecda;
-  border: 1.5px solid #e6d4b0;
-  box-shadow: inset 0 1px 2px rgba(90, 56, 8, 0.08);
+  background: var(--studio-surface-subtle, #f6faff);
+  border: 1.5px solid var(--studio-border, #dce7f3);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
   box-sizing: border-box;
 }
 

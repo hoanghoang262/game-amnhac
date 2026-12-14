@@ -12,7 +12,8 @@ test.describe('V9 3D Creative Flipbook & Euclidean Art Studio', () => {
         document.querySelector('.notebook-sheet')
     })
 
-    // Add Art Page -> flips to Trang Vẽ 1 and swaps to ArtToolbox
+    // Add Art Page via browser-tab '+' menu -> flips to Trang Vẽ 1 and swaps to ArtToolbox
+    await p.locator('[data-book-add-menu="true"]').click()
     await p.locator('[data-book-add="true"]').click()
     await expect(p.locator('[data-creative-book="true"]')).toHaveAttribute(
       'data-art-page-active',
@@ -116,7 +117,8 @@ test.describe('V9 3D Creative Flipbook & Euclidean Art Studio', () => {
     const beforeScore = await stored(p)
     const melodyBefore = JSON.stringify(melodyBars(beforeScore))
 
-    // 2. Flip to Trang Vẽ and draw 1 stroke
+    // 2. Flip to Trang Vẽ via browser-tab '+' menu and draw 1 stroke
+    await p.locator('[data-book-add-menu="true"]').click()
     await p.locator('[data-book-add="true"]').click()
     await expect(p.locator('[data-creative-book="true"]')).toHaveAttribute(
       'data-art-page-active',
@@ -157,7 +159,8 @@ test.describe('V9 3D Creative Flipbook & Euclidean Art Studio', () => {
   test('M7 undo reveals changed surface, desktop 2-page spread, curled corner flip, and StageMode spread', async ({
     app: p,
   }) => {
-    // Add Trang Vẽ 1 and draw a stroke
+    // Add Trang Vẽ 1 via browser-tab '+' menu and draw a stroke
+    await p.locator('[data-book-add-menu="true"]').click()
     await p.locator('[data-book-add="true"]').click()
     const svg = p.locator('.art-svg')
     const box = await svg.boundingBox()

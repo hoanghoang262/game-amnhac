@@ -230,7 +230,8 @@ test.describe('V8 zero-collision engraving & every-system instrument chips', () 
   test('zero overlap for hover NameTag and smart NoteHandle across System 1 bars', async ({
     app: p,
   }) => {
-    // Hover Bar 3 (Bar 4) D5 -> NameTag never overlaps ghost head
+    // Switch to Viết mode and hover Bar 3 (Bar 4) D5 -> NameTag never overlaps ghost head
+    await p.locator('.sv-cursor-btn[data-pointer-mode="write"]').click()
     const pt = await staffPoint(p, 3, 74, 0.85)
     await p.mouse.move(pt.x, pt.y)
     await expect(p.locator('.name-tag')).toBeVisible()
@@ -343,8 +344,8 @@ test('menu: clean Vietnamese labels, explicit Save button + top toast, dialog Đ
 
 test.describe('reduced motion', () => {
   test.use({ reducedMotion: 'reduce' })
-  test('no flyout or hint animations', async ({ app: p }) => {
-    await expect(p.locator('.hint-head')).toHaveCSS('animation-name', 'none')
+  test('no flyout or footer animations', async ({ app: p }) => {
+    await expect(p.locator('.sv-footer-bird')).toHaveCSS('animation-name', 'none')
     await expect(p.locator('.tbx-flyout')).toHaveCSS('animation-name', 'none')
   })
 })

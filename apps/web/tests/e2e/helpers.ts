@@ -171,14 +171,22 @@ export async function staffPoint(p: Page, bar: number, midi: number, fx = 0.5) {
   return { x: zone.x + zone.width * fx, y: zone.y + zone.height - (step * gap) / 2 }
 }
 
-/** Click the staff of a bar at a pitch (the dock's value is placed). */
+/** Click the staff of a bar at a pitch (switches to Viết mode if needed, then places the dock's value). */
 export async function clickStaff(p: Page, bar: number, midi: number, fx = 0.5) {
+  const writeBtn = p.locator('.sv-cursor-btn[data-pointer-mode="write"]')
+  if ((await writeBtn.count()) > 0 && (await writeBtn.getAttribute('aria-checked')) !== 'true') {
+    await writeBtn.click()
+  }
   const pt = await staffPoint(p, bar, midi, fx)
   await p.mouse.click(pt.x, pt.y)
 }
 
 /** Click a rhythm row of a bar at `fx` across the bar. */
 export async function clickRow(p: Page, row: string, bar: number, fx = 0.1) {
+  const writeBtn = p.locator('.sv-cursor-btn[data-pointer-mode="write"]')
+  if ((await writeBtn.count()) > 0 && (await writeBtn.getAttribute('aria-checked')) !== 'true') {
+    await writeBtn.click()
+  }
   const z = await p.locator(`[data-row-zone="${row}:${bar}"]`).boundingBox()
   if (!z) throw new Error('row not on screen')
   await p.mouse.click(z.x + z.width * fx, z.y + z.height * 0.5)

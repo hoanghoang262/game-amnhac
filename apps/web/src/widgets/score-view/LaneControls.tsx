@@ -1,5 +1,4 @@
 import {
-  MAX_SCORE_BARS,
   MAX_SCORE_BPM,
   MAX_TRANSPOSE,
   type MelodyInstrument,
@@ -11,14 +10,25 @@ import {
   applyBeatPreset,
   BEAT_PRESETS,
   type BeatPresetId,
-  barCount,
-  hasPickup,
   setBpm,
   setShowHandSigns,
+  setShowLyrics,
   setShowNoteNames,
   setShowPercIcons,
   setTranspose,
 } from '@vonhac/core'
+import {
+  AlignLeft,
+  Drum,
+  Hand,
+  Hash,
+  ListVideo,
+  Music,
+  Play,
+  Repeat,
+  Square,
+  Timer,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import {
   assembleAll,
@@ -98,50 +108,6 @@ function RabbitSvg() {
   )
 }
 
-/** Custom SVG icon for "Dừng từng câu" (phrase pause marker — ZERO OS emoji!). */
-function PhrasePauseSvg() {
-  return (
-    <svg
-      viewBox="0 0 20 20"
-      width={16}
-      height={16}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.9}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M3 5.5h5.5M3 10h5.5M3 14.5h4" />
-      <rect x="11.5" y="4.5" width="2.2" height="11" rx="1" fill="currentColor" stroke="none" />
-      <rect x="15.3" y="4.5" width="2.2" height="11" rx="1" fill="currentColor" stroke="none" />
-    </svg>
-  )
-}
-
-/** Crisp SVG Kodály hand-sign icon (ZERO OS emoji!). */
-function KodalyHandBtnSvg() {
-  return (
-    <svg
-      viewBox="0 0 20 20"
-      width={16}
-      height={16}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.75}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path
-        d="M6.2 11.2V5.4a1.1 1.1 0 0 1 2.2 0v4.1M8.4 9.5V4.2a1.1 1.1 0 0 1 2.2 0v5.3M10.6 9.5V5a1.1 1.1 0 0 1 2.2 0v4.9M12.8 9.9V6.8a1.1 1.1 0 0 1 2.2 0v5.2c0 3.1-2 5-4.9 5H8.8c-2.2 0-3.8-1.2-4.6-3.2l-1-2.3a1.05 1.05 0 0 1 1.7-1.1l1.3 1.3"
-        fill="currentColor"
-        fillOpacity={0.14}
-      />
-    </svg>
-  )
-}
-
 /** Crisp SVG note-pen icon for Viết nốt pointer mode. */
 function WriteModeSvg() {
   return (
@@ -189,47 +155,30 @@ function SelectModeSvg() {
   )
 }
 
-/** Crisp SVG open-hand icon for Di chuyển (pan) pointer mode. */
-function HandModeSvg() {
-  return (
-    <svg
-      viewBox="0 0 20 20"
-      width={15}
-      height={15}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.7}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M7.5 10.5V5.2a1 1 0 0 1 2 0v4.3M9.5 9.5V4.2a1 1 0 0 1 2 0v5.3M11.5 9.5V5a1 1 0 0 1 2 0v5.2M13.5 10.2V7.2a1 1 0 0 1 2 0v4.8c0 3-2 5-4.8 5H9.6c-2.2 0-3.7-1.3-4.6-3.4l-1.2-2.6a1 1 0 0 1 1.7-1l2 2.2" />
-    </svg>
-  )
-}
-
 const POINTER_MODES: readonly {
   id: PointerMode
   label: string
   ariaLabel: string
   title: string
 }[] = [
-  { id: 'write', label: 'Viết', ariaLabel: 'Viết nốt', title: 'Viết nốt lên khuông' },
-  { id: 'select', label: 'Chọn', ariaLabel: 'Chọn', title: 'Chọn & chỉnh nốt (không viết nhầm)' },
-  { id: 'hand', label: 'Kéo', ariaLabel: 'Kéo cuộn', title: 'Bàn tay kéo cuộn trang nhạc' },
+  {
+    id: 'select',
+    label: 'Chọn',
+    ariaLabel: 'Chọn',
+    title: 'Chọn & chỉnh nốt (mặc định, không viết nhầm)',
+  },
+  { id: 'write', label: 'Viết', ariaLabel: 'Viết nốt', title: 'Chạm khuông để viết nốt nhạc' },
 ]
 
 /**
- * V9.5 Streamlined Textbook Sheet Header:
- * - Left: Glossy 3D red Phát/Dừng button, Phát từng câu toggle, wider non-wrapping `Nhịp & Đệm ▾`
- *   teacher popover (Tempo, single-line switches for Lặp lại / Gõ nhịp đều / Đếm 1-2 vào nhịp /
- *   Tên nốt Đô Rê Mi / Kí hiệu bàn tay / Hình nhạc cụ gõ, Đổi giọng -6..+6, Nhạc đệm).
- * - Right: 1-click `Kí hiệu tay` (SGK p.22 Kodály hand signs), labeled 3-mode Pointer Switcher
- *   (`Viết · Chọn · Kéo`), and `+ Câu mới`.
+ * Clean Minimal Sheet Header (1 Job = 1 Place):
+ * - Left: Glossy 3D red Phát/Dừng button + 1 compact 2-column `♩ BPM · Cài đặt ▾` popover
+ *   (Left col: Tempo, Lặp lại, Gõ nhịp đều, Đếm 1-2, Dừng từng câu, Đổi giọng, Nhạc đệm;
+ *    Right col: Tên nốt Đô Rê Mi, Bàn tay đọc nhạc SGK, Hình nhạc cụ dưới phách, Lời bài hát).
+ * - Right: 2-mode Pointer Switcher (`Chọn` default | `Viết`).
  */
-export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) {
+export function PaperHeader() {
   const score = useEditor((s) => s.score)
-  const assembly = useEditor((s) => s.assembly)
   const pointerMode = useEditor((s) => s.pointerMode)
   const playing = usePlayback((p) => p.playing)
   const loop = usePlayback((p) => p.loop)
@@ -241,9 +190,6 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
   const [tuneOpen, setTuneOpen] = useState(false)
   const [activeBeatId, setActiveBeatId] = useState<BeatPresetId | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
-
-  const pickup = hasPickup(score)
-  const normalBars = Math.max(1, barCount(score) - (pickup ? 1 : 0))
 
   const effectiveBeatId = score.rhythm.length === 0 ? null : activeBeatId
   const activeBeatLabel = QUICK_BEATS.find((b) => b.id === effectiveBeatId)?.label ?? null
@@ -323,20 +269,12 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
           }
           onClick={togglePlay}
         >
-          <Icon name={playing ? 'dung' : 'phat'} size={18} />
+          {playing ? (
+            <Square size={14} fill="currentColor" strokeWidth={2} aria-hidden="true" />
+          ) : (
+            <Play size={15} fill="currentColor" strokeWidth={2} aria-hidden="true" />
+          )}
           <span>{playLabel}</span>
-        </button>
-
-        <button
-          type="button"
-          className="sv-top-pill sv-phrase-pill"
-          aria-pressed={pauseByPhrase}
-          aria-label="Dừng từng câu"
-          title="Phát từng câu — tự động dừng sau mỗi câu để giáo viên giảng bài"
-          onClick={() => setPauseByPhrase(!pauseByPhrase)}
-        >
-          <PhrasePauseSvg />
-          <span className="sv-pill-text">Phát từng câu</span>
         </button>
 
         <div className="sv-tune-wrap">
@@ -344,13 +282,13 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
             type="button"
             className="sv-top-pill sv-tune-btn"
             aria-expanded={tuneOpen}
-            aria-label={`Nhịp và đệm · Tốc độ ${score.bpm}`}
+            aria-label={`Cài đặt phát và hiển thị · Tốc độ ${score.bpm}`}
             data-beat-on={activeBeatLabel ? 'true' : undefined}
-            title="Chỉnh tốc độ, gõ nhịp, kí hiệu giảng dạy, đổi giọng và nhạc đệm"
+            title="Chỉnh tốc độ, nhịp đệm và tùy chọn hiển thị bản nhạc"
             onClick={() => setTuneOpen((o) => !o)}
           >
             {activeBeatLabel && <span className="sv-beat-dot" aria-hidden="true" />}
-            <span className="sv-tune-bpm">Nhịp &amp; Đệm · {score.bpm}</span>
+            <span className="sv-tune-bpm">♩ {score.bpm} · Cài đặt</span>
             {activeBeatLabel && <span className="sv-tune-beat-tag">· {activeBeatLabel}</span>}
             <span className="sv-meta-caret" aria-hidden="true">
               ▾
@@ -361,174 +299,240 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
             <div
               className="sv-popover sv-tune-pop"
               role="dialog"
-              aria-label="Nhịp, giọng và nhạc đệm"
+              aria-label="Cài đặt nhịp, đệm và hiển thị"
             >
-              <div className="sv-pop-sec">
-                <div className="sv-tune-row-head">
-                  <span className="sv-pop-label">Tốc độ</span>
-                  <span className="sv-bpm-badge">{score.bpm} BPM</span>
-                </div>
-                <div className="sv-tune-slider-row">
-                  <span className="sv-tempo-icon" aria-hidden="true">
-                    <TurtleSvg />
-                  </span>
-                  <input
-                    type="range"
-                    className="sv-tempo-slider tempo-slider"
-                    aria-label="Tốc độ"
-                    min={MIN_SCORE_BPM}
-                    max={MAX_SCORE_BPM}
-                    step={2}
-                    value={score.bpm}
-                    onChange={(e) => onTempo(Number(e.target.value))}
-                  />
-                  <span className="sv-tempo-icon" aria-hidden="true">
-                    <RabbitSvg />
-                  </span>
-                </div>
-              </div>
+              <div className="sv-pop-cols">
+                {/* Column 1: Playback & Rhythm */}
+                <div className="sv-pop-col">
+                  <div className="sv-pop-sec">
+                    <div className="sv-tune-row-head">
+                      <span className="sv-pop-label">Tốc độ</span>
+                      <span className="sv-bpm-badge">{score.bpm} BPM</span>
+                    </div>
+                    <div className="sv-tune-slider-row">
+                      <span className="sv-tempo-icon" aria-hidden="true">
+                        <TurtleSvg />
+                      </span>
+                      <input
+                        type="range"
+                        className="sv-tempo-slider tempo-slider"
+                        aria-label="Tốc độ"
+                        min={MIN_SCORE_BPM}
+                        max={MAX_SCORE_BPM}
+                        step={2}
+                        value={score.bpm}
+                        onChange={(e) => onTempo(Number(e.target.value))}
+                      />
+                      <span className="sv-tempo-icon" aria-hidden="true">
+                        <RabbitSvg />
+                      </span>
+                    </div>
+                  </div>
 
-              <div className="sv-tune-switch-list">
-                <button
-                  type="button"
-                  className="sv-tune-toggle"
-                  aria-label="Lặp lại"
-                  aria-pressed={loop}
-                  onClick={() => setLoop(!loop)}
-                >
-                  <span className="sv-tune-toggle-lbl">
-                    <Icon name="lap-lai" size={16} />
-                    <span>Lặp lại cả bài</span>
-                  </span>
-                  <span className="sv-tune-state">{loop ? 'Bật' : 'Tắt'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="sv-tune-toggle"
-                  aria-label="Nhịp máy"
-                  aria-pressed={prefs.metronome}
-                  onClick={() => setPrefs({ metronome: !prefs.metronome })}
-                >
-                  <span className="sv-tune-toggle-lbl">
-                    <Icon name="nhip-may" size={16} />
-                    <span>Gõ nhịp đều</span>
-                  </span>
-                  <span className="sv-tune-state">{prefs.metronome ? 'Bật' : 'Tắt'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="sv-tune-toggle"
-                  aria-label="Đếm 1-2 vào nhịp"
-                  aria-pressed={prefs.countIn}
-                  onClick={() => setPrefs({ countIn: !prefs.countIn })}
-                >
-                  <span className="sv-tune-toggle-lbl">
-                    <span>Đếm 1-2 vào nhịp</span>
-                  </span>
-                  <span className="sv-tune-state">{prefs.countIn ? 'Bật' : 'Tắt'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="sv-tune-toggle"
-                  aria-label="Tên nốt Đô Rê Mi"
-                  aria-pressed={score.showNoteNames}
-                  onClick={() => commit(setShowNoteNames(getEditor().score, !score.showNoteNames))}
-                >
-                  <span className="sv-tune-toggle-lbl">
-                    <span>Tên nốt Đô Rê Mi</span>
-                  </span>
-                  <span className="sv-tune-state">{score.showNoteNames ? 'Bật' : 'Tắt'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="sv-tune-toggle"
-                  aria-label="Kí hiệu bàn tay"
-                  aria-pressed={showHands}
-                  onClick={() => commit(setShowHandSigns(getEditor().score, !showHands))}
-                >
-                  <span className="sv-tune-toggle-lbl">
-                    <KodalyHandBtnSvg />
-                    <span>Kí hiệu bàn tay (SGK)</span>
-                  </span>
-                  <span className="sv-tune-state">{showHands ? 'Bật' : 'Tắt'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="sv-tune-toggle"
-                  aria-label="Hình nhạc cụ gõ"
-                  aria-pressed={showPercIcons}
-                  onClick={() => commit(setShowPercIcons(getEditor().score, !showPercIcons))}
-                >
-                  <span className="sv-tune-toggle-lbl">
-                    <span>Hình nhạc cụ dưới phách</span>
-                  </span>
-                  <span className="sv-tune-state">{showPercIcons ? 'Bật' : 'Tắt'}</span>
-                </button>
-              </div>
-
-              <div className="sv-pop-sec">
-                <div className="sv-tune-row-head">
-                  <span className="sv-pop-label">Đổi giọng (-6..+6)</span>
-                  <div className="sv-transpose-ctrl" role="group" aria-label="Đổi giọng">
+                  <div className="sv-tune-switch-list">
                     <button
                       type="button"
-                      className="sv-step-btn"
-                      aria-label="Hạ nửa cung"
-                      disabled={score.transpose <= MIN_TRANSPOSE}
-                      onClick={() => commit(setTranspose(getEditor().score, score.transpose - 1))}
+                      className="sv-tune-toggle"
+                      aria-label="Lặp lại"
+                      aria-pressed={loop}
+                      onClick={() => setLoop(!loop)}
                     >
-                      −
+                      <span className="sv-tune-toggle-lbl">
+                        <span className="sv-tune-icon" aria-hidden="true">
+                          <Repeat size={15} strokeWidth={2.1} />
+                        </span>
+                        <span>Lặp lại</span>
+                      </span>
+                      <span className="sv-tune-state">{loop ? 'Bật' : 'Tắt'}</span>
                     </button>
+
                     <button
                       type="button"
-                      className="sv-step-val"
-                      title="Bấm để về giọng gốc (0)"
-                      onClick={() => commit(setTranspose(getEditor().score, 0))}
+                      className="sv-tune-toggle"
+                      aria-label="Nhịp máy"
+                      aria-pressed={prefs.metronome}
+                      onClick={() => setPrefs({ metronome: !prefs.metronome })}
                     >
-                      {score.transpose > 0 ? `+${score.transpose}` : score.transpose}
+                      <span className="sv-tune-toggle-lbl">
+                        <span className="sv-tune-icon" aria-hidden="true">
+                          <Timer size={15} strokeWidth={2.1} />
+                        </span>
+                        <span>Gõ nhịp đều</span>
+                      </span>
+                      <span className="sv-tune-state">{prefs.metronome ? 'Bật' : 'Tắt'}</span>
                     </button>
+
                     <button
                       type="button"
-                      className="sv-step-btn"
-                      aria-label="Tăng nửa cung"
-                      disabled={score.transpose >= MAX_TRANSPOSE}
-                      onClick={() => commit(setTranspose(getEditor().score, score.transpose + 1))}
+                      className="sv-tune-toggle"
+                      aria-label="Đếm 1-2 vào nhịp"
+                      aria-pressed={prefs.countIn}
+                      onClick={() => setPrefs({ countIn: !prefs.countIn })}
                     >
-                      +
+                      <span className="sv-tune-toggle-lbl">
+                        <span className="sv-tune-icon" aria-hidden="true">
+                          <Hash size={15} strokeWidth={2.1} />
+                        </span>
+                        <span>Đếm 1-2</span>
+                      </span>
+                      <span className="sv-tune-state">{prefs.countIn ? 'Bật' : 'Tắt'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="sv-tune-toggle"
+                      aria-label="Dừng từng câu"
+                      aria-pressed={pauseByPhrase}
+                      onClick={() => setPauseByPhrase(!pauseByPhrase)}
+                    >
+                      <span className="sv-tune-toggle-lbl">
+                        <span className="sv-tune-icon" aria-hidden="true">
+                          <ListVideo size={15} strokeWidth={2.1} />
+                        </span>
+                        <span>Dừng từng câu</span>
+                      </span>
+                      <span className="sv-tune-state">{pauseByPhrase ? 'Bật' : 'Tắt'}</span>
                     </button>
                   </div>
-                </div>
-              </div>
 
-              <div className="sv-pop-sec">
-                <span className="sv-pop-label">Nhạc đệm</span>
-                <div className="sv-beat-grid" role="radiogroup" aria-label="Chọn điệu nền">
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={effectiveBeatId === null}
-                    className="sv-beat-opt"
-                    onClick={() => handleSelectBeat(null)}
-                  >
-                    Tắt
-                  </button>
-                  {QUICK_BEATS.map((b) => (
-                    <button
-                      key={b.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={effectiveBeatId === b.id}
-                      className="sv-beat-opt"
-                      onClick={() => handleSelectBeat(b.id)}
-                    >
-                      {b.label}
-                    </button>
-                  ))}
+                  <div className="sv-pop-sec">
+                    <span className="sv-pop-label">Nhạc đệm</span>
+                    <div className="sv-beat-grid" role="radiogroup" aria-label="Chọn điệu nền">
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={effectiveBeatId === null}
+                        className="sv-beat-opt"
+                        onClick={() => handleSelectBeat(null)}
+                      >
+                        Tắt
+                      </button>
+                      {QUICK_BEATS.map((b) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={effectiveBeatId === b.id}
+                          className="sv-beat-opt"
+                          onClick={() => handleSelectBeat(b.id)}
+                        >
+                          {b.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Column 2: Teaching Display Aids & Transpose */}
+                <div className="sv-pop-col sv-pop-col-right">
+                  <div className="sv-pop-sec">
+                    <span className="sv-pop-label">Hiển thị dạy học</span>
+                    <div className="sv-tune-switch-list">
+                      <button
+                        type="button"
+                        className="sv-tune-toggle"
+                        aria-label="Tên nốt Đô Rê Mi"
+                        aria-pressed={score.showNoteNames}
+                        onClick={() =>
+                          commit(setShowNoteNames(getEditor().score, !score.showNoteNames))
+                        }
+                      >
+                        <span className="sv-tune-toggle-lbl">
+                          <span className="sv-tune-icon" aria-hidden="true">
+                            <Music size={15} strokeWidth={2.1} />
+                          </span>
+                          <span>Tên Đô Rê Mi</span>
+                        </span>
+                        <span className="sv-tune-state">{score.showNoteNames ? 'Bật' : 'Tắt'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="sv-tune-toggle"
+                        aria-label="Kí hiệu bàn tay"
+                        aria-pressed={showHands}
+                        onClick={() => commit(setShowHandSigns(getEditor().score, !showHands))}
+                      >
+                        <span className="sv-tune-toggle-lbl">
+                          <span className="sv-tune-icon" aria-hidden="true">
+                            <Hand size={15} strokeWidth={2.1} />
+                          </span>
+                          <span>Bàn tay SGK</span>
+                        </span>
+                        <span className="sv-tune-state">{showHands ? 'Bật' : 'Tắt'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="sv-tune-toggle"
+                        aria-label="Hình nhạc cụ gõ"
+                        aria-pressed={showPercIcons}
+                        onClick={() => commit(setShowPercIcons(getEditor().score, !showPercIcons))}
+                      >
+                        <span className="sv-tune-toggle-lbl">
+                          <span className="sv-tune-icon" aria-hidden="true">
+                            <Drum size={15} strokeWidth={2.1} />
+                          </span>
+                          <span>Hình bộ gõ</span>
+                        </span>
+                        <span className="sv-tune-state">{showPercIcons ? 'Bật' : 'Tắt'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="sv-tune-toggle"
+                        aria-label="Lời bài hát"
+                        aria-pressed={score.showLyrics}
+                        onClick={() => commit(setShowLyrics(getEditor().score, !score.showLyrics))}
+                      >
+                        <span className="sv-tune-toggle-lbl">
+                          <span className="sv-tune-icon" aria-hidden="true">
+                            <AlignLeft size={15} strokeWidth={2.1} />
+                          </span>
+                          <span>Lời bài hát</span>
+                        </span>
+                        <span className="sv-tune-state">{score.showLyrics ? 'Bật' : 'Tắt'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="sv-pop-sec sv-pop-transpose-sec">
+                    <div className="sv-tune-row-head">
+                      <span className="sv-pop-label">Đổi giọng</span>
+                      <div className="sv-transpose-ctrl" role="group" aria-label="Đổi giọng">
+                        <button
+                          type="button"
+                          className="sv-step-btn"
+                          aria-label="Hạ nửa cung"
+                          disabled={score.transpose <= MIN_TRANSPOSE}
+                          onClick={() =>
+                            commit(setTranspose(getEditor().score, score.transpose - 1))
+                          }
+                        >
+                          −
+                        </button>
+                        <button
+                          type="button"
+                          className="sv-step-val"
+                          title="Bấm để về giọng gốc (0)"
+                          onClick={() => commit(setTranspose(getEditor().score, 0))}
+                        >
+                          {score.transpose > 0 ? `+${score.transpose}` : score.transpose}
+                        </button>
+                        <button
+                          type="button"
+                          className="sv-step-btn"
+                          aria-label="Tăng nửa cung"
+                          disabled={score.transpose >= MAX_TRANSPOSE}
+                          onClick={() =>
+                            commit(setTranspose(getEditor().score, score.transpose + 1))
+                          }
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -537,24 +541,6 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
       </div>
 
       <div className="sv-util-right">
-        {assembly.hasStaff && (
-          <button
-            type="button"
-            className="sv-top-pill sv-handsign-pill"
-            aria-pressed={showHands}
-            aria-label="Kí hiệu bàn tay"
-            title="Bật/tắt kí hiệu bàn tay Đô Rê Mi Pha Son La Si dưới từng nốt nhạc (chuẩn SGK Âm nhạc)"
-            onClick={() => {
-              const next = !showHands
-              commit(setShowHandSigns(getEditor().score, next))
-              showToast(next ? 'Đã bật Kí hiệu bàn tay!' : 'Đã ẩn Kí hiệu bàn tay', 1500)
-            }}
-          >
-            <KodalyHandBtnSvg />
-            <span className="sv-pill-text">Kí hiệu tay</span>
-          </button>
-        )}
-
         <div className="sv-cursor-seg" role="radiogroup" aria-label="Chế độ chuột">
           {POINTER_MODES.map((pm) => {
             const active = pointerMode === pm.id
@@ -570,30 +556,12 @@ export function PaperHeader({ onAppendPhrase }: { onAppendPhrase: () => void }) 
                 data-pointer-mode={pm.id}
                 onClick={() => setPointerMode(pm.id)}
               >
-                {pm.id === 'write' ? (
-                  <WriteModeSvg />
-                ) : pm.id === 'select' ? (
-                  <SelectModeSvg />
-                ) : (
-                  <HandModeSvg />
-                )}
+                {pm.id === 'write' ? <WriteModeSvg /> : <SelectModeSvg />}
                 <span className="sv-cursor-lbl">{pm.label}</span>
               </button>
             )
           })}
         </div>
-
-        {assembly.hasStaff && (
-          <button
-            type="button"
-            className="sv-top-pill sv-add-phrase-btn"
-            disabled={normalBars >= MAX_SCORE_BARS}
-            title="Thêm 1 câu nhạc mới (4 ô nhịp)"
-            onClick={onAppendPhrase}
-          >
-            <span>+ Câu mới</span>
-          </button>
-        )}
       </div>
     </div>
   )
@@ -691,52 +659,58 @@ export function LaneBadgesOverlay({
               data-muted={isMuted ? 'true' : undefined}
               data-drop-hover={isDropHover ? 'true' : undefined}
             >
-              {item.removable && onRemoveBadge && (
+              <div className="sv-lane-medallion">
+                {item.removable && onRemoveBadge && (
+                  <button
+                    type="button"
+                    className="sv-lane-remove"
+                    aria-label={`Bỏ ${label} ở Câu ${item.sysIndex + 1}`}
+                    title={`Bỏ ${label} khỏi dòng này`}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onRemoveBadge(item)
+                    }}
+                  >
+                    ×
+                  </button>
+                )}
+                {isMel ? (
+                  <button
+                    type="button"
+                    className="sv-lane-main"
+                    aria-label={`Viết cho ${melInfo?.name ?? label}`}
+                    aria-pressed={isActive}
+                    title={`Nhạc cụ dòng này: ${melInfo?.name ?? label} (thả nhạc cụ khác vào đây để đổi)`}
+                    onClick={() => setActiveMelody(item.id)}
+                  >
+                    <span className="sv-lane-icon-halo" aria-hidden="true">
+                      <InstrumentArt id={item.instrument} size={30} />
+                    </span>
+                    <span className="sv-lane-name" style={{ color: accent }}>
+                      {label}
+                    </span>
+                  </button>
+                ) : (
+                  <div className="sv-lane-main sv-lane-static" title={percInfo?.name ?? label}>
+                    <span className="sv-lane-icon-halo" aria-hidden="true">
+                      <InstrumentArt id={item.instrument} size={28} />
+                    </span>
+                    <span className="sv-lane-name" style={{ color: accent }}>
+                      {label}
+                    </span>
+                  </div>
+                )}
                 <button
                   type="button"
-                  className="sv-lane-remove"
-                  aria-label={`Bỏ ${label} ở Câu ${item.sysIndex + 1}`}
-                  title={`Bỏ ${label} khỏi dòng này`}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onRemoveBadge(item)
-                  }}
+                  className="sv-lane-mute"
+                  aria-label={isMuted ? `Bật tiếng ${label}` : `Tắt tiếng ${label}`}
+                  aria-pressed={isMuted}
+                  onClick={() => toggleMute(item.id)}
                 >
-                  ×
+                  <Icon name="am-luong" size={14} />
+                  {isMuted && <span className="sv-mute-slash" aria-hidden="true" />}
                 </button>
-              )}
-              {isMel ? (
-                <button
-                  type="button"
-                  className="sv-lane-main"
-                  aria-label={`Viết cho ${melInfo?.name ?? label}`}
-                  aria-pressed={isActive}
-                  title={`Nhạc cụ dòng này: ${melInfo?.name ?? label} (thả nhạc cụ khác vào đây để đổi)`}
-                  onClick={() => setActiveMelody(item.id)}
-                >
-                  <InstrumentArt id={item.instrument} size={26} />
-                  <span className="sv-lane-name" style={{ color: accent }}>
-                    {label}
-                  </span>
-                </button>
-              ) : (
-                <div className="sv-lane-main sv-lane-static" title={percInfo?.name ?? label}>
-                  <InstrumentArt id={item.instrument} size={22} />
-                  <span className="sv-lane-name" style={{ color: accent }}>
-                    {label}
-                  </span>
-                </div>
-              )}
-              <button
-                type="button"
-                className="sv-lane-mute"
-                aria-label={isMuted ? `Bật tiếng ${label}` : `Tắt tiếng ${label}`}
-                aria-pressed={isMuted}
-                onClick={() => toggleMute(item.id)}
-              >
-                <Icon name="am-luong" size={15} />
-                {isMuted && <span className="sv-mute-slash" aria-hidden="true" />}
-              </button>
+              </div>
             </div>
           </div>
         )

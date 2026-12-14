@@ -1,4 +1,5 @@
 import { setShowLyrics, setVerses } from '@vonhac/core'
+import { ChevronLeft } from 'lucide-react'
 import { useRef } from 'react'
 import { commit, getEditor, useEditor } from '@/entities/score'
 import { DecorPalette, setDecorTool } from '@/features/canvas-decor'
@@ -45,9 +46,9 @@ const TAB_ITEMS: readonly TabMeta[] = [
   },
   {
     id: 'decor',
-    label: 'Trang trí',
-    drawerTitle: 'Trang trí',
-    title: 'Bút màu nước, hình dán, phông nền và lời bài hát',
+    label: 'Lời & Nền',
+    drawerTitle: 'Lời & Phông nền',
+    title: 'Lời bài hát, phông nền sống động và mở Trang Vẽ',
   },
 ]
 
@@ -219,17 +220,7 @@ function DecorTabSvg({ size }: { size: number }) {
 }
 
 function CollapseChevronSvg() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-      <path
-        d="M12.5 5.5L8 10l4.5 4.5"
-        stroke="currentColor"
-        strokeWidth="2.3"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
+  return <ChevronLeft size={16} strokeWidth={2.4} aria-hidden="true" />
 }
 
 function renderTabIcon(id: ToolboxTabId, size: number) {
@@ -264,115 +255,117 @@ export function Toolbox({ openTab, onOpenTab, mobileOpen = false, onMobileClose 
       data-mobile-open={mobileOpen ? 'true' : 'false'}
       aria-label="Thanh công cụ sáng tác"
     >
-      {/* Flush-left 64px Warm-Ivory Vertical Icon Rail */}
-      <nav className="tbx-rail-col" aria-label="Nhóm công cụ">
-        <div className="tbx-rail-inner">
-          {TAB_ITEMS.map((item) => {
-            const active = openTab === item.id
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`tbx-rail-btn tbx-tab-${item.id}`}
-                data-tbx-tab={item.id}
-                data-active={active ? 'true' : undefined}
-                aria-label={item.label}
-                aria-expanded={active}
-                title={item.title}
-                onClick={() => handleTabClick(item.id)}
-              >
-                <span className="tbx-rail-icon" aria-hidden="true">
-                  {renderTabIcon(item.id, 24)}
+      <div className="tbx-card">
+        {/* Flush-left Luminous Porcelain Vertical Icon Rail */}
+        <nav className="tbx-rail-col" aria-label="Nhóm công cụ">
+          <div className="tbx-rail-inner">
+            {TAB_ITEMS.map((item) => {
+              const active = openTab === item.id
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`tbx-rail-btn tbx-tab-${item.id}`}
+                  data-tbx-tab={item.id}
+                  data-active={active ? 'true' : undefined}
+                  aria-label={item.label}
+                  aria-expanded={active}
+                  title={item.title}
+                  onClick={() => handleTabClick(item.id)}
+                >
+                  <span className="tbx-rail-icon" aria-hidden="true">
+                    {renderTabIcon(item.id, 24)}
+                  </span>
+                  <span className="tbx-rail-label">{item.label}</span>
+                </button>
+              )
+            })}
+          </div>
+        </nav>
+
+        {/* Crisp Pure-White 236px Push Drawer */}
+        {openTab !== null && (
+          <div
+            className="tbx-flyout"
+            data-flyout={openTab}
+            role="region"
+            aria-label={activeMeta?.title ?? 'Ngăn công cụ'}
+          >
+            <div className="tbx-drawer-head">
+              <span className="tbx-drawer-title">
+                <span className="tbx-drawer-icon" aria-hidden="true">
+                  {renderTabIcon(openTab, 20)}
                 </span>
-                <span className="tbx-rail-label">{item.label}</span>
-              </button>
-            )
-          })}
-        </div>
-      </nav>
-
-      {/* Crisp Pure-White 236px Push Drawer */}
-      {openTab !== null && (
-        <div
-          className="tbx-flyout"
-          data-flyout={openTab}
-          role="region"
-          aria-label={activeMeta?.title ?? 'Ngăn công cụ'}
-        >
-          <div className="tbx-drawer-head">
-            <span className="tbx-drawer-title">
-              <span className="tbx-drawer-icon" aria-hidden="true">
-                {renderTabIcon(openTab, 20)}
+                <span>{activeMeta?.drawerTitle}</span>
               </span>
-              <span>{activeMeta?.drawerTitle}</span>
-            </span>
-            <button
-              type="button"
-              className="tbx-collapse-btn"
-              aria-label="Thu gọn ngăn công cụ"
-              title="Thu gọn"
-              onClick={() => {
-                onOpenTab(null)
-                setDecorTool({ mode: 'off' })
-                onMobileClose?.()
-              }}
-            >
-              <CollapseChevronSvg />
-            </button>
-          </div>
+              <button
+                type="button"
+                className="tbx-collapse-btn"
+                aria-label="Thu gọn ngăn công cụ"
+                title="Thu gọn"
+                onClick={() => {
+                  onOpenTab(null)
+                  setDecorTool({ mode: 'off' })
+                  onMobileClose?.()
+                }}
+              >
+                <CollapseChevronSvg />
+              </button>
+            </div>
 
-          <div className="tbx-flyout-body">
-            {openTab === 'build' && <BuildTab />}
+            <div className="tbx-flyout-body">
+              {openTab === 'build' && <BuildTab />}
 
-            {openTab === 'notes' && <NotesTab />}
+              {openTab === 'notes' && <NotesTab />}
 
-            {openTab === 'instruments' && <InstrumentsTab />}
+              {openTab === 'instruments' && <InstrumentsTab />}
 
-            {openTab === 'decor' && (
-              <div className="tbx-stack">
-                <section className="tbx-sec" aria-label="Lời bài hát">
-                  <button
-                    type="button"
-                    className="tbx-switch-row"
-                    role="switch"
-                    aria-checked={score.showLyrics}
-                    onClick={() => commit(setShowLyrics(getEditor().score, !score.showLyrics))}
-                  >
-                    <span>Hiện lời bài hát</span>
-                    <span
-                      className="tbx-switch-pill"
-                      data-on={score.showLyrics ? 'true' : 'false'}
-                    />
-                  </button>
-                  {score.showLyrics && (
-                    <div className="tbx-lyrics-box">
-                      <div className="tbx-seg" role="radiogroup" aria-label="Số lời">
-                        {([1, 2, 3] as const).map((v) => (
-                          <button
-                            key={v}
-                            type="button"
-                            role="radio"
-                            aria-checked={score.verses === v}
-                            className="tbx-seg-btn"
-                            onClick={() => commit(setVerses(getEditor().score, v))}
-                          >
-                            {v} lời
-                          </button>
-                        ))}
+              {openTab === 'decor' && (
+                <div className="tbx-stack">
+                  <section className="tbx-sec" aria-label="Lời bài hát">
+                    <button
+                      type="button"
+                      className="tbx-switch-row"
+                      role="switch"
+                      aria-checked={score.showLyrics}
+                      onClick={() => commit(setShowLyrics(getEditor().score, !score.showLyrics))}
+                    >
+                      <span>Hiện lời bài hát</span>
+                      <span
+                        className="tbx-switch-pill"
+                        data-on={score.showLyrics ? 'true' : 'false'}
+                      />
+                    </button>
+                    {score.showLyrics && (
+                      <div className="tbx-lyrics-box">
+                        <div className="tbx-seg" role="radiogroup" aria-label="Số lời">
+                          {([1, 2, 3] as const).map((v) => (
+                            <button
+                              key={v}
+                              type="button"
+                              role="radio"
+                              aria-checked={score.verses === v}
+                              className="tbx-seg-btn"
+                              onClick={() => commit(setVerses(getEditor().score, v))}
+                            >
+                              {v} lời
+                            </button>
+                          ))}
+                        </div>
+                        <VerseEditor />
                       </div>
-                      <VerseEditor />
-                    </div>
-                  )}
-                </section>
+                    )}
+                  </section>
 
-                <div className="tbx-lyrics-card">
-                  <DecorPalette />
+                  <div className="tbx-lyrics-card">
+                    <DecorPalette />
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </aside>
   )
 }

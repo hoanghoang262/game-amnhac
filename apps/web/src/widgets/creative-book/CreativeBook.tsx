@@ -11,8 +11,17 @@ import {
   renameMusicPage,
   switchMusicPage,
 } from '@vonhac/core'
+import { BookOpen, Music, Palette, Pencil, Plus, X } from 'lucide-react'
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
-import { apply, assembleAll, commit, getEditor, scoreHasContent, useEditor } from '@/entities/score'
+import {
+  apply,
+  assembleAll,
+  commit,
+  getEditor,
+  resetAssembly,
+  scoreHasContent,
+  useEditor,
+} from '@/entities/score'
 import {
   clearFlipAnim,
   ensureArtHistorySync,
@@ -34,83 +43,27 @@ export interface CreativeBookProps {
 }
 
 function MusicPageIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-      <path
-        d="M8 14.5V5.2l8-1.7v9.3"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <circle cx="6" cy="14.8" r="2.2" fill="currentColor" />
-      <circle cx="14" cy="13.2" r="2.2" fill="currentColor" />
-    </svg>
-  )
+  return <Music size={14} strokeWidth={2.2} aria-hidden="true" />
 }
 
 function ArtPageIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-      <path
-        d="M10 2.8C5.9 2.8 2.8 5.9 2.8 9.9c0 3.7 2.8 6.6 6.6 6.6 1.2 0 2.1-.7 2.1-1.6 0-.5-.2-.8-.4-1.1-.2-.3-.3-.5-.3-.8 0-.6.5-1 1.2-1h1.4c2 0 3.4-1.3 3.4-3.3 0-3.3-3.1-5.9-6.8-5.9z"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinejoin="round"
-      />
-      <circle cx="6.7" cy="9.2" r="1.1" fill="currentColor" />
-      <circle cx="9.2" cy="6.6" r="1.1" fill="currentColor" />
-      <circle cx="12.7" cy="7.5" r="1.1" fill="currentColor" />
-    </svg>
-  )
+  return <Palette size={14} strokeWidth={2.2} aria-hidden="true" />
 }
 
 function PlusIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
-    </svg>
-  )
+  return <Plus size={14} strokeWidth={2.4} aria-hidden="true" />
 }
 
 function SpreadBookIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-      <path
-        d="M10 4.8C8.3 3.8 5.5 3.6 2.8 4.4v10.8c2.7-.8 5.5-.6 7.2.4 1.7-1 4.5-1.2 7.2-.4V4.4c-2.7-.8-5.5-.6-7.2.4z"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinejoin="round"
-      />
-      <path d="M10 4.8v10.8" stroke="currentColor" strokeWidth="1.5" />
-    </svg>
-  )
+  return <BookOpen size={15} strokeWidth={2.1} aria-hidden="true" />
 }
 
 function CloseSmallIcon() {
-  return (
-    <svg width="11" height="11" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-      <path
-        d="M3.5 3.5l7 7M10.5 3.5l-7 7"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-      />
-    </svg>
-  )
+  return <X size={12} strokeWidth={2.3} aria-hidden="true" />
 }
 
 function PencilSmallIcon() {
-  return (
-    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M11.4 2.6l2 2-7.6 7.6-2.6.6.6-2.6 7.6-7.6z"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
+  return <Pencil size={11} strokeWidth={2.2} aria-hidden="true" />
 }
 
 function useDesktopSpreadCapable(): boolean {
@@ -151,6 +104,24 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
   const [hasVisitedArt, setHasVisitedArt] = useState(false)
   const [renamingKey, setRenamingKey] = useState<{ kind: 'music' | 'art'; id: string } | null>(null)
   const [renameDraft, setRenameDraft] = useState('')
+  const [addMenuOpen, setAddMenuOpen] = useState(false)
+  const addMenuRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!addMenuOpen) return
+    const onDown = (e: PointerEvent) => {
+      if (!addMenuRef.current?.contains(e.target as Node)) setAddMenuOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAddMenuOpen(false)
+    }
+    window.addEventListener('pointerdown', onDown, true)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [addMenuOpen])
 
   useEffect(() => {
     if (renamingKey) renameInputRef.current?.focus()
@@ -218,7 +189,8 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
     const dir: 'next' | 'prev' = idx >= curIdx ? 'next' : 'prev'
     if (pageId !== curActiveId) {
       if (apply(switchMusicPage(cur, pageId), { select: null })) {
-        assembleAll()
+        if (scoreHasContent(getEditor().score)) assembleAll()
+        else resetAssembly()
         playPageFlipSound(dir)
         setActiveBookPage('music', { animate: true, dir })
         return
@@ -238,7 +210,7 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
       return
     }
     commit({ ...res.score, hideMelodyBadge: true })
-    assembleAll()
+    resetAssembly()
     playPageFlipSound('next')
     setActiveBookPage('music', { animate: true, dir: 'next' })
     const count = listMusicPages(res.score).length
@@ -261,6 +233,7 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
         if (!ok) return
       }
       commit(clearCurrentMusicPage(getEditor().score))
+      resetAssembly()
       showToast('Đã làm trắng trang nhạc!', 1600)
       return
     }
@@ -278,7 +251,8 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
       if (!ok) return
     }
     if (apply(removeMusicPage(getEditor().score, pageId), { select: null })) {
-      assembleAll()
+      if (scoreHasContent(getEditor().score)) assembleAll()
+      else resetAssembly()
       if (isArtSinglePage) setActiveBookPage('music', { animate: true, dir: 'prev' })
       showToast('Đã xoá trang nhạc!', 1600)
     }
@@ -554,30 +528,53 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
             )
           })}
 
-          <button
-            type="button"
-            className="cb-add-btn cb-add-music-btn"
-            data-book-add-music="true"
-            disabled={musicPages.length >= MAX_MUSIC_PAGES}
-            title="Thêm một trang khuông nhạc mới vào cuốn vở này"
-            onClick={handleAddMusicPage}
-          >
-            <PlusIcon />
-            <span>Trang nhạc</span>
-          </button>
-
-          <button
-            type="button"
-            className="cb-add-btn"
-            data-book-add="true"
-            data-book-add-art="true"
-            disabled={bookPages.length >= MAX_BOOK_PAGES}
-            title="Thêm một trang vẽ minh họa mới vào cuốn vở này"
-            onClick={handleAddArtPage}
-          >
-            <PlusIcon />
-            <span>Trang vẽ</span>
-          </button>
+          <div className="cb-add-menu-wrap" ref={addMenuRef}>
+            <button
+              type="button"
+              className="cb-add-plus-btn"
+              data-book-add-menu="true"
+              aria-label="Thêm trang mới"
+              aria-expanded={addMenuOpen}
+              aria-haspopup="menu"
+              title="Thêm trang nhạc hoặc trang vẽ mới"
+              onClick={() => setAddMenuOpen((v) => !v)}
+            >
+              <PlusIcon />
+            </button>
+            {addMenuOpen && (
+              <div className="cb-add-menu" role="menu" aria-label="Chọn loại trang mới">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="cb-add-menu-item cb-add-menu-music"
+                  data-book-add-music="true"
+                  disabled={musicPages.length >= MAX_MUSIC_PAGES}
+                  onClick={() => {
+                    setAddMenuOpen(false)
+                    handleAddMusicPage()
+                  }}
+                >
+                  <MusicPageIcon />
+                  <span>Trang nhạc mới</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="cb-add-menu-item cb-add-menu-art"
+                  data-book-add="true"
+                  data-book-add-art="true"
+                  disabled={bookPages.length >= MAX_BOOK_PAGES}
+                  onClick={() => {
+                    setAddMenuOpen(false)
+                    handleAddArtPage()
+                  }}
+                >
+                  <ArtPageIcon />
+                  <span>Trang vẽ mới</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="cb-ribbon-right">

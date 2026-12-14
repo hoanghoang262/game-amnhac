@@ -1,3 +1,5 @@
+import { G_CLEF } from '@vonhac/core'
+import { ArrowUpRight, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { ART } from '@/shared/assets/art'
 import charDrum from '@/shared/assets/brand/char-drum.webp'
@@ -169,56 +171,17 @@ function FloatingNoteSvg({
   )
 }
 
-/** Clean custom inline SVG external-link arrow (zero Extended_Pictographic glyph). */
+/** Clean Lucide external-link arrow. */
 function ExternalArrowSvg({ size = 13 }: { size?: number }) {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      width={size}
-      height={size}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-      className="hh-svg-inline"
-    >
-      <path d="M5 11L11 5" />
-      <path d="M6.2 5H11V9.8" />
-    </svg>
-  )
+  return <ArrowUpRight size={size} strokeWidth={2.2} aria-hidden="true" className="hh-svg-inline" />
 }
 
-/** Sound toggle speaker SVG (zero OS emojis). */
+/** Clean Lucide sound toggle icon. */
 function SoundIconSvg({ on }: { on: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width={17}
-      height={17}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2.2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className="hh-svg-inline"
-    >
-      <path d="M11 5L6 9H3v6h3l5 4V5z" fill={on ? 'currentColor' : 'none'} fillOpacity={0.22} />
-      {on ? (
-        <>
-          <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-          <path d="M18.8 5.8a9 9 0 0 1 0 12.4" />
-        </>
-      ) : (
-        <>
-          <path d="M16 9l5 6" />
-          <path d="M21 9l-5 6" />
-        </>
-      )}
-    </svg>
+  return on ? (
+    <Volume2 size={17} strokeWidth={2.2} aria-hidden="true" className="hh-svg-inline" />
+  ) : (
+    <VolumeX size={17} strokeWidth={2.2} aria-hidden="true" className="hh-svg-inline" />
   )
 }
 
@@ -418,123 +381,6 @@ function NotePetSvg({
       >
         {label}
       </text>
-    </svg>
-  )
-}
-
-/** Card Art: Open storybook songbook with flowing rainbow melody ribbon. */
-function LibraryBookArt() {
-  const uid = useId().replace(/:/g, '')
-  const g = (k: string) => `hh-c3-${uid}-${k}`
-
-  return (
-    <svg
-      viewBox="0 0 184 96"
-      width={184}
-      height={96}
-      className="hh-art-svg"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <defs>
-        <linearGradient id={g('cover')} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#38bdf8" />
-          <stop offset="100%" stopColor="#0284c7" />
-        </linearGradient>
-        <linearGradient id={g('pageL')} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="#fffdf8" />
-          <stop offset="100%" stopColor="#eef6ff" />
-        </linearGradient>
-        <linearGradient id={g('pageR')} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="#e6f2ff" />
-          <stop offset="100%" stopColor="#fffdf8" />
-        </linearGradient>
-        <linearGradient id={g('ribbon')} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="#f43f5e" />
-          <stop offset="35%" stopColor="#f59e0b" />
-          <stop offset="70%" stopColor="#10b981" />
-          <stop offset="100%" stopColor="#3b82f6" />
-        </linearGradient>
-      </defs>
-
-      <path
-        d="M22 36 C48 10 82 14 108 26 C132 36 150 26 168 12"
-        fill="none"
-        stroke={`url(#${g('ribbon')})`}
-        strokeWidth="5"
-        strokeLinecap="round"
-        opacity="0.72"
-      />
-      <path
-        d="M28 42 C54 19 84 22 108 32 C131 41 149 32 164 20"
-        fill="none"
-        stroke="#bae6fd"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-      />
-      <ellipse cx="92" cy="85" rx="64" ry="6" fill="#0369a1" opacity="0.14" />
-      <path
-        d="M26 37 C46 31 74 33 92 42 C110 33 138 31 158 37 L162 79 C139 73 111 75 92 84 C73 75 45 73 22 79 Z"
-        fill={`url(#${g('cover')})`}
-        stroke="#0369a1"
-        strokeWidth="2"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M30 31 C49 26 75 29 92 38 L92 78 C74 70 48 68 27 73 Z"
-        fill={`url(#${g('pageL')})`}
-        stroke="#7dd3fc"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M154 31 C135 26 109 29 92 38 L92 78 C110 70 136 68 157 73 Z"
-        fill={`url(#${g('pageR')})`}
-        stroke="#7dd3fc"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
-      {[42, 48, 54, 60].map((y) => (
-        <path
-          key={y}
-          d={`M39 ${y} Q63 ${y - 2} 83 ${y + 3}`}
-          fill="none"
-          stroke="#94a3b8"
-          strokeWidth="1.3"
-          strokeLinecap="round"
-        />
-      ))}
-      {[42, 48, 54, 60].map((y) => (
-        <path
-          key={y}
-          d={`M101 ${y + 3} Q121 ${y - 2} 145 ${y}`}
-          fill="none"
-          stroke="#94a3b8"
-          strokeWidth="1.3"
-          strokeLinecap="round"
-        />
-      ))}
-      <path d="M126 30 L135 30 L135 55 L130.5 50 L126 55 Z" fill="#f59e0b" />
-      <g>
-        <line x1="63" y1="53" x2="63" y2="36" stroke="#0f172a" strokeWidth="2" />
-        <ellipse cx="60" cy="54" rx="4.5" ry="3.4" transform="rotate(-18 60 54)" fill="#ef4444" />
-        <line x1="117" y1="56" x2="117" y2="39" stroke="#0f172a" strokeWidth="2" />
-        <ellipse cx="114" cy="57" rx="4.5" ry="3.4" transform="rotate(-18 114 57)" fill="#10b981" />
-      </g>
-      <g transform="translate(76, 8)">
-        <path
-          d="M7 15 L7 3 L17 1 L17 13"
-          fill="none"
-          stroke="#0284c7"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-        />
-        <path d="M6.5 3 L17.5 1 L17.5 4.4 L6.5 6.4 Z" fill="#0284c7" />
-        <ellipse cx="5" cy="15.5" rx="3.4" ry="2.5" fill="#0284c7" />
-        <ellipse cx="15" cy="13.5" rx="3.4" ry="2.5" fill="#0284c7" />
-      </g>
-      <circle cx="44" cy="21" r="3" fill="#f59e0b" />
-      <circle cx="146" cy="17" r="2.6" fill="#ec4899" />
     </svg>
   )
 }
@@ -970,7 +816,6 @@ export function HomeHub({
   const section1Ref = useRef<HTMLElement | null>(null)
   const section2Ref = useRef<HTMLElement | null>(null)
   const section3Ref = useRef<HTMLElement | null>(null)
-  const ratiosRef = useRef<[number, number, number]>([1, 0, 0])
   const burstTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const actorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const staffTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -983,7 +828,7 @@ export function HomeHub({
     }
   }, [])
 
-  // Scroll-driven GPU parallax + rainbow progress bar (rAF-coalesced, zero per-pixel React re-renders)
+  // Zero-reflow 60fps scroll progress + section sync (pre-cached geometry, no per-frame CSS-var subtree thrash!)
   useEffect(() => {
     const storyEl = storyRef.current
     if (!storyEl) return
@@ -992,47 +837,50 @@ export function HomeHub({
     if (!container) return
 
     let rafId = 0
-    const clampParallax = (v: number) => Math.max(-1.2, Math.min(1.2, v))
+    let cachedVh = Math.max(1, container.clientHeight)
+    let cachedMaxScroll = Math.max(1, container.scrollHeight - cachedVh)
+    let cachedMids: [number, number, number] = [0, cachedVh, cachedVh * 2]
+    let lastActive: 0 | 1 | 2 = 0
+
+    const measureGeometry = () => {
+      cachedVh = Math.max(1, container.clientHeight)
+      cachedMaxScroll = Math.max(1, container.scrollHeight - cachedVh)
+      const secEls = [section1Ref.current, section2Ref.current, section3Ref.current]
+      cachedMids = [
+        secEls[0] ? secEls[0].offsetTop + secEls[0].offsetHeight * 0.5 : 0,
+        secEls[1] ? secEls[1].offsetTop + secEls[1].offsetHeight * 0.5 : cachedVh,
+        secEls[2] ? secEls[2].offsetTop + secEls[2].offsetHeight * 0.5 : cachedVh * 2,
+      ]
+    }
 
     const syncScrollVisuals = () => {
       rafId = 0
       const scrollTop = container.scrollTop
-      const vh = Math.max(1, container.clientHeight)
-      const maxScroll = Math.max(1, container.scrollHeight - vh)
-      const rawProgress = Math.min(1, Math.max(0, scrollTop / maxScroll))
+      const rawProgress = Math.min(1, Math.max(0, scrollTop / cachedMaxScroll))
       const barScale = (1 + rawProgress * 2) / 3
 
       if (progressBarRef.current) {
         progressBarRef.current.style.transform = `scaleX(${barScale.toFixed(4)})`
       }
-      storyEl.style.setProperty('--hh-scroll-p', rawProgress.toFixed(4))
 
-      const secEls = [section1Ref.current, section2Ref.current, section3Ref.current]
-      for (const sec of secEls) {
-        if (!sec) continue
-        const localP = clampParallax((scrollTop - sec.offsetTop) / vh)
-        sec.style.setProperty('--hh-sec-p', localP.toFixed(4))
-      }
-
-      // Keep activeSection in sync on fast jumps / programmatic scroll
+      let nearest: 0 | 1 | 2 = 0
       if (scrollTop <= 4) {
-        setActiveSection(0)
-      } else if (container.scrollHeight - vh > 10 && scrollTop >= maxScroll - 4) {
-        setActiveSection(2)
+        nearest = 0
+      } else if (cachedMaxScroll > 10 && scrollTop >= cachedMaxScroll - 4) {
+        nearest = 2
       } else {
-        const viewMid = scrollTop + vh * 0.5
-        let nearest: 0 | 1 | 2 = 0
+        const viewMid = scrollTop + cachedVh * 0.5
         let bestDist = Number.POSITIVE_INFINITY
-        for (let i = 0; i < secEls.length; i++) {
-          const sec = secEls[i]
-          if (!sec) continue
-          const secMid = sec.offsetTop + sec.offsetHeight * 0.5
-          const dist = Math.abs(secMid - viewMid)
+        for (let i = 0; i < 3; i++) {
+          const dist = Math.abs((cachedMids[i] ?? 0) - viewMid)
           if (dist < bestDist) {
             bestDist = dist
             nearest = i as 0 | 1 | 2
           }
         }
+      }
+      if (nearest !== lastActive) {
+        lastActive = nearest
         setActiveSection(nearest)
       }
     }
@@ -1042,18 +890,24 @@ export function HomeHub({
       rafId = requestAnimationFrame(syncScrollVisuals)
     }
 
+    const onResize = () => {
+      measureGeometry()
+      scheduleSync()
+    }
+
+    measureGeometry()
     syncScrollVisuals()
     container.addEventListener('scroll', scheduleSync, { passive: true })
-    window.addEventListener('resize', scheduleSync, { passive: true })
+    window.addEventListener('resize', onResize, { passive: true })
 
     return () => {
       container.removeEventListener('scroll', scheduleSync)
-      window.removeEventListener('resize', scheduleSync)
+      window.removeEventListener('resize', onResize)
       if (rafId !== 0) cancelAnimationFrame(rafId)
     }
   }, [])
 
-  // Rooted IntersectionObserver tracking activeSection (0 | 1 | 2) & re-entering staggered entrances
+  // One-way IntersectionObserver for staggered entrance reveals (disconnects once all 3 sections reveal; rAF owns activeSection)
   useEffect(() => {
     if (typeof IntersectionObserver === 'undefined') {
       setVisibleSections([true, true, true])
@@ -1066,60 +920,27 @@ export function HomeHub({
       section2Ref.current,
       section3Ref.current,
     ]
+    const revealed: [boolean, boolean, boolean] = [true, false, false]
 
     const io = new IntersectionObserver(
       (entries) => {
-        let visChanged = false
-        const nextVis: [boolean, boolean, boolean] = [...ratiosRef.current.map(() => false)] as [
-          boolean,
-          boolean,
-          boolean,
-        ]
-        // Apply per-entry updates using functional state updater so we preserve untouched entries
-        const updates: Array<{ idx: 0 | 1 | 2; visible: boolean }> = []
-
+        let changed = false
         for (const entry of entries) {
+          if (!entry.isIntersecting || entry.intersectionRatio < 0.08) continue
           const idx = targets.indexOf(entry.target as HTMLElement)
-          if (idx < 0 || idx > 2) continue
-          const typedIdx = idx as 0 | 1 | 2
-          ratiosRef.current[typedIdx] = entry.isIntersecting ? entry.intersectionRatio : 0
-          if (entry.isIntersecting && entry.intersectionRatio >= 0.08) {
-            updates.push({ idx: typedIdx, visible: true })
+          if (idx >= 0 && idx <= 2 && !revealed[idx]) {
+            revealed[idx] = true
+            changed = true
           }
         }
-
-        if (updates.length > 0) {
-          setVisibleSections((prev) => {
-            nextVis[0] = prev[0]
-            nextVis[1] = prev[1]
-            nextVis[2] = prev[2]
-            for (const u of updates) {
-              if (nextVis[u.idx] !== u.visible) {
-                nextVis[u.idx] = u.visible
-                visChanged = true
-              }
-            }
-            return visChanged ? [nextVis[0], nextVis[1], nextVis[2]] : prev
-          })
-        }
-
-        // Determine active section from highest intersection ratio (>= 0.35 preferred)
-        const ratios = ratiosRef.current
-        let bestIdx: 0 | 1 | 2 = 0
-        let bestRatio = ratios[0]
-        if (ratios[1] > bestRatio) {
-          bestIdx = 1
-          bestRatio = ratios[1]
-        }
-        if (ratios[2] > bestRatio) {
-          bestIdx = 2
-          bestRatio = ratios[2]
-        }
-        if (bestRatio >= 0.35) {
-          setActiveSection(bestIdx)
+        if (changed) {
+          setVisibleSections([revealed[0], revealed[1], revealed[2]])
+          if (revealed[0] && revealed[1] && revealed[2]) {
+            io.disconnect()
+          }
         }
       },
-      { root: scrollRoot, threshold: [0, 0.15, 0.35, 0.55, 0.75] },
+      { root: scrollRoot, threshold: [0.08] },
     )
 
     for (const el of targets) {
@@ -1273,112 +1094,8 @@ export function HomeHub({
         data-active={activeSection === 0 ? 'true' : 'false'}
         aria-label="Sân khấu Chào mừng"
       >
-        {/* Softly feathered watercolour meadow horizon (static GPU-composited layer) */}
-        <div className="hh-horizon hh-hero-horizon" aria-hidden="true" />
-
-        {/* Drifting sunny storybook clouds, watercolour sky stickers & bobbing notes with scroll parallax */}
-        <div className="hh-sky-decor" aria-hidden="true">
-          <span
-            className="hh-px hh-wc-pos-sun"
-            style={{ '--px-y': '-58px', '--px-x': '-14px' } as React.CSSProperties}
-          >
-            <img
-              src={ART.stickers.sun}
-              alt=""
-              className="hh-wc-sticker hh-wc-sun"
-              draggable={false}
-            />
-          </span>
-          <span
-            className="hh-px hh-wc-pos-rainbow"
-            style={{ '--px-y': '-48px', '--px-x': '16px' } as React.CSSProperties}
-          >
-            <img
-              src={ART.stickers.rainbow}
-              alt=""
-              className="hh-wc-sticker hh-wc-rainbow"
-              draggable={false}
-            />
-          </span>
-          <span
-            className="hh-px hh-wc-pos-butterfly"
-            style={{ '--px-y': '42px', '--px-x': '-14px' } as React.CSSProperties}
-          >
-            <img
-              src={ART.stickers.butterfly}
-              alt=""
-              className="hh-wc-sticker hh-wc-butterfly"
-              draggable={false}
-            />
-          </span>
-          <span
-            className="hh-px hh-wc-pos-bird"
-            style={{ '--px-y': '46px', '--px-x': '14px' } as React.CSSProperties}
-          >
-            <img
-              src={ART.stickers.bird}
-              alt=""
-              className="hh-wc-sticker hh-wc-bird"
-              draggable={false}
-            />
-          </span>
-          <span
-            className="hh-px hh-cloud-pos-1"
-            style={{ '--px-y': '-68px', '--px-x': '-18px' } as React.CSSProperties}
-          >
-            <span className="hh-cloud hh-cloud-1">
-              <CloudSvg width={156} />
-            </span>
-          </span>
-          <span
-            className="hh-px hh-cloud-pos-2"
-            style={{ '--px-y': '-44px', '--px-x': '20px' } as React.CSSProperties}
-          >
-            <span className="hh-cloud hh-cloud-2">
-              <CloudSvg width={118} />
-            </span>
-          </span>
-          <span
-            className="hh-px hh-cloud-pos-3"
-            style={{ '--px-y': '-88px', '--px-x': '12px' } as React.CSSProperties}
-          >
-            <span className="hh-cloud hh-cloud-3">
-              <CloudSvg width={136} />
-            </span>
-          </span>
-          <span
-            className="hh-px hh-note-pos-1"
-            style={{ '--px-y': '-96px', '--px-x': '-14px' } as React.CSSProperties}
-          >
-            <span className="hh-bg-note hh-bg-note-1">
-              <FloatingNoteSvg variant="beamed" color="#f97316" size={26} />
-            </span>
-          </span>
-          <span
-            className="hh-px hh-note-pos-2"
-            style={{ '--px-y': '-62px', '--px-x': '16px' } as React.CSSProperties}
-          >
-            <span className="hh-bg-note hh-bg-note-2">
-              <FloatingNoteSvg variant="eighth" color="#0ea5e9" size={24} />
-            </span>
-          </span>
-          <span
-            className="hh-px hh-note-pos-3"
-            style={{ '--px-y': '54px', '--px-x': '-12px' } as React.CSSProperties}
-          >
-            <span className="hh-bg-note hh-bg-note-3">
-              <FloatingNoteSvg variant="beamed" color="#ec4899" size={22} />
-            </span>
-          </span>
-          <span
-            className="hh-px hh-note-pos-4"
-            style={{ '--px-y': '64px', '--px-x': '18px' } as React.CSSProperties}
-          >
-            <span className="hh-bg-note hh-bg-note-4">
-              <SparkleSvg color="#f59e0b" size={20} />
-            </span>
-          </span>
-        </div>
+        {/* Full-bleed Semi-3D Pixar Storybook Panorama (WonderLearn × Dive Into a World of Wonder) */}
+        <div className="hh-hero-panorama" aria-hidden="true" />
 
         <div className="hh-sec-inner hh-hero-inner">
           {/* Top utility strip: school ribbon + quick sound toggle pill */}
@@ -1606,6 +1323,17 @@ export function HomeHub({
             </button>
           </div>
         </div>
+
+        {/* Organic storybook curved wave transition into Section 2 */}
+        <svg
+          className="hh-wave-divider hh-wave-to-white"
+          viewBox="0 0 1440 72"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d="M0 36 C 280 76, 560 4, 920 34 C 1180 56, 1340 24, 1440 16 L 1440 72 L 0 72 Z" />
+        </svg>
       </section>
 
       {/* =================================================================
@@ -1663,16 +1391,10 @@ export function HomeHub({
             className="hh-wc-corner hh-sec2-corner-br"
             draggable={false}
           />
-          <span
-            className="hh-px hh-wc-pos-sec2-wand"
-            style={{ '--px-y': '-54px', '--px-x': '16px' } as React.CSSProperties}
-          >
+          <span className="hh-px hh-wc-pos-sec2-wand">
             <img src={ART.wand} alt="" className="hh-wc-sticker hh-wc-wand" draggable={false} />
           </span>
-          <span
-            className="hh-px hh-wc-pos-sec2-notes"
-            style={{ '--px-y': '48px', '--px-x': '-14px' } as React.CSSProperties}
-          >
+          <span className="hh-px hh-wc-pos-sec2-notes">
             <img
               src={ART.stickers.note}
               alt=""
@@ -1680,34 +1402,22 @@ export function HomeHub({
               draggable={false}
             />
           </span>
-          <span
-            className="hh-px hh-sec2-dec-1"
-            style={{ '--px-y': '-74px', '--px-x': '-16px' } as React.CSSProperties}
-          >
+          <span className="hh-px hh-sec2-dec-1">
             <span className="hh-bg-note hh-bg-note-1">
               <FloatingNoteSvg variant="eighth" color="#f59e0b" size={26} />
             </span>
           </span>
-          <span
-            className="hh-px hh-sec2-dec-2"
-            style={{ '--px-y': '-52px', '--px-x': '18px' } as React.CSSProperties}
-          >
+          <span className="hh-px hh-sec2-dec-2">
             <span className="hh-bg-note hh-bg-note-2">
               <SparkleSvg color="#0ea5e9" size={22} />
             </span>
           </span>
-          <span
-            className="hh-px hh-sec2-dec-3"
-            style={{ '--px-y': '60px', '--px-x': '-14px' } as React.CSSProperties}
-          >
+          <span className="hh-px hh-sec2-dec-3">
             <span className="hh-bg-note hh-bg-note-3">
               <FloatingNoteSvg variant="beamed" color="#10b981" size={24} />
             </span>
           </span>
-          <span
-            className="hh-px hh-sec2-dec-4"
-            style={{ '--px-y': '48px', '--px-x': '14px' } as React.CSSProperties}
-          >
+          <span className="hh-px hh-sec2-dec-4">
             <span className="hh-cloud hh-cloud-2">
               <CloudSvg width={124} />
             </span>
@@ -1784,16 +1494,11 @@ export function HomeHub({
                 {/* Interactive SVG 5-Line Staff + Hopping Rainbow Note Pets */}
                 <div className="hh-mini-staff-wrap">
                   <svg
-                    viewBox="0 0 460 212"
+                    viewBox="0 10 460 202"
                     className="hh-mini-staff-svg"
                     role="img"
                     aria-label="Khuông nhạc 5 dòng với 6 Bé Nốt cầu vồng Đô Rê Mi Pha Son La"
                   >
-                    {/* Spiral rings */}
-                    {[42, 92, 142, 192, 242, 292, 342, 392, 422].map((x) => (
-                      <rect key={x} x={x} y="6" width="8" height="16" rx="4" fill="#d9b478" />
-                    ))}
-
                     {/* 5 Crisp Staff Lines */}
                     {[52, 74, 96, 118, 140].map((y) => (
                       <line
@@ -1813,15 +1518,8 @@ export function HomeHub({
                     <line x1="432" y1="52" x2="432" y2="140" stroke="#5b432b" strokeWidth="2" />
                     <line x1="438" y1="52" x2="438" y2="140" stroke="#5b432b" strokeWidth="5" />
 
-                    {/* Playful Treble Clef */}
-                    <path
-                      d="M52 154 C44 154 40 146 45 140 C50 134 58 139 55 148 C52 158 41 159 39 146 C37 125 61 102 59 68 C58 51 50 44 46 50 C42 56 48 77 55 96 C63 117 60 132 48 132 C36 132 31 120 37 109 C43 98 58 100 62 113"
-                      fill="none"
-                      stroke="#d9462f"
-                      strokeWidth="4.6"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
+                    {/* Authentic Bravura SMuFL Treble Clef anchored squarely on line 2 (G4 = y:118) */}
+                    <path d={G_CLEF} fill="#d9462f" transform="translate(26 118) scale(0.082)" />
 
                     {/* Interactive Hopping Rainbow Note Pets perched on their real staff pitches */}
                     {MINI_STAFF_PETS.map((n, idx) => {
@@ -1951,6 +1649,17 @@ export function HomeHub({
             </button>
           </div>
         </div>
+
+        {/* Organic storybook curved wave transition into Section 3 */}
+        <svg
+          className="hh-wave-divider hh-wave-to-sky"
+          viewBox="0 0 1440 72"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d="M0 24 C 340 68, 720 0, 1080 38 C 1260 56, 1380 34, 1440 20 L 1440 72 L 0 72 Z" />
+        </svg>
       </section>
 
       {/* =================================================================
@@ -1967,12 +1676,9 @@ export function HomeHub({
         {/* Softly feathered golden-lavender twilight festival horizon (backdrop-dusk.webp) */}
         <div className="hh-horizon hh-portals-horizon" aria-hidden="true" />
 
-        {/* Twinkling twilight stars & watercolour festival stickers with scroll parallax */}
+        {/* Twinkling twilight stars & watercolour festival stickers */}
         <div className="hh-sky-decor" aria-hidden="true">
-          <span
-            className="hh-px hh-wc-pos-sec3-star"
-            style={{ '--px-y': '-58px', '--px-x': '-16px' } as React.CSSProperties}
-          >
+          <span className="hh-px hh-wc-pos-sec3-star">
             <img
               src={ART.stickers.star}
               alt=""
@@ -1980,10 +1686,7 @@ export function HomeHub({
               draggable={false}
             />
           </span>
-          <span
-            className="hh-px hh-wc-pos-sec3-notes"
-            style={{ '--px-y': '-52px', '--px-x': '16px' } as React.CSSProperties}
-          >
+          <span className="hh-px hh-wc-pos-sec3-notes">
             <img
               src={ART.stickers.note}
               alt=""
@@ -1991,10 +1694,7 @@ export function HomeHub({
               draggable={false}
             />
           </span>
-          <span
-            className="hh-px hh-wc-pos-sec3-star-sm"
-            style={{ '--px-y': '44px', '--px-x': '-10px' } as React.CSSProperties}
-          >
+          <span className="hh-px hh-wc-pos-sec3-star-sm">
             <img
               src={ART.stickers.star}
               alt=""
@@ -2017,26 +1717,17 @@ export function HomeHub({
           <span className="hh-twinkle-star hh-twinkle-5">
             <SparkleSvg color="#f59e0b" size={16} />
           </span>
-          <span
-            className="hh-px hh-sec3-dec-1"
-            style={{ '--px-y': '-66px', '--px-x': '-16px' } as React.CSSProperties}
-          >
+          <span className="hh-px hh-sec3-dec-1">
             <span className="hh-bg-note hh-bg-note-1">
               <FloatingNoteSvg variant="beamed" color="#10b981" size={26} />
             </span>
           </span>
-          <span
-            className="hh-px hh-sec3-dec-2"
-            style={{ '--px-y': '-58px', '--px-x': '16px' } as React.CSSProperties}
-          >
+          <span className="hh-px hh-sec3-dec-2">
             <span className="hh-bg-note hh-bg-note-2">
               <FloatingNoteSvg variant="eighth" color="#8b5cf6" size={24} />
             </span>
           </span>
-          <span
-            className="hh-px hh-sec3-dec-3"
-            style={{ '--px-y': '46px', '--px-x': '-14px' } as React.CSSProperties}
-          >
+          <span className="hh-px hh-sec3-dec-3">
             <span className="hh-bg-note hh-bg-note-4">
               <SparkleSvg color="#f59e0b" size={22} />
             </span>
@@ -2100,7 +1791,20 @@ export function HomeHub({
               >
                 <span className="hh-card-stripe" aria-hidden="true" />
                 <div className="hh-card-stage">
-                  <LibraryBookArt />
+                  <div className="hh-lib-cover-fan" aria-hidden="true">
+                    <img
+                      src={ART.v10Covers.ocean}
+                      alt=""
+                      className="hh-lib-fan-img hh-lib-fan-back"
+                      draggable={false}
+                    />
+                    <img
+                      src={ART.v10Covers.meadow}
+                      alt=""
+                      className="hh-lib-fan-img hh-lib-fan-front"
+                      draggable={false}
+                    />
+                  </div>
                 </div>
                 <div className="hh-card-body">
                   <h3 className="hh-card-title">Thư viện bài nhạc</h3>

@@ -1,4 +1,4 @@
-import { MAX_SCORE_BARS, type ScoreTimeSig } from '@vonhac/contracts'
+import { type KeySig, MAX_SCORE_BARS, type ScoreTimeSig } from '@vonhac/contracts'
 import {
   addBarToLine,
   appendLine,
@@ -6,12 +6,18 @@ import {
   effectiveLineBars,
   G_CLEF,
   hasPickup,
+  setKey,
   setTimeSig,
+  TIME_2,
+  TIME_3,
+  TIME_4,
 } from '@vonhac/core'
+import { Check, GripVertical, Sparkles } from 'lucide-react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import {
   apply,
   assembleAll,
+  commit,
   getEditor,
   isAssemblyReady,
   setAssemblyPiece,
@@ -28,17 +34,17 @@ const TIME_SIGS: readonly { sig: ScoreTimeSig; tone: 'sky' | 'orange' | 'emerald
   { sig: '4/4', tone: 'emerald' },
 ]
 
+const KEY_SIGS: readonly { key: KeySig; badge: string; title: string }[] = [
+  { key: 'C', badge: 'C', title: 'Đô trưởng (không dấu hóa)' },
+  { key: 'G', badge: '1♯', title: 'Son trưởng (1 dấu thăng Fa♯)' },
+  { key: 'F', badge: '1♭', title: 'Pha trưởng (1 dấu giáng Si♭)' },
+  { key: 'D', badge: '2♯', title: 'Rê trưởng (2 dấu thăng Fa♯ Đô♯)' },
+]
+
 function GripDots() {
   return (
     <span className="jigsaw-grip" aria-hidden="true">
-      <svg width="8" height="12" viewBox="0 0 8 12" fill="currentColor" aria-hidden="true">
-        <circle cx="2" cy="2" r="1.2" />
-        <circle cx="6" cy="2" r="1.2" />
-        <circle cx="2" cy="6" r="1.2" />
-        <circle cx="6" cy="6" r="1.2" />
-        <circle cx="2" cy="10" r="1.2" />
-        <circle cx="6" cy="10" r="1.2" />
-      </svg>
+      <GripVertical size={12} strokeWidth={2.2} />
     </span>
   )
 }
@@ -46,15 +52,7 @@ function GripDots() {
 function DoneBadge() {
   return (
     <span className="jigsaw-done-badge" aria-hidden="true">
-      <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-        <path
-          d="M2.4 6.2L5 8.8L9.8 3.4"
-          stroke="#ffffff"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+      <Check size={11} strokeWidth={3} color="#ffffff" />
     </span>
   )
 }
@@ -79,9 +77,10 @@ function StaffSvg() {
 }
 
 function ClefSvg() {
+  // Genuine Bravura SMuFL G_CLEF (x: 0..671, y: -1098..658) scaled cleanly inside 34×42 with zero clip
   return (
-    <svg width="34" height="40" viewBox="0 0 34 40" aria-hidden="true" className="jigsaw-art-svg">
-      <path d={G_CLEF} fill="#dc2626" transform="translate(8 27) scale(0.029)" />
+    <svg width="34" height="42" viewBox="0 0 34 42" aria-hidden="true" className="jigsaw-art-svg">
+      <path d={G_CLEF} fill="#dc2626" transform="translate(9.75 25.8) scale(0.0216)" />
     </svg>
   )
 }
@@ -138,18 +137,7 @@ function EndBarSvg() {
 }
 
 function SparkleSvg() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-      <path
-        d="M10 2L11.8 7.5L17.5 9.2L11.8 11L10 16.5L8.2 11L2.5 9.2L8.2 7.5L10 2Z"
-        fill="#f59e0b"
-      />
-      <path
-        d="M15.8 2.5L16.5 4.5L18.5 5.2L16.5 5.9L15.8 7.9L15.1 5.9L13.1 5.2L15.1 4.5L15.8 2.5Z"
-        fill="#fbbf24"
-      />
-    </svg>
-  )
+  return <Sparkles size={15} strokeWidth={2.2} color="currentColor" aria-hidden="true" />
 }
 
 function playPickupClick() {
@@ -317,9 +305,9 @@ export function BuildTab() {
             <span className="jigsaw-tile-visual">
               <StaffSvg />
             </span>
-            <span className="jigsaw-tile-title">Khuông 5 dòng</span>
+            <span className="jigsaw-tile-title">Khuông nhạc</span>
             <span className="jigsaw-tile-sub">
-              {assembly.hasStaff ? '+ Thêm Câu mới' : 'Bắt đầu Câu 1'}
+              {assembly.hasStaff ? '+ Thêm Câu mới' : '5 dòng · Câu 1'}
             </span>
           </button>
 
@@ -355,7 +343,7 @@ export function BuildTab() {
         <span className="jigsaw-sec-label">SỐ CHỈ NHỊP</span>
         <div className="jigsaw-grid-3">
           {TIME_SIGS.map(({ sig, tone }) => {
-            const [num, den] = sig.split('/')
+            const [num] = sig.split('/')
             const active = assembly.hasTimeSig && score.timeSig === sig
             return (
               <button
@@ -379,11 +367,24 @@ export function BuildTab() {
                 }}
               >
                 {active && <DoneBadge />}
-                <span className="jigsaw-ts-nums" aria-hidden="true">
-                  <span>{num}</span>
-                  <span>{den}</span>
-                </span>
-                <span className="jigsaw-ts-caption">{sig}</span>
+                <svg
+                  className="jigsaw-ts-svg"
+                  width="32"
+                  height="42"
+                  viewBox="0 0 36 48"
+                  aria-hidden="true"
+                >
+                  <path
+                    d={num === '2' ? TIME_2 : num === '3' ? TIME_3 : TIME_4}
+                    fill="currentColor"
+                    transform={`translate(${num === '4' ? 9.5 : 10} 12.5) scale(0.036)`}
+                  />
+                  <path
+                    d={TIME_4}
+                    fill="currentColor"
+                    transform="translate(9.5 34.5) scale(0.036)"
+                  />
+                </svg>
               </button>
             )
           })}
@@ -443,6 +444,33 @@ export function BuildTab() {
             <span className="jigsaw-tile-title">Vạch kết thúc</span>
             <span className="jigsaw-tile-sub">Kết bài</span>
           </button>
+        </div>
+      </section>
+
+      {/* Row 4: Hóa biểu đầu khuông (proper scope: Staff Header!) */}
+      <section className="jigsaw-section" aria-label="Hóa biểu đầu khuông">
+        <span className="jigsaw-sec-label">HÓA BIỂU ĐẦU KHUÔNG</span>
+        <div className="jigsaw-key-row" role="radiogroup" aria-label="Chọn hóa biểu đầu khuông">
+          {KEY_SIGS.map((ks) => {
+            const active = score.key === ks.key
+            return (
+              <button
+                key={ks.key}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                title={ks.title}
+                className="jigsaw-key-pill"
+                data-active={active ? 'true' : undefined}
+                onClick={() => {
+                  commit(setKey(getEditor().score, ks.key))
+                  showToast(`Hóa biểu: ${ks.title}`, 1600)
+                }}
+              >
+                {ks.badge}
+              </button>
+            )
+          })}
         </div>
       </section>
 

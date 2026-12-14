@@ -36,39 +36,56 @@ export function NoteGlyph({
 }
 
 function NoteShape({ base, color }: { base: number; color: string }) {
-  const open = base >= 8
-  const head = (
-    <ellipse
-      cx={16}
-      cy={36}
-      rx={7.4}
-      ry={5.4}
-      transform="rotate(-22 16 36)"
-      fill={open ? 'none' : color}
-      stroke={color}
-      strokeWidth={open ? 3 : 0}
-    />
-  )
-  if (base >= 16) return head
-  const stem = <path d="M22.6 34V7" stroke={color} strokeWidth={2.6} strokeLinecap="round" />
+  // Authentic SMuFL / Bravura-inspired calligraphic engraving in a 40×48 box:
+  // - Whole note: horizontal broad oval with diagonal (+30°) calligraphic inner hollow
+  // - Half note: counter-clockwise (-22°) outer oval with steeper (-30°) inner hollow (thick shoulders, crisp ends)
+  // - Quarter / 8th / 16th: smooth -22° calligraphic head + crisp tangent stem + tapered S-curve filled flags
+  if (base >= 16) {
+    return (
+      <path
+        fill={color}
+        fillRule="evenodd"
+        d="M20 20.5c6.5 0 11.6 3.4 11.6 7.5s-5.1 7.5-11.6 7.5S8.4 32.1 8.4 28s5.1-7.5 11.6-7.5zm0 2c-2.6 0-4.3 2.3-3.5 5.5.8 3.2 3.1 5.5 5.8 5.5 2.6 0 4.3-2.3 3.5-5.5-.8-3.2-3.1-5.5-5.8-5.5z"
+      />
+    )
+  }
+
+  const head =
+    base >= 8 ? (
+      <g transform="translate(15.6 35.8) rotate(-22)">
+        <path
+          fill={color}
+          fillRule="evenodd"
+          d="M0-5.7c4.4 0 8 2.55 8 5.7s-3.6 5.7-8 5.7-8-2.55-8-5.7 3.6-5.7 8-5.7zm.2 2.4c-3.1.4-5.7 1.85-5.8 3.35-.1 1.45 2.3 2.4 5.4 2.05 3.1-.4 5.7-1.85 5.8-3.35.1-1.45-2.3-2.4-5.4-2.05z"
+        />
+      </g>
+    ) : (
+      <ellipse
+        cx={15.6}
+        cy={35.8}
+        rx={7.7}
+        ry={5.35}
+        transform="rotate(-22 15.6 35.8)"
+        fill={color}
+      />
+    )
+
+  const stem = <path d="M22.3 34.4V5.4" stroke={color} strokeWidth={2.35} strokeLinecap="round" />
+
+  // Calligraphic tapered filled S-curve flags (Bravura style, thick arch tapering to fine tip)
   const flag1 = (
     <path
-      d="M22.6 7c1 6 9 8 8.6 16"
-      fill="none"
-      stroke={color}
-      strokeWidth={2.6}
-      strokeLinecap="round"
+      fill={color}
+      d="M21.25 4.8c.65 4.2 4.7 6.1 8.05 9 3.1 2.75 3.65 6.6 1.55 10.25-.3.58-1.1.28-.9-.36 1.05-3.25.25-5.85-2.55-7.8-2.25-1.55-4.3-2.15-6.15-2.35z"
     />
   )
   const flag2 = (
     <path
-      d="M22.6 14c1 6 9 7 8.6 14"
-      fill="none"
-      stroke={color}
-      strokeWidth={2.6}
-      strokeLinecap="round"
+      fill={color}
+      d="M21.25 12.1c.65 3.95 4.55 5.65 7.75 8.4 2.85 2.45 3.35 5.95 1.4 9.25-.3.56-1.08.28-.88-.34 1-2.95.22-5.3-2.45-7.15-2.15-1.45-4.1-1.95-5.82-2.15z"
     />
   )
+
   return (
     <>
       {head}
@@ -79,43 +96,48 @@ function NoteShape({ base, color }: { base: number; color: string }) {
   )
 }
 
-const FS = 0.085
-
 function RestGlyph({ base, color }: { base: number; color: string }) {
   if (base >= 8) {
-    // half rest sits on a line, whole rest hangs under it
+    // Classical 2-line staff space cue: whole rest hangs cleanly BELOW upper line, half rest sits cleanly ON lower line
+    const isWhole = base >= 16
     return (
       <>
-        <path d="M8 24h24" stroke={color} strokeWidth={2} strokeLinecap="round" opacity={0.5} />
-        <rect x={12} y={base >= 16 ? 24 : 18} width={16} height={6} rx={1} fill={color} />
+        <path
+          d="M5.5 16.5h29"
+          stroke={color}
+          strokeWidth={isWhole ? 2.1 : 1.4}
+          strokeLinecap="round"
+          opacity={isWhole ? 0.78 : 0.34}
+        />
+        <path
+          d="M5.5 31.5h29"
+          stroke={color}
+          strokeWidth={isWhole ? 1.4 : 2.1}
+          strokeLinecap="round"
+          opacity={isWhole ? 0.34 : 0.78}
+        />
+        <rect x={11.5} y={isWhole ? 16.5 : 24.1} width={17} height={7.4} rx={1.2} fill={color} />
       </>
     )
   }
-  const d = base >= 4 ? REST_QUARTER : REST_EIGHTH
-  const w = base >= 4 ? 270 : 247
   if (base <= 1) {
+    // True single-stem calligraphic 16th rest (two curved bulbs sharing one slanted engraved stem)
     return (
-      <>
-        <path
-          d={d}
-          fill={color}
-          transform={`translate(${20 - (w * FS) / 2 + 2} 20) scale(${FS})`}
-        />
-        <path
-          d={d}
-          fill={color}
-          transform={`translate(${20 - (w * FS) / 2 - 1} 30) scale(${FS})`}
-        />
-      </>
+      <g fill={color}>
+        <circle cx={15.6} cy={13.5} r={3.25} />
+        <circle cx={12.8} cy={22.8} r={3.25} />
+        <path d="M16.1 16.3c3.3 0 6.2-1.45 8.6-4.2.62-.72 1.72-.12 1.42.82L18.7 40.2c-.32 1.02-1.62 1.22-2.34.72-.6-.42-.72-1.12-.5-1.92l4.15-14.1c-2.05 1.22-4.48 1.82-6.92 1.52-1-.12-1.22-1.42-.22-1.72 3.05-.82 5.6-2.12 7.72-4.25l1.62-5.45c-1.82 1.22-3.95 1.82-6.11 1.3z" />
+      </g>
     )
   }
-  return (
-    <path
-      d={d}
-      fill={color}
-      transform={`translate(${20 - (w * FS) / 2} ${base >= 4 ? 13 : 24}) scale(${FS})`}
-    />
-  )
+  if (base >= 4) {
+    // Genuine Bravura SMuFL quarter rest (y: -373..375, x: 1..270) scaled cleanly inside 40×48
+    const s = 0.048
+    return <path d={REST_QUARTER} fill={color} transform={`translate(13.5 24) scale(${s})`} />
+  }
+  // Genuine Bravura SMuFL eighth rest (y: -174..251, x: 0..247) optically centered inside 40×48
+  const s = 0.072
+  return <path d={REST_EIGHTH} fill={color} transform={`translate(11.1 21.2) scale(${s})`} />
 }
 
 const NOTE_NAMES: Record<number, string> = {

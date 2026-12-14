@@ -10,7 +10,6 @@
   width: 100%;
   display: block;
   box-sizing: border-box;
-  --hh-scroll-p: 0;
 }
 
 .hh-svg-inline {
@@ -61,11 +60,9 @@
   gap: 8px;
   padding: 9px 6px;
   border-radius: 999px;
-  background: rgba(255, 254, 249, 0.88);
-  border: 1.5px solid rgba(226, 202, 156, 0.94);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.96),
-    0 10px 24px -12px rgba(48, 32, 12, 0.34);
+  background: rgba(255, 255, 255, 0.92);
+  border: 1.5px solid var(--studio-border, #dce7f3);
+  box-shadow: var(--shadow-md, 0 10px 24px -12px rgba(15, 23, 42, 0.16));
   backdrop-filter: blur(8px);
 }
 
@@ -195,29 +192,67 @@
   align-items: center;
   padding: clamp(16px, 2.6vh, 30px) clamp(20px, 4.4vw, 68px);
   box-sizing: border-box;
-  scroll-snap-align: start;
-  scroll-snap-stop: always;
   overflow: hidden;
-  --hh-sec-p: 0;
 }
 
-@media (max-height: 640px), (max-width: 1023px), (pointer: coarse) {
-  .hh-section {
-    scroll-snap-stop: normal;
-  }
-}
-
-/* Seamless illustrated storybook gradient transitions across Sections 1 -> 2 -> 3 */
+/* Seamless Lingora × WonderLearn luminous transitions across Sections 1 -> 2 -> 3 */
 .hh-sec-hero {
-  background: linear-gradient(180deg, #cdeeff 0%, #e5f7ff 38%, #fff8e6 76%, #f5f8e5 100%);
+  background: linear-gradient(180deg, #5cc6ff 0%, #bae6fd 48%, #e0f7ff 100%);
+  padding-bottom: clamp(46px, 6.2vh, 70px);
 }
 
 .hh-sec-compose {
-  background: linear-gradient(180deg, #f5f8e5 0%, #fffaf0 30%, #fff6e2 68%, #f4f2fb 100%);
+  background: linear-gradient(180deg, #ffffff 0%, #f6fbff 55%, #eef7ff 100%);
+  padding-bottom: clamp(46px, 6.2vh, 70px);
 }
 
 .hh-sec-portals {
-  background: linear-gradient(180deg, #f4f2fb 0%, #eee8ff 34%, #fceee2 72%, #f8e9d2 100%);
+  background: linear-gradient(180deg, #eef6ff 0%, #f4f2ff 56%, #f8fbff 100%);
+}
+
+/* Full-bleed Pixar Storybook Panorama for Section 1 Hero + airy left-sky contrast veil */
+.hh-hero-panorama {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: var(--z-backdrop, 0);
+  background: var(--art-v10-home-hero, var(--art-v9-meadow)) right bottom / cover no-repeat;
+  contain: strict;
+  transform: translateZ(0);
+}
+
+.hh-hero-panorama::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    95deg,
+    rgba(240, 249, 255, 0.72) 0%,
+    rgba(240, 249, 255, 0.44) 44%,
+    rgba(240, 249, 255, 0.08) 68%,
+    transparent 85%
+  );
+}
+
+/* Organic Curved Wave Dividers between Storybook Sections */
+.hh-wave-divider {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  width: 100%;
+  height: clamp(32px, 4.4vh, 52px);
+  display: block;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.hh-wave-to-white path {
+  fill: #ffffff;
+}
+
+.hh-wave-to-sky path {
+  fill: #eef6ff;
 }
 
 /* Softly feathered watercolour horizons (static GPU-composited, zero scroll repaints!) */
@@ -232,37 +267,21 @@
   transform: translateZ(0);
 }
 
-.hh-hero-horizon {
-  height: 58%;
-  background: var(--art-v9-meadow, var(--art-backdrop)) center bottom / cover no-repeat;
-  -webkit-mask-image: linear-gradient(
-    to top,
-    rgba(0, 0, 0, 0.72) 0%,
-    rgba(0, 0, 0, 0.35) 55%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to top,
-    rgba(0, 0, 0, 0.72) 0%,
-    rgba(0, 0, 0, 0.35) 55%,
-    transparent 100%
-  );
-}
-
 .hh-portals-horizon {
-  height: 64%;
+  height: 54%;
+  opacity: 0.42;
   background:
     var(--art-v9-festival-stage, var(--art-backdrop-dusk)) center bottom / cover no-repeat;
   -webkit-mask-image: linear-gradient(
     to top,
-    rgba(0, 0, 0, 0.8) 0%,
-    rgba(0, 0, 0, 0.44) 55%,
+    rgba(0, 0, 0, 0.65) 0%,
+    rgba(0, 0, 0, 0.25) 55%,
     transparent 100%
   );
   mask-image: linear-gradient(
     to top,
-    rgba(0, 0, 0, 0.8) 0%,
-    rgba(0, 0, 0, 0.44) 55%,
+    rgba(0, 0, 0, 0.65) 0%,
+    rgba(0, 0, 0, 0.25) 55%,
     transparent 100%
   );
 }
@@ -459,7 +478,6 @@
 }
 
 /* ---------- PRONOUNCED STAGGERED SPRING ENTRANCES (always opacity: 1 — never invisible!) ---------- */
-.hh-reveal,
 .hh-stagger {
   opacity: 1;
   transform: translate3d(0, 14px, 0) scale(0.985);
@@ -467,7 +485,6 @@
   will-change: transform;
 }
 
-.hh-reveal-delay,
 .hh-stagger-1 {
   transition-delay: 80ms;
 }
@@ -488,9 +505,7 @@
   transition-delay: 280ms;
 }
 
-.hh-section[data-visible="true"] .hh-reveal,
 .hh-section[data-visible="true"] .hh-stagger,
-.hh-section[data-active="true"] .hh-reveal,
 .hh-section[data-active="true"] .hh-stagger {
   opacity: 1;
   transform: translate3d(0, 0, 0) scale(1);
@@ -523,16 +538,10 @@
   overflow: hidden;
 }
 
-/* Dedicated GPU parallax wrapper driven directly by --hh-sec-p (zero conflict with child idle float!) */
+/* Static decorative positioning anchor (zero per-frame scroll reflow or extra GPU layers) */
 .hh-px {
   position: absolute;
   display: block;
-  transform: translate3d(
-    calc(var(--hh-sec-p, 0) * var(--px-x, 0px)),
-    calc(var(--hh-sec-p, 0) * var(--px-y, -50px)),
-    0
-  );
-  will-change: transform;
 }
 
 .hh-cloud-pos-1 {
@@ -646,7 +655,49 @@
 }
 
 .hh-hero-inner {
-  gap: clamp(12px, 2vh, 20px);
+  gap: clamp(12px, 2vh, 18px);
+}
+
+/* Desktop left-balanced golden composition letting Pixar treehouse & students shine on right half! */
+@media (min-width: 1220px) {
+  .hh-hero-inner {
+    max-width: 790px;
+    margin-left: clamp(24px, 3.6vw, 72px);
+    margin-right: auto;
+    align-items: flex-start;
+  }
+  .hh-hero-top-strip {
+    justify-content: flex-start;
+  }
+  .hh-hero-brand {
+    justify-content: flex-start;
+  }
+  .hh-hero-actions {
+    justify-content: flex-start;
+  }
+}
+
+@media (min-width: 1220px) and (max-width: 1480px) {
+  .hh-hero-inner {
+    max-width: 750px;
+    margin-left: 24px;
+    gap: 10px;
+  }
+  .hh-logo-stage {
+    width: 128px;
+    height: 128px;
+  }
+  .hh-logo-medallion {
+    width: 112px;
+    height: 112px;
+  }
+  .hh-sunburst-svg {
+    width: 162px;
+    height: 162px;
+  }
+  .hh-sunburst-wrap {
+    inset: -17px;
+  }
 }
 
 /* Top ribbon + quick sound toggle */
@@ -868,17 +919,20 @@
 
 .hh-title {
   margin: 0;
-  font: 800 clamp(2rem, 3.8vw, 3rem) / 1.08 var(--font-display);
-  color: #5c1f19;
-  letter-spacing: -0.02em;
-  text-shadow: 0 3px 0 rgba(255, 255, 255, 0.9);
+  font: 800 clamp(2rem, 3.7vw, 2.95rem) / 1.08 var(--font-display);
+  color: #0f2942;
+  letter-spacing: -0.022em;
+  text-shadow:
+    0 2px 0 rgba(255, 255, 255, 0.94),
+    0 8px 24px rgba(255, 255, 255, 0.72);
 }
 
 .hh-tagline {
   margin: 0;
-  max-width: 54ch;
-  font: 600 clamp(0.94rem, 1.2vw, 1.08rem) / 1.48 var(--font-body);
-  color: #524236;
+  max-width: 52ch;
+  font: 600 clamp(0.94rem, 1.15vw, 1.05rem) / 1.48 var(--font-body);
+  color: #1e3a5f;
+  text-shadow: 0 1px 10px rgba(255, 255, 255, 0.85);
 }
 
 /* ---------- INTERACTIVE LIVING CHARACTER & NOTE-PET STAGE ---------- */
@@ -887,16 +941,13 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
-  padding: clamp(14px, 2vh, 20px) clamp(14px, 2.2vw, 24px);
-  border-radius: 28px;
-  background: rgba(255, 254, 249, 0.92);
-  border: 2px solid #ecd19a;
-  box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.98),
-    0 6px 0 #dfc080,
-    0 22px 40px -18px rgba(64, 40, 10, 0.28);
-  backdrop-filter: blur(8px);
+  gap: 12px;
+  padding: clamp(12px, 1.8vh, 18px) clamp(12px, 1.8vw, 20px);
+  border-radius: var(--radius-2xl, 24px);
+  background: rgba(255, 255, 255, 0.9);
+  border: 1.5px solid rgba(255, 255, 255, 0.96);
+  box-shadow: var(--shadow-card-luminous, 0 18px 40px -18px rgba(15, 23, 42, 0.16));
+  backdrop-filter: blur(10px);
   box-sizing: border-box;
 }
 
@@ -932,30 +983,33 @@
   color: #2b221c;
 }
 
-/* Cast Row: 5 real circular sticker avatars + 3 Rainbow Note Pets */
+/* Cast Row: All 8 actors (3 Rainbow Note Pets + 5 Classroom Characters) on ONE symmetric horizontal row */
 .hh-cast-row {
   width: 100%;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: flex-end;
-  justify-content: center;
-  gap: clamp(8px, 1.4vw, 18px);
-  padding: 8px 4px 2px;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 6px 2px 2px;
+  box-sizing: border-box;
 }
 
 .hh-actor-btn {
   --actor-accent: #f59e0b;
   position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 6px 6px 4px;
+  gap: 5px;
+  padding: 4px 2px 2px;
   border: 0;
-  border-radius: 20px;
+  border-radius: 18px;
   background: transparent;
   cursor: pointer;
-  color: #3f3126;
+  color: #1e293b;
   transition: transform 220ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
   will-change: transform;
 }
@@ -1000,24 +1054,24 @@
   position: relative;
   display: grid;
   place-items: center;
-  padding: 4px;
+  padding: 3px;
   border-radius: 50%;
   background: #ffffff;
-  border: 3px solid var(--actor-accent);
+  border: 2.5px solid var(--actor-accent);
   box-shadow:
-    0 5px 0 rgba(130, 92, 32, 0.2),
-    0 10px 20px -10px rgba(43, 34, 28, 0.38);
+    0 4px 0 rgba(15, 23, 42, 0.08),
+    0 8px 18px -10px rgba(15, 23, 42, 0.28);
   overflow: hidden;
   animation: hh-gentle-sway 4.4s ease-in-out infinite;
 }
 
 .hh-char-teacher .hh-char-sticker {
-  padding: 5px;
-  border-width: 3.5px;
+  padding: 4px;
+  border-width: 3px;
   box-shadow:
-    0 0 0 4px rgba(14, 165, 233, 0.2),
-    0 6px 0 rgba(14, 116, 144, 0.28),
-    0 14px 24px -10px rgba(14, 116, 144, 0.42);
+    0 0 0 4px rgba(14, 165, 233, 0.18),
+    0 5px 0 rgba(14, 116, 144, 0.2),
+    0 12px 22px -10px rgba(14, 116, 144, 0.34);
 }
 
 .hh-char-actor:nth-child(even) .hh-char-sticker {
@@ -1026,17 +1080,30 @@
 
 .hh-char-img {
   display: block;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
   object-fit: cover;
 }
 
+.hh-char-teacher .hh-char-img {
+  width: 70px;
+  height: 70px;
+}
+
+.hh-pet-svg {
+  width: 56px;
+  height: 60px;
+  display: block;
+}
+
 .hh-actor-tag {
-  padding: 2px 9px;
+  padding: 2px 7px;
   border-radius: 999px;
-  background: rgba(255, 250, 238, 0.96);
-  border: 1.5px solid #ebd3a2;
-  font: 800 0.74rem / 1.25 var(--font-display);
-  color: #4a3728;
+  background: var(--studio-surface-subtle, #f6faff);
+  border: 1.5px solid var(--studio-border, #dce7f3);
+  font: 800 0.7rem / 1.25 var(--font-display);
+  color: #1e293b;
   white-space: nowrap;
 }
 
@@ -1277,11 +1344,11 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 12px 14px;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.92);
-  border: 2px solid #efe0c2;
-  box-shadow: 0 4px 0 #e7d3ad;
+  padding: 13px 15px;
+  border-radius: var(--radius-xl, 20px);
+  background: var(--studio-surface, #ffffff);
+  border: 1.5px solid var(--studio-border, #dce7f3);
+  box-shadow: var(--shadow-sm, 0 8px 20px -14px rgba(15, 23, 42, 0.14));
 }
 
 .hh-step-num {
@@ -1328,13 +1395,10 @@
 .hh-staff-card {
   width: 100%;
   padding: 18px 18px 16px;
-  border-radius: 28px;
-  background: linear-gradient(180deg, #ffffff 0%, #fffaf0 100%);
-  border: 2.5px solid #e7cfa0;
-  box-shadow:
-    inset 0 2px 0 #ffffff,
-    0 6px 0 #dcc08b,
-    0 22px 42px -18px rgba(84, 52, 16, 0.28);
+  border-radius: var(--radius-2xl, 24px);
+  background: var(--studio-surface, #ffffff);
+  border: 1.5px solid var(--studio-border, #dce7f3);
+  box-shadow: var(--shadow-card-luminous, 0 18px 40px -18px rgba(15, 23, 42, 0.14));
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1351,7 +1415,7 @@
 
 .hh-staff-card-title {
   font: 800 0.98rem / 1.3 var(--font-display);
-  color: #451a03;
+  color: #0f2942;
 }
 
 .hh-scale-btn {
@@ -1379,9 +1443,9 @@
 
 .hh-mini-staff-wrap {
   width: 100%;
-  border-radius: 20px;
-  background: #fffefb;
-  border: 1.5px solid #efe0c2;
+  border-radius: var(--radius-lg, 16px);
+  background: var(--studio-surface-subtle, #f6faff);
+  border: 1.5px solid var(--studio-border, #dce7f3);
   padding: 6px 8px;
   box-sizing: border-box;
 }
@@ -1414,10 +1478,10 @@
   align-items: center;
   gap: 8px;
   padding: 9px 14px;
-  border-radius: 16px;
-  background: #fef9e7;
-  border: 1.5px solid #f0d799;
-  color: #5c3a04;
+  border-radius: 14px;
+  background: var(--tint-sky, #ebf6ff);
+  border: 1.5px solid var(--tint-sky-border, #bae0fd);
+  color: #0c4a6e;
   font: 700 0.88rem / 1.35 var(--font-body);
 }
 
@@ -1468,25 +1532,25 @@
   align-items: stretch;
   justify-content: space-between;
   padding: 18px 18px 20px;
-  border-radius: 26px;
-  background: rgba(255, 254, 251, 0.96);
-  border: 2.5px solid var(--card-border);
-  box-shadow:
-    inset 0 2px 0 #ffffff,
-    0 6px 0 var(--card-lip),
-    0 22px 36px -16px rgba(40, 32, 16, 0.34);
-  color: var(--ink, #2b221c);
+  border-radius: var(--radius-2xl, 24px);
+  background: var(--studio-surface, #ffffff);
+  border: 1.5px solid var(--studio-border, #dce7f3);
+  box-shadow: var(--shadow-card-luminous, 0 18px 36px -18px rgba(15, 23, 42, 0.16));
+  color: var(--ink, #172033);
   text-align: left;
   text-decoration: none;
   cursor: pointer;
   overflow: hidden;
   box-sizing: border-box;
-  transition: transform 220ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
+  transition:
+    transform 220ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1)),
+    box-shadow 220ms ease-out;
   will-change: transform;
 }
 
 .hh-card:hover {
-  transform: translateY(-7px) scale(1.018);
+  transform: translateY(-6px);
+  box-shadow: 0 24px 44px -18px rgba(15, 23, 42, 0.22);
 }
 
 .hh-card:active {
@@ -1541,17 +1605,54 @@
 .hh-card-stage {
   position: relative;
   width: 100%;
-  height: 124px;
+  height: 126px;
   margin-top: 4px;
-  border-radius: 18px;
+  border-radius: 16px;
   background: var(--card-stage-bg);
-  border: 1.5px solid rgba(255, 255, 255, 0.9);
-  box-shadow: inset 0 2px 8px rgba(120, 82, 34, 0.08);
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  box-shadow: inset 0 2px 8px rgba(15, 23, 42, 0.05);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
   transition: transform 240ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+
+/* Twin Pixar storybook cover fan inside Card 2 ("Thư viện bài nhạc") */
+.hh-lib-cover-fan {
+  position: relative;
+  width: 196px;
+  height: 104px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hh-lib-fan-img {
+  position: absolute;
+  width: 126px;
+  height: 80px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 8px 18px -8px rgba(15, 23, 42, 0.36);
+  transition: transform 240ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+
+.hh-lib-fan-back {
+  transform: translate(-24px, -4px) rotate(-7deg);
+}
+
+.hh-lib-fan-front {
+  transform: translate(22px, 5px) rotate(5deg);
+}
+
+.hh-card-library:hover .hh-lib-fan-back {
+  transform: translate(-30px, -7px) rotate(-10deg);
+}
+
+.hh-card-library:hover .hh-lib-fan-front {
+  transform: translate(28px, 3px) rotate(7deg) scale(1.04);
 }
 
 .hh-card:hover .hh-card-stage {
@@ -1704,13 +1805,11 @@
   gap: 8px;
   padding: 8px 20px;
   border-radius: 999px;
-  background: rgba(255, 254, 250, 0.96);
-  border: 1.5px solid #dfd0b2;
-  color: #4f3e30;
+  background: var(--studio-surface, #ffffff);
+  border: 1.5px solid var(--studio-border, #dce7f3);
+  color: #334155;
   font: 700 0.88rem / 1.35 var(--font-body);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    0 6px 16px -10px rgba(60, 42, 16, 0.25);
+  box-shadow: var(--shadow-sm, 0 6px 16px -10px rgba(15, 23, 42, 0.14));
   text-align: center;
 }
 
@@ -1956,6 +2055,8 @@
 [data-theme="minimal"] .hh-wc-corner,
 [data-contrast="high"] .hh-horizon,
 [data-contrast="high"] .hh-sec2-ribbons,
+[data-contrast="high"] .hh-hero-panorama,
+[data-contrast="high"] .hh-wave-divider,
 [data-contrast="high"] .hh-wc-sticker,
 [data-contrast="high"] .hh-wc-corner,
 [data-contrast="high"] .hh-twinkle-star {
@@ -2035,7 +2136,6 @@
   .hh-pet-eyes,
   .hh-pet-arm-l,
   .hh-pet-arm-r,
-  .hh-prompt-bob,
   .hh-scroll-prompt,
   .hh-scroll-prompt-top,
   .hh-scroll-arrow-down,
@@ -2047,10 +2147,6 @@
   .hh-actor-btn[data-jumping="true"] .hh-burst-fx {
     animation: none;
   }
-  .hh-px {
-    transform: none;
-  }
-  .hh-reveal,
   .hh-stagger,
   .hh-staff-note-enter {
     opacity: 1;
@@ -2104,6 +2200,11 @@
 }
 
 @media (max-width: 720px) {
+  .hh-cast-row {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 10px;
+  }
   .hh-wc-corner,
   .hh-twinkle-star {
     display: none;

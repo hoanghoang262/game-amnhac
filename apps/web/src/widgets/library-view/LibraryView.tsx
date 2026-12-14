@@ -7,6 +7,7 @@ import {
   noteColor,
   soundingMidi,
 } from '@vonhac/core'
+import { Play, Sparkles, Square } from 'lucide-react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { byNewest, peekScore, useEditor, useLibrary } from '@/entities/score'
 import {
@@ -190,121 +191,59 @@ function hasAuditionableContent(score: Score | null): boolean {
   return score.rhythm.some((r) => r.bars.some((b) => b.some((h) => !h.rest)))
 }
 
-/** Crisp decorative beamed musical note SVG for the storybook hero banner (zero OS emoji). */
-function HeroNoteSvg({
-  color,
-  size = 24,
-  variant = 'beamed',
-}: {
-  color: string
-  size?: number
-  variant?: 'beamed' | 'eighth'
-}) {
-  return (
-    <svg viewBox="0 0 28 28" width={size} height={size} aria-hidden="true" focusable="false">
-      {variant === 'eighth' ? (
-        <g fill={color}>
-          <path d="M13 5 L13 19.5" stroke={color} strokeWidth="2.8" strokeLinecap="round" />
-          <path d="M13 5 C18 6.5 22 9.5 20.5 14.2 C19.4 11.4 16.5 9.8 13 9.4 Z" />
-          <ellipse cx="10.2" cy="20.4" rx="4.4" ry="3.3" transform="rotate(-18 10.2 20.4)" />
-        </g>
-      ) : (
-        <g fill={color}>
-          <path
-            d="M10 19.5 L10 7.5 L22 5.2 L22 17"
-            fill="none"
-            stroke={color}
-            strokeWidth="2.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path d="M9.5 7.2 L22.5 4.8 L22.5 8.8 L9.5 11.2 Z" />
-          <ellipse cx="7.6" cy="20.4" rx="4" ry="3" transform="rotate(-18 7.6 20.4)" />
-          <ellipse cx="19.6" cy="18.1" rx="4" ry="3" transform="rotate(-18 19.6 18.1)" />
-        </g>
-      )}
-    </svg>
-  )
+const COVER_POOL = [
+  ART.v10Covers.meadow,
+  ART.v10Covers.festival,
+  ART.v10Covers.ocean,
+  ART.v10Covers.stars,
+] as const
+
+const EXAMPLE_COVERS: Record<string, string> = {
+  // Row 1: all 4 distinct Pixar covers (meadow · festival · ocean · stars)
+  'hot-cross-buns': ART.v10Covers.meadow,
+  'mary-lamb': ART.v10Covers.festival,
+  'frere-jacques': ART.v10Covers.ocean,
+  'ah-vous-dirai-je': ART.v10Covers.stars,
+  // Row 2: shifted cleanly for zero horizontal or vertical duplicates
+  'ode-to-joy': ART.v10Covers.stars,
+  'tiet-tau-1': ART.v10Covers.meadow,
+  'tiet-tau-2': ART.v10Covers.festival,
+  'tiet-tau-3': ART.v10Covers.ocean,
+  // Row 3: distinct from Row 2 above
+  'tiet-tau-4': ART.v10Covers.meadow,
+  'mua-lan-le-hoi': ART.v10Covers.festival,
 }
 
-/** Clean 4-point sparkle badge SVG (zero OS emoji). */
-function SparkleSvg({ color = '#f59e0b', size = 15 }: { color?: string; size?: number }) {
-  return (
-    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" focusable="false">
-      <path
-        d="M12 1.8 C13.2 7.8 16.2 10.8 22.2 12 C16.2 13.2 13.2 16.2 12 22.2 C10.8 16.2 7.8 13.2 1.8 12 C7.8 10.8 10.8 7.8 12 1.8 Z"
-        fill={color}
-      />
-    </svg>
-  )
+/** Pick a cohesive Pixar-storybook songbook cover with zero adjacent duplicates across gallery rows. */
+function pickCoverArt(title: string, score: Score | null, idx: number, exampleId?: string): string {
+  if (exampleId && EXAMPLE_COVERS[exampleId]) {
+    return EXAMPLE_COVERS[exampleId]
+  }
+  const t = title.toLowerCase()
+  if (/biển|sông|mưa|thuyền|cá|nước|sóng|dòng|suối/.test(t)) {
+    return ART.v10Covers.ocean
+  }
+  if (/sao|đêm|trăng|ru|bầu trời|lấp lánh/.test(t)) {
+    return ART.v10Covers.stars
+  }
+  if (/trống|lễ hội|hành khúc|múa lân|rước đèn|vui xuân|tết/.test(t)) {
+    return ART.v10Covers.festival
+  }
+  if (/chim|hoa|nắng|bánh|đồng cỏ|vườn/.test(t)) {
+    return ART.v10Covers.meadow
+  }
+  if (score !== null && isRhythmOnly(score)) {
+    return idx % 2 === 0 ? ART.v10Covers.festival : ART.v10Covers.ocean
+  }
+  return COVER_POOL[idx % COVER_POOL.length] ?? ART.v10Covers.meadow
 }
 
-/** Subtle decorative treble clef watermark for melody cards. */
-function TrebleWatermarkSvg({ color }: { color: string }) {
-  return (
-    <svg
-      className="lv-watermark lv-watermark-clef"
-      viewBox="0 0 48 80"
-      width={36}
-      height={60}
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path
-        d="M27 72 C20 75 14 70 15 64 C16 59 22 58 24 62 C25 65 22 68 19 67 M24 68 L27 14 C27 7 21 5 18 10 C15 16 20 24 27 30 C35 37 38 46 33 54 C28 61 15 60 12 51 C9 42 17 33 27 31 C33 30 37 35 35 41 C33 46 27 48 23 45 C20 42 21 37 25 36"
-        fill="none"
-        stroke={color}
-        strokeWidth="3.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
-/** Subtle decorative classroom drum watermark for rhythm cards. */
-function DrumWatermarkSvg({ color }: { color: string }) {
-  return (
-    <svg
-      className="lv-watermark lv-watermark-drum"
-      viewBox="0 0 64 56"
-      width={46}
-      height={40}
-      aria-hidden="true"
-      focusable="false"
-    >
-      <line x1="12" y1="8" x2="34" y2="20" stroke={color} strokeWidth="3.2" strokeLinecap="round" />
-      <circle cx="35" cy="20.5" r="3.4" fill={color} />
-      <line x1="52" y1="8" x2="30" y2="20" stroke={color} strokeWidth="3.2" strokeLinecap="round" />
-      <circle cx="29" cy="20.5" r="3.4" fill={color} />
-      <ellipse cx="32" cy="25" rx="20" ry="7" fill="none" stroke={color} strokeWidth="3" />
-      <path
-        d="M12 25 V42 C12 47 21 50 32 50 C43 50 52 47 52 42 V25"
-        fill="none"
-        stroke={color}
-        strokeWidth="3"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M16 30 L24 46 L32 32 L40 46 L48 30"
-        fill="none"
-        stroke={color}
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
-/** Vector play / stop + animated equalizer bars for the 1-click audition button. */
+/** Crisp Lucide play / stop + animated equalizer bars for the 1-click audition pill. */
 function AuditionGlyph({ playing }: { playing: boolean }) {
   if (playing) {
     return (
       <span className="lv-audition-glyph" aria-hidden="true">
-        <svg viewBox="0 0 12 12" width={10} height={10} aria-hidden="true" focusable="false">
-          <rect x="2" y="2" width="8" height="8" rx="1.8" fill="currentColor" />
-        </svg>
+        <Square size={9} fill="currentColor" strokeWidth={0} />
         <span className="lv-wave-bars">
           <span className="lv-wave-bar lv-wave-bar-1" />
           <span className="lv-wave-bar lv-wave-bar-2" />
@@ -314,16 +253,13 @@ function AuditionGlyph({ playing }: { playing: boolean }) {
     )
   }
   return (
-    <svg
+    <Play
+      size={11}
+      fill="currentColor"
+      strokeWidth={0}
       className="lv-play-tri"
-      viewBox="0 0 14 14"
-      width={11}
-      height={11}
       aria-hidden="true"
-      focusable="false"
-    >
-      <path d="M3 2.1 L12 7 L3 11.9 Z" fill="currentColor" />
-    </svg>
+    />
   )
 }
 
@@ -684,132 +620,26 @@ export function LibraryView({ onOpened }: LibraryViewProps) {
 
   return (
     <div className="lv-stage">
-      {/* Unobtrusive illustrated watercolour music-garden atmosphere (static/GPU-only, 100% offline) */}
-      <div className="lv-ambient-bg" aria-hidden="true">
-        <div className="lv-ambient-glow" />
-        <svg
-          className="lv-ambient-waves"
-          viewBox="0 0 1440 300"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-          focusable="false"
-        >
-          <path
-            d="M-30 96 C 220 26, 480 154, 760 88 C 1020 28, 1240 124, 1470 58"
-            fill="none"
-            stroke="#f59e0b"
-            strokeWidth="2.2"
-            strokeDasharray="6 9"
-            strokeLinecap="round"
-            opacity="0.34"
-          />
-          <path
-            d="M-30 118 C 220 48, 480 176, 760 110 C 1020 50, 1240 146, 1470 80"
-            fill="none"
-            stroke="#0ea5e9"
-            strokeWidth="1.9"
-            strokeDasharray="5 10"
-            strokeLinecap="round"
-            opacity="0.28"
-          />
-          <path
-            d="M-30 140 C 220 70, 480 198, 760 132 C 1020 72, 1240 168, 1470 102"
-            fill="none"
-            stroke="#10b981"
-            strokeWidth="1.7"
-            strokeDasharray="4 11"
-            strokeLinecap="round"
-            opacity="0.24"
-          />
-        </svg>
-
-        <img
-          src={ART.corners.tl}
-          alt=""
-          className="lv-ambient-corner lv-ambient-corner-tl"
-          draggable={false}
-        />
-        <img
-          src={ART.corners.tr}
-          alt=""
-          className="lv-ambient-corner lv-ambient-corner-tr"
-          draggable={false}
-        />
-        <img
-          src={ART.corners.bl}
-          alt=""
-          className="lv-ambient-corner lv-ambient-corner-bl"
-          draggable={false}
-        />
-        <img
-          src={ART.corners.br}
-          alt=""
-          className="lv-ambient-corner lv-ambient-corner-br"
-          draggable={false}
-        />
-
-        <img
-          src={ART.stickers.rainbow}
-          alt=""
-          className="lv-ambient-sticker lv-ambient-rainbow"
-          draggable={false}
-        />
-        <img
-          src={ART.stickers.sun}
-          alt=""
-          className="lv-ambient-sticker lv-ambient-sun"
-          draggable={false}
-        />
-        <img
-          src={ART.stickers.butterfly}
-          alt=""
-          className="lv-ambient-sticker lv-ambient-butterfly"
-          draggable={false}
-        />
-        <img
-          src={ART.stickers.bird}
-          alt=""
-          className="lv-ambient-sticker lv-ambient-bird"
-          draggable={false}
-        />
-        <img
-          src={ART.stickers.note}
-          alt=""
-          className="lv-ambient-sticker lv-ambient-notes"
-          draggable={false}
-        />
-      </div>
-
       <div className="lv-inner">
         <header className="lv-hero">
-          <div className="lv-hero-decor" aria-hidden="true">
-            <span className="lv-hero-float lv-hero-float-1">
-              <HeroNoteSvg color="#f59e0b" size={26} variant="beamed" />
-            </span>
-            <span className="lv-hero-float lv-hero-float-2">
-              <HeroNoteSvg color="#0ea5e9" size={22} variant="eighth" />
-            </span>
-            <span className="lv-hero-float lv-hero-float-3">
-              <SparkleSvg color="#10b981" size={18} />
-            </span>
-            <span className="lv-hero-float lv-hero-float-4">
-              <SparkleSvg color="#f97316" size={14} />
-            </span>
-          </div>
-
           <div className="lv-hero-brand">
+            <img
+              className="lv-mascot-3d"
+              src={ART.v10MascotNote}
+              alt=""
+              width={78}
+              height={78}
+              draggable={false}
+            />
             <div className="lv-logo-frame">
-              <img className="lv-logo-img" src={logo128} alt="" width={52} height={52} />
+              <img className="lv-logo-img" src={logo128} alt="" width={46} height={46} />
             </div>
             <div className="lv-hero-copy">
               <div className="lv-title-row">
                 <h1 className="lv-title">Thư viện Vở Nhạc</h1>
-                <span className="lv-title-note" aria-hidden="true">
-                  <HeroNoteSvg color="#ea580c" size={24} variant="beamed" />
-                </span>
               </div>
               <p className="lv-school-pill">
-                <SparkleSvg color="#d97706" size={14} />
+                <Sparkles size={13} strokeWidth={2.3} color="#0284c7" aria-hidden="true" />
                 <span>Trường Tiểu học Lê Chân · Giáo viên: Nguyễn Thị Thúy</span>
               </p>
             </div>
@@ -941,7 +771,7 @@ export function LibraryView({ onOpened }: LibraryViewProps) {
                   const isPlaying = playingKey === auditionKey
                   const canAudition = hasAuditionableContent(score)
                   const rhythmOnly = score !== null && isRhythmOnly(score)
-                  const wmColor = TINT_CONTOUR[tint].watermark
+                  const coverSrc = pickCoverArt(title, score, idx)
 
                   return (
                     <article
@@ -963,21 +793,26 @@ export function LibraryView({ onOpened }: LibraryViewProps) {
                             onOpened?.()
                           }}
                         >
-                          <div className="lv-preview">
-                            {rhythmOnly ? (
-                              <DrumWatermarkSvg color={wmColor} />
-                            ) : (
-                              <TrebleWatermarkSvg color={wmColor} />
-                            )}
-                            <MelodyContour score={score} tint={tint} playing={isPlaying} />
-                            {isOpen && <span className="lv-badge lv-open-badge">Đang mở</span>}
-                            {!isOpen && rhythmOnly && (
-                              <span className="lv-badge lv-rhythm-badge">Tiết tấu</span>
-                            )}
+                          <div className="lv-cover-wrap">
+                            <div className="lv-cover-stage">
+                              <img
+                                src={coverSrc}
+                                alt=""
+                                className="lv-cover-img"
+                                draggable={false}
+                              />
+                              {isOpen && <span className="lv-badge lv-open-badge">Đang mở</span>}
+                              {!isOpen && rhythmOnly && (
+                                <span className="lv-badge lv-rhythm-badge">Tiết tấu</span>
+                              )}
+                            </div>
                           </div>
 
                           <div className="lv-card-body">
                             <span className="lv-card-title lib-title">{title}</span>
+                            <div className="lv-contour-pill">
+                              <MelodyContour score={score} tint={tint} playing={isPlaying} />
+                            </div>
                             <div className="lv-meta-row">
                               {score ? (
                                 <>
@@ -1162,13 +997,13 @@ export function LibraryView({ onOpened }: LibraryViewProps) {
                   >
                     <span className="lv-add-art" aria-hidden="true">
                       <span className="lv-add-sparkle lv-add-sparkle-1">
-                        <HeroNoteSvg color="#f59e0b" size={20} variant="eighth" />
+                        <Sparkles size={16} strokeWidth={2.2} color="#0ea5e9" />
                       </span>
                       <span className="lv-add-circle">
                         <Icon name="them" size={26} tone="on-dark" />
                       </span>
                       <span className="lv-add-sparkle lv-add-sparkle-2">
-                        <SparkleSvg color="#10b981" size={16} />
+                        <Sparkles size={15} strokeWidth={2.2} color="#10b981" />
                       </span>
                     </span>
                     <span className="lv-add-label">+ Tạo bài mới</span>
@@ -1205,7 +1040,7 @@ export function LibraryView({ onOpened }: LibraryViewProps) {
                   const tint = CARD_TINTS[(idx + 2) % CARD_TINTS.length] as CardTint
                   const auditionKey = `ex:${ex.id}`
                   const isPlaying = playingKey === auditionKey
-                  const wmColor = TINT_CONTOUR[tint].watermark
+                  const coverSrc = pickCoverArt(ex.title, s, idx, ex.id)
 
                   return (
                     <article
@@ -1225,20 +1060,25 @@ export function LibraryView({ onOpened }: LibraryViewProps) {
                             onOpened?.()
                           }}
                         >
-                          <div className="lv-preview">
-                            {rhythmOnly ? (
-                              <DrumWatermarkSvg color={wmColor} />
-                            ) : (
-                              <TrebleWatermarkSvg color={wmColor} />
-                            )}
-                            <MelodyContour score={s} tint={tint} playing={isPlaying} />
-                            {isBand && <span className="lv-badge lv-band-badge">Ban nhạc</span>}
-                            {!isBand && rhythmOnly && (
-                              <span className="lv-badge lv-rhythm-badge">Tiết tấu</span>
-                            )}
+                          <div className="lv-cover-wrap">
+                            <div className="lv-cover-stage">
+                              <img
+                                src={coverSrc}
+                                alt=""
+                                className="lv-cover-img"
+                                draggable={false}
+                              />
+                              {isBand && <span className="lv-badge lv-band-badge">Ban nhạc</span>}
+                              {!isBand && rhythmOnly && (
+                                <span className="lv-badge lv-rhythm-badge">Tiết tấu</span>
+                              )}
+                            </div>
                           </div>
                           <div className="lv-card-body">
                             <span className="lv-card-title ex-title">{ex.title}</span>
+                            <div className="lv-contour-pill">
+                              <MelodyContour score={s} tint={tint} playing={isPlaying} />
+                            </div>
                             <div className="lv-meta-row">
                               <span className="lv-meta-pill">
                                 Nhịp {s.timeSig} · {barCount(s)} ô

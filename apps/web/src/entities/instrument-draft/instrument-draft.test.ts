@@ -1,5 +1,7 @@
 import {
   INSTRUMENT_DRAFT_KEY,
+  PERC_IDS,
+  type PercId,
   SCORE_KEY_PREFIX,
   SCORE_LIBRARY_KEY,
   toStoredScore,
@@ -18,8 +20,10 @@ import {
   flushInstrumentDraftSave,
   getInstrumentDraft,
   initInstrumentDraft,
+  PERC_HIT_TAGS,
   placeDraftNoteAt,
   redoDraft,
+  resolvePercHitId,
   setDraftKey,
   setDraftPlayMode,
   setDraftSurface,
@@ -178,15 +182,16 @@ describe('entities/instrument-draft isolated store & persistence', () => {
     expect(stepWriteRest()).toBe(true)
     expect(placeDraftNoteAt(1, 0, 60, 4)).toBe(true)
 
-    // Percussion mode auto-reuses empty trong row and adds thanh-phach row
+    // Percussion mode writes sequential hits onto the unified primary rhythm row with per-hit timbre tags
     setDraftSurface('percussion')
     setDraftPlayMode('step')
     expect(stepWritePercHit('trong')).toBe(true)
     expect(stepWritePercHit('thanh-phach')).toBe(true)
-    expect(getInstrumentDraft().score.rhythm.map((r) => r.instrument)).toEqual([
-      'trong',
-      'thanh-phach',
-    ])
+    const r0Hits = getInstrumentDraft().score.rhythm[0]?.bars[0] ?? []
+    expect(getInstrumentDraft().score.rhythm).toHaveLength(1)
+    expect(r0Hits).toHaveLength(2)
+    expect(resolvePercHitId(r0Hits[0]?.syllable, 'trong')).toBe('trong')
+    expect(resolvePercHitId(r0Hits[1]?.syllable, 'trong')).toBe('thanh-phach')
 
     // Live quantize melody & percussion
     setDraftSurface('piano')
@@ -215,5 +220,61 @@ describe('entities/instrument-draft isolated store & persistence', () => {
     const a = createFreshDraftScore()
     const b = createFreshDraftScore()
     expect(a).not.toBe(b)
+  })
+
+  it('records all 8 classroom percussion instruments sequentially across measures in 2/4, 3/4, and 4/4 without hitting MAX_RHYTHM_ROWS', () => {
+    const kv = makeMemoryKv()
+    initInstrumentDraft({ kv, delayMs: 50 })
+    setDraftSurface('percussion')
+    setDraftPlayMode('step')
+    setDraftTool({ base: 4, dot: false, rest: false })
+
+    // Tap all 8 percussion instruments in 2/4 (2 quarter beats per bar -> fills bars 0..3 cleanly!)
+    for (const percId of PERC_IDS) {
+      expect(stepWritePercHit(percId)).toBe(true)
+    }
+    const s24 = getInstrumentDraft().score
+    expect(s24.rhythm).toHaveLength(1)
+    const row24 = s24.rhythm[0]
+    expect(row24?.bars.slice(0, 4).map((b) => b.length)).toEqual([2, 2, 2, 2])
+    const flat24 = (row24?.bars.flat() ?? []).map((h) => resolvePercHitId(h.syllable, 'trong'))
+    expect(flat24).toEqual([...PERC_IDS])
+
+    // Survives autosave + reload from localStorage intact
+    vi.advanceTimersByTime(80)
+    initInstrumentDraft({ kv, delayMs: 50 })
+    const reloaded = getInstrumentDraft().score.rhythm[0]?.bars.flat() ?? []
+    expect(reloaded.map((h) => resolvePercHitId(h.syllable, 'trong'))).toEqual([...PERC_IDS])
+
+    // Switch to 4/4 on a fresh draft and tap all 8 instruments with eighth notes -> all 8 fit in bar 0!
+    clearDraft()
+    setDraftSurface('percussion')
+    setDraftTimeSig('4/4')
+    setDraftTool({ base: 2, dot: false, rest: false })
+    for (const percId of PERC_IDS) {
+      expect(stepWritePercHit(percId)).toBe(true)
+    }
+    const bar0 = getInstrumentDraft().score.rhythm[0]?.bars[0] ?? []
+    expect(bar0).toHaveLength(8)
+    expect(bar0.map((h) => resolvePercHitId(h.syllable, 'trong'))).toEqual([...PERC_IDS])
+
+    // Live percussion recording also captures all 8 instruments sequentially without 3-row truncation
+    clearDraft()
+    setDraftSurface('percussion')
+    setDraftTimeSig('4/4')
+    const liveMap = new Map<PercId, { onMs: number }[]>(
+      PERC_IDS.map((id, idx) => [id, [{ onMs: idx * 375 }]]),
+    )
+    expect(applyLivePercRecording(liveMap, 0, 2)).toBe(true)
+    const liveHits = (getInstrumentDraft().score.rhythm[0]?.bars.flat() ?? []).filter(
+      (h) => !h.rest,
+    )
+    expect(liveHits.map((h) => resolvePercHitId(h.syllable, 'trong'))).toEqual([...PERC_IDS])
+
+    // Every PERC_HIT_TAGS entry resolves bijectively back to its PercId
+    for (const percId of PERC_IDS) {
+      expect(resolvePercHitId(PERC_HIT_TAGS[percId], 'trong')).toBe(percId)
+      expect(resolvePercHitId(percId, 'trong')).toBe(percId)
+    }
   })
 })

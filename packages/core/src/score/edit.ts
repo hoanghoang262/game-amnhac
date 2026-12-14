@@ -1063,6 +1063,7 @@ export function clearCurrentMusicPage(s: Score): Score {
     volumes: { melody: s.volumes.melody, rows: {} },
     showLyrics: false,
     hideMelodyBadge: true,
+    decor: { ...s.decor, strokes: [], stickers: [] },
   }
   delete out.lineBars
   delete out.lineInstruments
