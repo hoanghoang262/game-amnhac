@@ -211,5 +211,17 @@ test.describe('V9 3D Creative Flipbook & Euclidean Art Studio', () => {
     await expect(p.locator('[aria-modal="true"]')).toBeVisible()
     await p.keyboard.press('Escape')
     await expect(p.locator('[aria-modal="true"]')).toHaveCount(0)
+
+    // QA-F1: At 820x1180 tablet viewport, StageMode spread pill stays single-line inside viewport (y >= 0, h <= 48)
+    await p.setViewportSize({ width: 820, height: 1180 })
+    await p.getByRole('button', { name: 'Trình chiếu' }).click()
+    await expect(stageSpreadBtn).toBeVisible()
+    const spreadBox = await stageSpreadBtn.boundingBox()
+    expect(spreadBox).not.toBeNull()
+    if (spreadBox) {
+      expect(spreadBox.y).toBeGreaterThanOrEqual(0)
+      expect(spreadBox.height).toBeLessThanOrEqual(48)
+    }
+    await p.keyboard.press('Escape')
   })
 })

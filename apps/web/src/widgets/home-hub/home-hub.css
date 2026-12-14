@@ -2084,7 +2084,8 @@
 }
 
 @media (max-width: 1023px) {
-  .hh-wc-sticker {
+  .hh-wc-sticker,
+  .hh-nav-label {
     display: none;
   }
   .hh-section {
@@ -2111,9 +2112,6 @@
     right: 8px;
     padding: 7px 4px;
     gap: 6px;
-  }
-  .hh-nav-label {
-    display: none;
   }
   .hh-hero-brand {
     flex-direction: column;

@@ -148,7 +148,9 @@ export function StageMode({
               onClick={() => setStageSpread((s) => !s)}
             >
               <StageSpreadIcon />
-              <span>Mở đôi 2 mặt (Tranh + Nhạc)</span>
+              <span>
+                Mở đôi 2 mặt<span className="stage-spread-sub"> (Tranh + Nhạc)</span>
+              </span>
             </button>
           )}
 

@@ -93,7 +93,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px 12px;
 }
 
 .stage-brand {
@@ -137,29 +137,37 @@
 }
 
 .stage-top-pill {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   padding: 5px 8px;
   border-radius: 999px;
   background: var(--nav-bg);
   border: 1.5px solid var(--nav-border);
   box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.35);
   color: var(--ink);
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .stage-pill-btn {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   gap: 7px;
   height: 42px;
-  padding: 0 15px;
+  padding: 0 14px;
   border: 1px solid transparent;
   border-radius: 999px;
   background: transparent;
   color: var(--ink);
-  font: 700 0.96rem var(--font-display);
+  font: 700 0.94rem / 1 var(--font-display);
+  white-space: nowrap;
   cursor: pointer;
+}
+.stage-pill-btn svg {
+  flex-shrink: 0;
 }
 .stage-pill-btn:hover {
   background: var(--chrome-hover);
@@ -170,12 +178,14 @@
 }
 
 .stage-pager {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 8px;
+  padding: 0 6px;
 }
 .stage-pill-icon {
+  flex-shrink: 0;
   width: 36px;
   height: 36px;
   border: 1.5px solid var(--nav-border);
@@ -192,8 +202,30 @@
   cursor: default;
 }
 .stage-page-num {
-  font: 800 1.06rem var(--font-display);
+  flex-shrink: 0;
+  white-space: nowrap;
+  font: 800 1.02rem / 1 var(--font-display);
   padding: 0 6px;
+}
+
+@media (max-width: 1023px) {
+  .stage-top-bar {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .stage-subtitle,
+  .stage-spread-sub {
+    display: none;
+  }
+  .stage-top-pill {
+    flex-wrap: wrap;
+    border-radius: 22px;
+  }
+  .stage-pill-btn {
+    height: 38px;
+    padding: 0 12px;
+    font-size: 0.88rem;
+  }
 }
 
 .stage-body {
