@@ -21,12 +21,18 @@ import stickerStar from './sticker-star.webp'
 import stickerSun from './sticker-sun.webp'
 import wand from './sticker-wand.webp'
 import wood from './texture-wood.webp'
+import v9Meadow from './v9-enchanted-meadow.webp'
+import v9FestivalStage from './v9-festival-stage.webp'
+import v9FloralFrame from './v9-floral-paper-frame.webp'
 
 export const ART = {
   notes,
   wand,
   backdrop,
   backdropDusk,
+  v9Meadow,
+  v9FestivalStage,
+  v9FloralFrame,
   paper,
   wood,
   mascot,
@@ -53,6 +59,9 @@ export function applyArtVars(): void {
   const s = document.documentElement.style
   s.setProperty('--art-backdrop', `url(${backdrop})`)
   s.setProperty('--art-backdrop-dusk', `url(${backdropDusk})`)
+  s.setProperty('--art-v9-meadow', `url(${v9Meadow})`)
+  s.setProperty('--art-v9-festival-stage', `url(${v9FestivalStage})`)
+  s.setProperty('--art-v9-floral-frame', `url(${v9FloralFrame})`)
   s.setProperty('--art-paper', `url(${paper})`)
   s.setProperty('--art-wood', `url(${wood})`)
 }
