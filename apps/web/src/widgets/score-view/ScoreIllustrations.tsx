@@ -139,8 +139,8 @@ export function TextbookFooterIllustration() {
 /** Illustrated transparent SGK Page 22 Kodály Solfège Hand Sign below pitched notes. */
 export function KodalyHandGlyph({ midi, x, y }: { midi: number; x: number; y: number }) {
   const spec = kodalyHandForMidi(midi)
-  const w = 46
-  const h = 35.8
+  const w = 62
+  const h = 48
   return (
     <g
       className="kodaly-hand-g"
@@ -169,7 +169,7 @@ export function PercBeatIcon({
   id,
   x,
   topY,
-  size = 28,
+  size = 40,
 }: {
   id: PercId
   x: number

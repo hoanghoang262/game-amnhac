@@ -29,7 +29,7 @@ export const METRICS: Partial<ScoreMetrics> = {
   bottomPad: G * 2.4,
 }
 
-/** Clean textbook proportions for scrollable notebook mode (balanced airy bars, crisp solfège pills + Kodály hand signs, 28px shaded percussion icons below beats). */
+/** Clean textbook proportions for scrollable notebook mode (balanced airy bars, bold solfège pills + 62×48 Kodály hand signs, 40px shaded percussion icons below beats). */
 export const SCROLL_METRICS: Partial<ScoreMetrics> = {
   sidePad: G * 3.08,
   clefW: G * 3.55,
@@ -37,10 +37,10 @@ export const SCROLL_METRICS: Partial<ScoreMetrics> = {
   barPad: G * 1.78,
   minCol: G * 2.0,
   topPad: G * 3.35,
-  bottomPad: G * 2.85,
+  bottomPad: G * 3.55,
   lyricLaneH: G * 1.45,
   lyricFontPx: G * 1.05,
-  rhythmRowH: G * 8.9,
+  rhythmRowH: G * 9.8,
   rhythmStemLen: G * 2.6,
   syllableFontPx: G * 0.78,
   systemGap: G * 1.85,

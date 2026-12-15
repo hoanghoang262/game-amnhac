@@ -107,13 +107,13 @@ export function RhythmRowLayer({
         const hasSyllables = hits.some((h) => Boolean(h.syllable))
         const isTallScrollRow = rl.height >= G * 7.5
 
-        // Tilted notehead bottom sits ~10.1v below `head`; give >= 8px crisp breathing clearance below it.
-        const iconSize = isTallScrollRow ? (hasSyllables ? 25 : 28) : 24
+        // Tilted notehead bottom sits ~10.8v below `head`; keep crisp breathing clearance and bold 40v classroom-readable drums.
+        const iconSize = isTallScrollRow ? (hasSyllables ? 33 : 40) : 28
         const iconTopY = isTallScrollRow
-          ? head + (hasSyllables ? 16.5 : 18.5)
+          ? head + (hasSyllables ? 15 : 16.5)
           : head + (hasSyllables ? 11.5 : 13.5)
         const renderBeatIcon = showPercIcons && (isTallScrollRow || !hasSyllables)
-        const sylY = isTallScrollRow ? head + 49.5 : rl.top + rl.height * 0.91
+        const sylY = isTallScrollRow ? head + 59 : rl.top + rl.height * 0.91
 
         const restMidY = head - m.rhythmStemLen * 0.42
         const lineLeft = hidden ? sys.header.startX - G * 0.4 : staffLeftDraw
@@ -201,8 +201,8 @@ export function RhythmRowLayer({
                           data-open={open ? 'true' : 'false'}
                           cx={h.x}
                           cy={head}
-                          rx={m.headRx * 0.94}
-                          ry={m.headRy * 0.94}
+                          rx={m.headRx * 1.05}
+                          ry={m.headRy * 1.05}
                           transform={`rotate(-24 ${h.x} ${head})`}
                           style={open ? { stroke: accent } : { fill: accent }}
                         />

@@ -200,7 +200,7 @@ export function InstrumentsTab() {
               >
                 <span className="jigsaw-medallion-disc">
                   {present && <span className="jigsaw-present-dot" aria-hidden="true" />}
-                  <InstrumentArt id={item.id} size={30} />
+                  <InstrumentArt id={item.id} size={38} />
                 </span>
                 <span className="jigsaw-medallion-label">{item.label}</span>
               </button>
@@ -244,7 +244,7 @@ export function InstrumentsTab() {
               >
                 <span className="jigsaw-medallion-disc">
                   {present && <span className="jigsaw-present-dot" aria-hidden="true" />}
-                  <InstrumentArt id={item.id} size={28} />
+                  <InstrumentArt id={item.id} size={36} />
                 </span>
                 <span className="jigsaw-medallion-label">{item.label}</span>
               </button>

@@ -36,7 +36,7 @@ export function MelodyNotesLayer({
   magnetBeacon?: 'modifier' | 'accidental' | null
 }) {
   const midY = bottomY - 2 * G
-  const handY = showNoteNames ? solfegeY + G * 1.52 : solfegeY + G * 0.45
+  const handY = showNoteNames ? solfegeY + G * 1.92 : solfegeY + G * 0.65
 
   return (
     <>
@@ -54,8 +54,8 @@ export function MelodyNotesLayer({
         const solfegeInk = pc >= 0 ? (SOLFEGE_INK[pc] ?? '#231914') : '#231914'
         const solfegeBg = pc >= 0 ? (SOLFEGE_BG[pc] ?? '#ffffff') : '#ffffff'
         const label = n.p !== null ? noteName(n.p) : ''
-        const pillW = Math.max(G * 1.55, label.length * 8.2 + 12)
-        const pillH = G * 1.04
+        const pillW = Math.max(G * 1.62, label.length * 8.6 + 13)
+        const pillH = G * 1.12
         const showMagnet =
           magnetBeacon === 'modifier' || (magnetBeacon === 'accidental' && n.p !== null)
 
@@ -116,8 +116,8 @@ export function MelodyNotesLayer({
                         className="head-outer-dark"
                         cx={n.x}
                         cy={n.y}
-                        rx={m.headRx * 1.08 + 1.5}
-                        ry={m.headRy * 1.08 + 1.5}
+                        rx={m.headRx * 1.14 + 1.5}
+                        ry={m.headRy * 1.14 + 1.5}
                         transform={`rotate(-24 ${n.x} ${n.y})`}
                       />
                       <ellipse
@@ -125,8 +125,8 @@ export function MelodyNotesLayer({
                         data-open="true"
                         cx={n.x}
                         cy={n.y}
-                        rx={m.headRx * 1.04}
-                        ry={m.headRy * 1.04}
+                        rx={m.headRx * 1.1}
+                        ry={m.headRy * 1.1}
                         transform={`rotate(-24 ${n.x} ${n.y})`}
                         style={{ stroke: color }}
                       />
@@ -138,8 +138,8 @@ export function MelodyNotesLayer({
                         data-open="false"
                         cx={n.x}
                         cy={n.y}
-                        rx={m.headRx}
-                        ry={m.headRy}
+                        rx={m.headRx * 1.08}
+                        ry={m.headRy * 1.08}
                         transform={`rotate(-24 ${n.x} ${n.y})`}
                         style={{ fill: color }}
                       />
@@ -147,8 +147,8 @@ export function MelodyNotesLayer({
                         className="head-gloss"
                         cx={n.x - m.headRx * 0.24}
                         cy={n.y - m.headRy * 0.28}
-                        rx={m.headRx * 0.42}
-                        ry={m.headRy * 0.22}
+                        rx={m.headRx * 0.44}
+                        ry={m.headRy * 0.24}
                         transform={`rotate(-24 ${n.x - m.headRx * 0.24} ${n.y - m.headRy * 0.28})`}
                       />
                     </>

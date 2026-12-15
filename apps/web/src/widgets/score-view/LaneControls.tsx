@@ -684,7 +684,7 @@ export function LaneBadgesOverlay({
                     onClick={() => setActiveMelody(item.id)}
                   >
                     <span className="sv-lane-icon-halo" aria-hidden="true">
-                      <InstrumentArt id={item.instrument} size={30} />
+                      <InstrumentArt id={item.instrument} size={38} />
                     </span>
                     <span className="sv-lane-name" style={{ color: accent }}>
                       {label}
@@ -693,7 +693,7 @@ export function LaneBadgesOverlay({
                 ) : (
                   <div className="sv-lane-main sv-lane-static" title={percInfo?.name ?? label}>
                     <span className="sv-lane-icon-halo" aria-hidden="true">
-                      <InstrumentArt id={item.instrument} size={28} />
+                      <InstrumentArt id={item.instrument} size={36} />
                     </span>
                     <span className="sv-lane-name" style={{ color: accent }}>
                       {label}

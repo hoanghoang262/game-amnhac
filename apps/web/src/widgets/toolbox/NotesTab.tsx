@@ -11,6 +11,7 @@ import { NoteGlyph, valueName } from '@/shared/ui'
 
 interface DurationTileSpec {
   base: number
+  shortName: string
   beatChip: string
   noteName: string
   restName: string
@@ -21,11 +22,12 @@ interface DurationTileSpec {
   topRow?: boolean
 }
 
-/** 5 durations arranged on a unified 8pt Swiss grid: 3 on row 1 (Tròn · Trắng · Đen) + 2 centered on row 2 (Đơn · Kép). */
+/** 5 durations arranged on a flush edge-to-edge 6-track grid (3 on row 1 + 2 wide 50% cards on row 2 — ZERO side gaps). */
 const DURATION_TILES: readonly DurationTileSpec[] = [
   {
     base: 16,
-    beatChip: '4',
+    shortName: 'Tròn',
+    beatChip: '4 ph.',
     noteName: 'Nốt tròn (4 phách)',
     restName: 'Lặng tròn',
     noteTip: 'Nốt tròn · 4 phách',
@@ -36,7 +38,8 @@ const DURATION_TILES: readonly DurationTileSpec[] = [
   },
   {
     base: 8,
-    beatChip: '2',
+    shortName: 'Trắng',
+    beatChip: '2 ph.',
     noteName: 'Nốt trắng (2 phách)',
     restName: 'Lặng trắng',
     noteTip: 'Nốt trắng · 2 phách',
@@ -47,7 +50,8 @@ const DURATION_TILES: readonly DurationTileSpec[] = [
   },
   {
     base: 4,
-    beatChip: '1',
+    shortName: 'Đen',
+    beatChip: '1 ph.',
     noteName: 'Nốt đen (1 phách)',
     restName: 'Lặng đen',
     noteTip: 'Nốt đen · 1 phách',
@@ -58,23 +62,25 @@ const DURATION_TILES: readonly DurationTileSpec[] = [
   },
   {
     base: 2,
-    beatChip: '½',
+    shortName: 'Đơn',
+    beatChip: '½ ph.',
     noteName: 'Móc đơn (½ phách)',
     restName: 'Lặng đơn',
     noteTip: 'Móc đơn · ½ phách',
     restTip: 'Lặng đơn · ½ phách',
     color: '#0284c7',
-    tipAlign: 'center',
+    tipAlign: 'left',
   },
   {
     base: 1,
-    beatChip: '¼',
+    shortName: 'Kép',
+    beatChip: '¼ ph.',
     noteName: 'Móc kép (¼ phách)',
     restName: 'Lặng kép',
     noteTip: 'Móc kép · ¼ phách',
     restTip: 'Lặng kép · ¼ phách',
     color: '#4338ca',
-    tipAlign: 'center',
+    tipAlign: 'right',
   },
 ]
 
@@ -329,13 +335,14 @@ export function NotesTab() {
   return (
     <div className="tbx-notes-layout">
       <div className="tbx-stack tbx-notes-main">
-        {/* Scope 1: HÌNH NỐT — Spacious 8pt Swiss grid (3 on row 1 + 2 centered on row 2, unified ~65px module) */}
+        {/* Scope 1: HÌNH NỐT — Flush edge-to-edge 6-track grid (3 stacked on row 1 + 2 full-width horizontal cards on row 2) */}
         <section className="jigsaw-section" aria-label="Hình nốt nhạc">
           <span className="jigsaw-sec-label">HÌNH NỐT</span>
-          <div className="nt-grid-5-centered" role="radiogroup" aria-label="Chọn hình nốt nhạc">
+          <div className="nt-grid-5-flush" role="radiogroup" aria-label="Chọn hình nốt nhạc">
             {DURATION_TILES.map((col) => {
               const active = !eraseMode && !tool.rest && tool.base === col.base
               const label = valueName(col.base, false)
+              const isWide = !col.topRow
               return (
                 <button
                   key={`n-${col.base}`}
@@ -346,7 +353,7 @@ export function NotesTab() {
                   data-tip={col.noteTip}
                   data-tip-align={col.tipAlign}
                   data-tip-pos={col.topRow ? 'bottom' : undefined}
-                  className="nt-icon-tile nt-note-tile value-chip"
+                  className={`nt-icon-tile nt-note-tile value-chip${isWide ? ' nt-tile-wide' : ''}`}
                   data-note-base={col.base}
                   data-active={active ? 'true' : undefined}
                   onPointerDown={(e) => startValuePress(e, col.base, false, label)}
@@ -357,9 +364,10 @@ export function NotesTab() {
                     }
                   }}
                 >
-                  <NoteGlyph d={col.base} rest={false} size={28} color={col.color} />
-                  <span className="nt-beat-badge" aria-hidden="true">
-                    {col.beatChip}
+                  <NoteGlyph d={col.base} rest={false} size={34} color={col.color} />
+                  <span className="nt-tile-meta" aria-hidden="true">
+                    <span className="nt-tile-name">{col.shortName}</span>
+                    <span className="nt-beat-badge">{col.beatChip}</span>
                   </span>
                 </button>
               )
@@ -367,12 +375,13 @@ export function NotesTab() {
           </div>
         </section>
 
-        {/* Scope 2: DẤU LẶNG — Matching spacious 3 + 2 centered grid (zero cramped strip!) */}
+        {/* Scope 2: DẤU LẶNG — Matching flush edge-to-edge 6-track grid with large rest glyphs + clear Vietnamese names */}
         <section className="jigsaw-section" aria-label="Dấu lặng">
           <span className="jigsaw-sec-label">DẤU LẶNG</span>
-          <div className="nt-grid-5-centered" role="radiogroup" aria-label="Chọn dấu lặng">
+          <div className="nt-grid-5-flush" role="radiogroup" aria-label="Chọn dấu lặng">
             {DURATION_TILES.map((col) => {
               const active = !eraseMode && tool.rest && tool.base === col.base
+              const isWide = !col.topRow
               return (
                 <button
                   key={`r-${col.base}`}
@@ -382,7 +391,7 @@ export function NotesTab() {
                   aria-label={col.restName}
                   data-tip={col.restTip}
                   data-tip-align={col.tipAlign}
-                  className="nt-icon-tile nt-rest-tile value-chip"
+                  className={`nt-icon-tile nt-rest-tile value-chip${isWide ? ' nt-tile-wide' : ''}`}
                   data-active={active ? 'true' : undefined}
                   onPointerDown={(e) => startValuePress(e, col.base, true, col.restName)}
                   onKeyDown={(e) => {
@@ -392,14 +401,18 @@ export function NotesTab() {
                     }
                   }}
                 >
-                  <NoteGlyph d={col.base} rest={true} size={26} color="#7c3aed" />
+                  <NoteGlyph d={col.base} rest={true} size={29} color="#7c3aed" />
+                  <span className="nt-tile-meta" aria-hidden="true">
+                    <span className="nt-tile-name">{col.shortName}</span>
+                    <span className="nt-beat-badge">{col.beatChip}</span>
+                  </span>
                 </button>
               )
             })}
           </div>
         </section>
 
-        {/* Scope 3: DẤU HÓA (♯ · ♭ · ♮) — Engraved SMuFL vector tiles on the exact same 65px module */}
+        {/* Scope 3: DẤU HÓA (♯ Thăng · ♭ Giáng · ♮ Bình) — Flush 3-column grid with crisp labels */}
         <section className="jigsaw-section" aria-label="Dấu hóa nốt">
           <span className="jigsaw-sec-label">DẤU HÓA</span>
           <div className="nt-grid-3-icons" role="group" aria-label="Chọn dấu hóa cho nốt">
@@ -432,19 +445,22 @@ export function NotesTab() {
                   }}
                 >
                   <EngravedAccidentalSvg kind={a.kind} />
+                  <span className="nt-tile-name" aria-hidden="true">
+                    {a.label}
+                  </span>
                 </button>
               )
             })}
           </div>
         </section>
 
-        {/* Scope 4: BIẾN ĐỔI & TẨY (Chấm dôi · Dấu nối · Tẩy nốt) — Same 65px module + hover tip */}
+        {/* Scope 4: BIẾN ĐỔI & TẨY — 2 flush 50% drag modifiers + 1 full-width rose eraser toggle bar */}
         <section className="jigsaw-section" aria-label="Biến đổi nốt và tẩy">
           <span className="jigsaw-sec-label">BIẾN ĐỔI &amp; TẨY</span>
-          <div className="nt-grid-3-icons" role="group" aria-label="Chấm dôi, dấu nối và tẩy nốt">
+          <div className="nt-mod-grid" role="group" aria-label="Chấm dôi, dấu nối và tẩy nốt">
             <button
               type="button"
-              className="nt-icon-tile nt-mod-dot dot-chip"
+              className="nt-icon-tile nt-tile-wide nt-mod-dot dot-chip"
               aria-pressed={!eraseMode && tool.dot}
               data-active={!eraseMode && tool.dot ? 'true' : undefined}
               data-tip="Chấm dôi · Kéo vào nốt"
@@ -466,15 +482,18 @@ export function NotesTab() {
               }}
             >
               <DotGlyphSvg />
+              <span className="nt-tile-name" aria-hidden="true">
+                Chấm dôi
+              </span>
             </button>
 
             <button
               type="button"
-              className="nt-icon-tile nt-mod-tie"
+              className="nt-icon-tile nt-tile-wide nt-mod-tie"
               aria-label="Dấu nối"
               data-active={selNote?.tie ? 'true' : undefined}
               data-tip="Dấu nối · Kéo vào nốt"
-              data-tip-align="center"
+              data-tip-align="right"
               onPointerDown={(e) =>
                 startModifierPress(
                   e,
@@ -491,15 +510,18 @@ export function NotesTab() {
               }}
             >
               <TieArcSvg />
+              <span className="nt-tile-name" aria-hidden="true">
+                Dấu nối
+              </span>
             </button>
 
             <button
               type="button"
-              className="nt-icon-tile nt-mod-erase"
+              className="nt-icon-tile nt-erase-bar nt-mod-erase"
               aria-pressed={eraseMode}
               data-active={eraseMode ? 'true' : undefined}
-              data-tip="Tẩy nốt · Chạm để xoá"
-              data-tip-align="right"
+              data-tip="Tẩy nốt · Chạm lên nốt để xoá"
+              data-tip-align="center"
               aria-label="Tẩy nốt"
               onClick={() => {
                 setDecorTool({ mode: 'off' })
@@ -507,6 +529,10 @@ export function NotesTab() {
               }}
             >
               <EraserSvg />
+              <span className="nt-erase-label">Tẩy nốt &amp; dấu lặng</span>
+              <span className="nt-erase-state" aria-hidden="true">
+                {eraseMode ? 'Đang bật' : 'Xoá'}
+              </span>
             </button>
           </div>
         </section>
