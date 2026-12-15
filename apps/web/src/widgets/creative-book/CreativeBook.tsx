@@ -29,6 +29,10 @@ import {
   setSpreadMode,
   useArtStudio,
 } from '@/features/art-studio'
+import { ART } from '@/shared/assets/art'
+import charDrum from '@/shared/assets/brand/char-drum.webp'
+import charTambourine from '@/shared/assets/brand/char-tambourine.webp'
+import { audio } from '@/shared/audio'
 import { askConfirm } from '@/shared/lib/confirm'
 import { showToast } from '@/shared/lib/toast'
 import { ArtStudioCanvas } from './ArtStudioCanvas'
@@ -575,6 +579,78 @@ export function CreativeBook({ musicSlot, artSvgRef }: CreativeBookProps) {
               </div>
             )}
           </div>
+        </div>
+
+        {/* Living Semi-3D Rooftop Sky Garden nestled beside the page tabs (yields automatically to tabs!) */}
+        <div className="cb-ribbon-garden">
+          <div
+            className="cb-rg-flowers"
+            style={{ backgroundImage: `url(${ART.v10MeadowFooter})` }}
+            aria-hidden="true"
+          />
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Chim nhỏ hót vui"
+            className="cb-rg-actor cb-rg-bird"
+            onClick={() => {
+              void audio.unlock()
+              const t = audio.now() + 0.01
+              audio.noteWith('sao', 76, t, 0.14)
+              audio.noteWith('sao', 81, t + 0.08, 0.18)
+            }}
+          >
+            <img src={ART.stickers.bird} alt="" width={26} height={26} decoding="async" />
+          </button>
+          <span className="cb-rg-butterfly" aria-hidden="true">
+            <img src={ART.stickers.butterfly} alt="" width={24} height={21} decoding="async" />
+          </span>
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Bé Nốt nhạc vui vẻ"
+            className="cb-rg-actor cb-rg-mascot"
+            onClick={() => {
+              void audio.unlock()
+              const t = audio.now() + 0.01
+              audio.noteWith('xylophone', 72, t, 0.12)
+              audio.noteWith('xylophone', 76, t + 0.07, 0.12)
+              audio.noteWith('xylophone', 79, t + 0.14, 0.18)
+            }}
+          >
+            <img src={ART.v10MascotNote} alt="" width={32} height={32} decoding="async" />
+          </button>
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Bạn nhỏ đánh trống"
+            className="cb-rg-actor cb-rg-student cb-rg-student-1"
+            onClick={() => {
+              void audio.unlock()
+              const t = audio.now() + 0.01
+              audio.noteWith('xylophone', 74, t, 0.14)
+              audio.noteWith('xylophone', 79, t + 0.08, 0.16)
+            }}
+          >
+            <img src={charDrum} alt="" width={28} height={28} decoding="async" />
+          </button>
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Bạn nhỏ gõ lục lạc"
+            className="cb-rg-actor cb-rg-student cb-rg-student-2"
+            onClick={() => {
+              void audio.unlock()
+              const t = audio.now() + 0.01
+              audio.noteWith('xylophone', 79, t, 0.14)
+              audio.noteWith('xylophone', 84, t + 0.08, 0.18)
+            }}
+          >
+            <img src={charTambourine} alt="" width={28} height={28} decoding="async" />
+          </button>
+          <span className="cb-rg-bee" aria-hidden="true">
+            <img src={ART.stickers.bee} alt="" width={22} height={22} decoding="async" />
+          </span>
         </div>
 
         <div className="cb-ribbon-right">

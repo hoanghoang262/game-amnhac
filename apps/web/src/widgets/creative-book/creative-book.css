@@ -229,6 +229,150 @@
   cursor: not-allowed;
 }
 
+/* ---- Living Semi-3D Rooftop Garden perched along the open top tab rail ---- */
+.cb-ribbon-garden {
+  position: relative;
+  flex: 1 1 180px;
+  min-width: 140px;
+  height: 36px;
+  margin: 0 4px -2px;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+}
+.cb-rg-flowers {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 24px;
+  background-repeat: repeat-x;
+  background-position: center bottom;
+  background-size: auto 24px;
+  opacity: 0.94;
+}
+.cb-rg-actor {
+  position: absolute;
+  bottom: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  will-change: transform;
+}
+.cb-rg-actor img {
+  display: block;
+}
+.cb-rg-bird {
+  left: 8%;
+  bottom: 7px;
+  animation: cb-rg-bob 2.8s ease-in-out infinite;
+}
+.cb-rg-butterfly {
+  position: absolute;
+  left: 24%;
+  bottom: 13px;
+  pointer-events: none;
+  animation: cb-rg-flutter 9s ease-in-out infinite;
+  will-change: transform;
+}
+.cb-rg-mascot {
+  left: 44%;
+  bottom: 3px;
+  animation: cb-rg-stroll 12s ease-in-out infinite;
+}
+.cb-rg-mascot img {
+  animation: cb-rg-hop 1.4s cubic-bezier(0.34, 1.45, 0.64, 1) infinite;
+}
+.cb-rg-student img {
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  background: #ffffff;
+  object-fit: cover;
+  box-shadow: 0 2px 6px rgba(15, 42, 80, 0.2);
+}
+.cb-rg-student-1 {
+  left: 66%;
+  bottom: 4px;
+  animation: cb-rg-hop 1.9s ease-in-out 0.3s infinite;
+}
+.cb-rg-student-2 {
+  left: 74%;
+  bottom: 4px;
+  animation: cb-rg-hop 2.1s ease-in-out 0.8s infinite;
+}
+.cb-rg-bee {
+  position: absolute;
+  right: 7%;
+  bottom: 13px;
+  pointer-events: none;
+  animation: cb-rg-buzz 7s ease-in-out infinite;
+  will-change: transform;
+}
+.cb-rg-actor:hover {
+  filter: brightness(1.06);
+}
+.cb-rg-actor:active img {
+  transform: scale(0.9);
+}
+@keyframes cb-rg-bob {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -3px, 0) rotate(-5deg);
+  }
+}
+@keyframes cb-rg-flutter {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-6deg);
+  }
+  50% {
+    transform: translate3d(42px, -6px, 0) rotate(8deg);
+  }
+}
+@keyframes cb-rg-stroll {
+  0%,
+  100% {
+    transform: translate3d(-24px, 0, 0);
+  }
+  50% {
+    transform: translate3d(28px, 0, 0);
+  }
+}
+@keyframes cb-rg-hop {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  45% {
+    transform: translate3d(0, -6px, 0) rotate(3deg);
+  }
+}
+@keyframes cb-rg-buzz {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-26px, -5px, 0) rotate(-6deg);
+  }
+}
+@media (max-width: 960px) {
+  .cb-ribbon-garden {
+    display: none;
+  }
+}
+[data-theme="minimal"] .cb-ribbon-garden,
+[data-contrast="high"] .cb-ribbon-garden {
+  display: none;
+}
+
 .cb-ribbon-right {
   flex: none;
   display: flex;
@@ -632,5 +776,14 @@
   .cb-spread-btn,
   .art-play-pill {
     transition: none;
+  }
+  .cb-rg-bird,
+  .cb-rg-butterfly,
+  .cb-rg-mascot,
+  .cb-rg-mascot img,
+  .cb-rg-student-1,
+  .cb-rg-student-2,
+  .cb-rg-bee {
+    animation: none;
   }
 }

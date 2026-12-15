@@ -201,13 +201,13 @@ export function fitScrollableScore(
   score: Score,
   w: number,
   zoom: ZoomPreset = 'medium',
-  opts: { hideMelody?: boolean; focusTrackId?: string } = {},
+  opts: { hideMelody?: boolean; focusTrackId?: string; viewportH?: number } = {},
 ): Fit {
   const isEnsemble = !opts.focusTrackId && score.extraMelodies.length > 0
   const xwide = w >= 1320
   const wide = w >= 1120
   const medium = w >= 940
-  const targetScale =
+  let targetScale =
     zoom === 'fit'
       ? 0.72
       : zoom === 'large'
@@ -228,6 +228,30 @@ export function fitScrollableScore(
                 ? 0.8
                 : 0.67
 
+  const cols = score.columnGrid ?? 4
+  const customLines = score.lineBars && score.lineBars.length > 0 ? score.lineBars : null
+
+  // Laptop vertical density optimization: on compact laptop heights (<= 820px), gently scale
+  // multi-phrase scores (>= 2 phrases) so 2 full phrases (Câu 1 + Câu 2) fit comfortably together!
+  const hasMultiplePhrases =
+    (customLines && customLines.length >= 2) || score.melody.bars.length > cols
+  if (
+    zoom === 'medium' &&
+    hasMultiplePhrases &&
+    opts.viewportH !== undefined &&
+    opts.viewportH <= 820
+  ) {
+    const estSysH = systemHeight(
+      score.showLyrics ? score.verses : 0,
+      score.rhythm.length,
+      Boolean(opts.hideMelody && score.rhythm.length > 0),
+      opts.focusTrackId ? 0 : score.extraMelodies.length,
+    )
+    const availH = Math.max(360, opts.viewportH - 164)
+    const twoPhraseScale = availH / Math.max(1, 2 * estSysH)
+    targetScale = Math.min(targetScale, Math.max(0.68, twoPhraseScale))
+  }
+
   // Fixed-pixel HTML phrase pill (22px tall at +7px) needs >= 36px/s virtual clearance
   // above the highest upward eighth-note beams (topY - 47) so even dense shrunk rows never collide.
   const baseBottomPad = score.showNoteNames ? G * 2.85 : G * 2.05
@@ -236,9 +260,6 @@ export function fitScrollableScore(
     topPad: Math.max(G * 3.35, 47 + 36 / Math.max(0.45, scale)),
     bottomPad: score.showHandSigns ? baseBottomPad + G * 2.35 : baseBottomPad,
   })
-
-  const cols = score.columnGrid ?? 4
-  const customLines = score.lineBars && score.lineBars.length > 0 ? score.lineBars : null
 
   const run = (s: number) =>
     layoutScore(score, {

@@ -26,7 +26,7 @@ export function VerseEditor() {
           className="verse-paste-input"
           data-testid="lyric-paste-input"
           aria-label="Dán cả câu lời Việt"
-          placeholder="Dán cả câu lời Việt -> tự chia từng chữ vào từng nốt"
+          placeholder="Dán lời bài hát vào đây..."
           spellCheck={false}
           value={pasteText}
           onChange={(e) => setPasteText(e.target.value)}
@@ -97,13 +97,13 @@ function VerseBox({ verse, text }: { verse: number; text: string }) {
   return (
     <label className="verse-box">
       <span className="verse-num" aria-hidden="true">
-        {verse + 1}
+        Lời {verse + 1}
       </span>
       <textarea
         aria-label={`Lời ${verse + 1}`}
-        rows={2}
+        rows={3}
         value={draft}
-        placeholder="Gõ lời bài hát…"
+        placeholder="Gõ từng tiếng cách nhau bởi dấu cách..."
         spellCheck={false}
         onFocus={() => setEditing(true)}
         onChange={(e) => setDraft(e.target.value)}

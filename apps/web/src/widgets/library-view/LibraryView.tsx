@@ -620,6 +620,36 @@ export function LibraryView({ onOpened }: LibraryViewProps) {
 
   return (
     <div className="lv-stage">
+      {/* Lush Semi-3D Musical Flower Garden Flanks filling left & right margins on wide screens */}
+      <div className="lv-garden-flanks" aria-hidden="true">
+        <div
+          className="lv-garden-flank lv-garden-flank-left"
+          style={{ backgroundImage: `url(${ART.v17GardenLeft})` }}
+        >
+          <img
+            src={ART.stickers.butterfly}
+            alt=""
+            width={44}
+            height={38}
+            className="lv-garden-butterfly"
+            decoding="async"
+          />
+        </div>
+        <div
+          className="lv-garden-flank lv-garden-flank-right"
+          style={{ backgroundImage: `url(${ART.v17GardenRight})` }}
+        >
+          <img
+            src={ART.stickers.bee}
+            alt=""
+            width={38}
+            height={38}
+            className="lv-garden-bee"
+            decoding="async"
+          />
+        </div>
+      </div>
+
       <div className="lv-inner">
         <header className="lv-hero">
           <div className="lv-hero-brand">
@@ -1128,6 +1158,13 @@ export function LibraryView({ onOpened }: LibraryViewProps) {
           </section>
         )}
       </div>
+
+      {/* Seamless edge-to-edge bottom wildflower meadow strip */}
+      <div
+        className="lv-garden-bottom"
+        style={{ backgroundImage: `url(${ART.v10MeadowFooter})` }}
+        aria-hidden="true"
+      />
     </div>
   )
 }

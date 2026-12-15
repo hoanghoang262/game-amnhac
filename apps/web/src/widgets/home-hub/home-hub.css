@@ -60,10 +60,9 @@
   gap: 8px;
   padding: 9px 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.96);
   border: 1.5px solid var(--studio-border, #dce7f3);
   box-shadow: var(--shadow-md, 0 10px 24px -12px rgba(15, 23, 42, 0.16));
-  backdrop-filter: blur(8px);
 }
 
 .hh-nav-dot {

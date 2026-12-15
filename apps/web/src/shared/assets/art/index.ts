@@ -1,4 +1,6 @@
 /** Watercolour raster art (Gemini-generated, see art/README.md). Imported so the single-file build inlines it. */
+
+import stickerBee from '../proto/sticker-bee.webp'
 import backdropDusk from './backdrop-dusk.webp'
 import backdrop from './backdrop-meadow.webp'
 import cornerBl from './flower-corner-bl.webp'
@@ -32,6 +34,8 @@ import v10CoverStars from './v10-cover-stars.webp'
 import v10HomeHero from './v10-home-hero.webp'
 import v10MascotNote from './v10-mascot-note.webp'
 import v10MeadowFooter from './v10-meadow-footer.webp'
+import v17GardenLeft from './v17-garden-left.webp'
+import v17GardenRight from './v17-garden-right.webp'
 
 export const ART = {
   notes,
@@ -44,6 +48,8 @@ export const ART = {
   v10HomeHero,
   v10MascotNote,
   v10MeadowFooter,
+  v17GardenLeft,
+  v17GardenRight,
   v10Covers: {
     meadow: v10CoverMeadow,
     festival: v10CoverFestival,
@@ -61,6 +67,7 @@ export const ART = {
     sun: stickerSun,
     star: stickerStar,
     bird: stickerBird,
+    bee: stickerBee,
     butterfly: stickerButterfly,
     cloud: stickerCloud,
     rainbow: stickerRainbow,

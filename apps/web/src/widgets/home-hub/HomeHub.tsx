@@ -838,18 +838,56 @@ export function HomeHub({
     if (!container) return
 
     let rafId = 0
+    let glideRafId = 0
+    let wheelLockUntil = 0
     let cachedVh = Math.max(1, container.clientHeight)
     let cachedMaxScroll = Math.max(1, container.scrollHeight - cachedVh)
+    let cachedTops: [number, number, number] = [0, cachedVh, cachedVh * 2]
     let cachedMids: [number, number, number] = [0, cachedVh, cachedVh * 2]
     let lastActive: 0 | 1 | 2 = 0
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
+    const cancelGlide = () => {
+      if (glideRafId !== 0) {
+        cancelAnimationFrame(glideRafId)
+        glideRafId = 0
+      }
+    }
+
+    const smoothGlideTo = (targetTop: number, durationMs = 560) => {
+      cancelGlide()
+      const startTop = container.scrollTop
+      const delta = targetTop - startTop
+      if (Math.abs(delta) < 2 || prefersReducedMotion) {
+        container.scrollTop = targetTop
+        return
+      }
+      const startTime = performance.now()
+      const step = (now: number) => {
+        const t = Math.min(1, (now - startTime) / durationMs)
+        // Silky quartic ease-out glide: immediate gentle start, weightless cushioned settle
+        const eased = 1 - (1 - t) ** 4
+        container.scrollTop = startTop + delta * eased
+        if (t < 1) {
+          glideRafId = requestAnimationFrame(step)
+        } else {
+          glideRafId = 0
+        }
+      }
+      glideRafId = requestAnimationFrame(step)
+    }
+
     const measureGeometry = () => {
       cachedVh = Math.max(1, container.clientHeight)
       cachedMaxScroll = Math.max(1, container.scrollHeight - cachedVh)
       const secEls = [section1Ref.current, section2Ref.current, section3Ref.current]
+      cachedTops = [
+        secEls[0]?.offsetTop ?? 0,
+        secEls[1]?.offsetTop ?? cachedVh,
+        secEls[2]?.offsetTop ?? cachedVh * 2,
+      ]
       cachedMids = [
         secEls[0] ? secEls[0].offsetTop + secEls[0].offsetHeight * 0.5 : 0,
         secEls[1] ? secEls[1].offsetTop + secEls[1].offsetHeight * 0.5 : cachedVh,
@@ -904,15 +942,36 @@ export function HomeHub({
       scheduleSync()
     }
 
+    // Gentle 1-flick smooth wheel glide between the 3 full-viewport story sections on desktop
+    const onWheel = (e: WheelEvent) => {
+      if (prefersReducedMotion || window.innerWidth < 900 || e.ctrlKey) return
+      if (Math.abs(e.deltaY) < 10) return
+      const dir = e.deltaY > 0 ? 1 : -1
+      const next = Math.max(0, Math.min(2, lastActive + dir)) as 0 | 1 | 2
+      if (next === lastActive) return
+      e.preventDefault()
+      const now = performance.now()
+      if (now < wheelLockUntil) return
+      wheelLockUntil = now + 620
+      lastActive = next
+      setActiveSection(next)
+      smoothGlideTo(cachedTops[next] ?? 0, 560)
+    }
+
     measureGeometry()
     syncScrollVisuals()
     container.addEventListener('scroll', scheduleSync, { passive: true })
+    container.addEventListener('wheel', onWheel, { passive: false })
+    container.addEventListener('pointerdown', cancelGlide, { passive: true })
     window.addEventListener('resize', onResize, { passive: true })
 
     return () => {
       container.removeEventListener('scroll', scheduleSync)
+      container.removeEventListener('wheel', onWheel)
+      container.removeEventListener('pointerdown', cancelGlide)
       window.removeEventListener('resize', onResize)
       if (rafId !== 0) cancelAnimationFrame(rafId)
+      cancelGlide()
     }
   }, [])
 

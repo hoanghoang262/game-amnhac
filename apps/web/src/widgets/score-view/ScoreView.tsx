@@ -292,6 +292,7 @@ export function ScoreView({
     return fitScrollableScore(score, size.w, 'medium', {
       hideMelody: hideStaff,
       focusTrackId: effectiveFocusTrackId,
+      viewportH: size.vh,
     })
   }, [score, size, fontsTick, paginated, big, hideStaff, effectiveFocusTrackId])
 
@@ -410,7 +411,7 @@ export function ScoreView({
           return {
             kind: 'slot',
             x: bar.x,
-            y: rl.top + G * 0.2,
+            y: rl.headY - G * 1.35,
             w: sys.staff.right - sys.header.startX,
             bar: h.bar,
           }
@@ -418,13 +419,14 @@ export function ScoreView({
         const d = getEditor().tool
         const dd = d.dot ? (d.base * 3) / 2 : d.base
         const t = snapTick(capacityOf(s, h.bar), h.tick, dd)
-        const x0 = bar.innerX + m.headInset + barTickX(bar, t) - G * 0.7
-        const x1 = bar.innerX + m.headInset + barTickX(bar, Math.min(bar.ticks, t + dd)) - G * 0.7
+        const beatX = bar.innerX + m.headInset + barTickX(bar, t)
+        const nextX = bar.innerX + m.headInset + barTickX(bar, Math.min(bar.ticks, t + dd))
+        const slotW = Math.max(G * 2.3, Math.min(G * 3.4, nextX - beatX))
         return {
           kind: 'slot',
-          x: x0,
-          y: rl.top + G * 0.2,
-          w: Math.max(G * 1.2, x1 - x0),
+          x: beatX - G * 1.15,
+          y: rl.headY - G * 1.35,
+          w: slotW,
           bar: h.bar,
         }
       }
@@ -674,8 +676,10 @@ export function ScoreView({
     if (h.kind === 'staff-position') {
       if (!isAssemblyReady(getEditor().assembly)) assembleAll()
       placeAt(h.bar, h.tick, h.pitch, h.trackId ?? 'melody')
+      triggerSparkleAtClient(e.clientX, e.clientY)
     } else if (h.kind === 'rhythm') {
       tapRhythm(h.row, h.bar, h.tick)
+      triggerSparkleAtClient(e.clientX, e.clientY)
     } else if (h.kind === 'lyric') {
       select(null)
       setLyric({ verse: h.verse, bar: h.bar, index: h.index })
@@ -991,7 +995,20 @@ export function ScoreView({
   // Continuous Scrollable Storybook Sheet
   return (
     <div ref={stageRef} className="sv-stage sv-stage-scroll">
+      {/* Lush Semi-3D Musical Flower Garden Flanks matching Thư viện 100% on wide desktop screens */}
+      <div className="sv-stage-garden" aria-hidden="true">
+        <div
+          className="sv-stage-flank sv-stage-flank-left"
+          style={{ backgroundImage: `url(${ART.v17GardenLeft})` }}
+        />
+        <div
+          className="sv-stage-flank sv-stage-flank-right"
+          style={{ backgroundImage: `url(${ART.v17GardenRight})` }}
+        />
+      </div>
       <div ref={paperRef} className="notebook-sheet sv-paper">
+        <img className="sv-flora sv-flora-tl" src={ART.corners.tl} alt="" aria-hidden="true" />
+        <img className="sv-flora sv-flora-tr" src={ART.corners.tr} alt="" aria-hidden="true" />
         <img className="sv-flora sv-flora-bl" src={ART.corners.bl} alt="" aria-hidden="true" />
         <img className="sv-flora sv-flora-br" src={ART.corners.br} alt="" aria-hidden="true" />
 
@@ -1343,7 +1360,7 @@ export function ScoreView({
             </>
           )}
 
-          <TextbookFooterIllustration />
+          <TextbookFooterIllustration playing={playing} />
         </div>
       </div>
     </div>

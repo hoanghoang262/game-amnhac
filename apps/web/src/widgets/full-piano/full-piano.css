@@ -71,12 +71,8 @@
   justify-content: space-between;
   gap: 8px;
   padding: 8px 12px 7px;
-  border-bottom: 1.5px solid var(--studio-border, #dce7f3);
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.98) 0%,
-    var(--studio-surface-subtle, #f6faff) 100%
-  );
+  border-bottom: 1.5px solid #d6e9fa;
+  background: linear-gradient(90deg, #f0f9ff 0%, #fffbeb 100%);
   box-sizing: border-box;
 }
 
@@ -2126,6 +2122,21 @@
 }
 
 /* ---- Phones (360..680px): 2-Row Scrollable Toolbar + Slim 52px Picker + Visible Staff ---- */
+/* Laptop compact height tuning (<= 780px): fit 2 full staves comfortably above piano! */
+@media (max-height: 780px) and (min-width: 961px) {
+  .full-piano {
+    gap: 10px;
+    padding: 10px clamp(12px, 1.8vw, 20px) 10px;
+  }
+  .fp-stage-row {
+    flex: 1.28 1 0;
+  }
+  .fp-case {
+    flex: 0.86 1 0;
+    max-height: 238px;
+  }
+}
+
 @media (max-width: 680px) {
   .full-piano {
     gap: 8px;
@@ -2408,12 +2419,8 @@
   flex-direction: column;
   row-gap: 8px;
   padding: 6px 12px;
-  border-bottom: 1.5px solid var(--studio-border, #e2cfa8);
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.98) 0%,
-    var(--studio-surface-subtle, #f8fafc) 100%
-  );
+  border-bottom: 1.5px solid #d6e9fa;
+  background: linear-gradient(90deg, #f0f9ff 0%, #ffffff 55%, #fffbeb 100%);
   border-radius: 18px 18px 0 0;
   box-sizing: border-box;
 }
@@ -3167,6 +3174,21 @@
 }
 .fp-perc-pad[data-lit="true"] .fp-perc-art {
   transform: scale(1.12);
+}
+
+/* Laptop compact height tuning (<= 780px): fit 2 full staves comfortably above piano! */
+@media (max-height: 780px) and (min-width: 961px) {
+  .full-piano {
+    gap: 10px;
+    padding: 10px clamp(12px, 1.8vw, 20px) 10px;
+  }
+  .fp-stage-row {
+    flex: 1.28 1 0;
+  }
+  .fp-case {
+    flex: 0.86 1 0;
+    max-height: 238px;
+  }
 }
 
 @media (max-width: 680px) {

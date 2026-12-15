@@ -38,18 +38,90 @@ export function BlankStaffIllustration() {
   )
 }
 
-/** Crisp full-color Semi-3D Pixar storybook meadow footer (zero blur, sits strictly below the last phrase). */
-export function TextbookFooterIllustration() {
+/**
+ * Full-width edge-to-edge Living Flowerbed Garden Strip at the bottom of the unified white music sheet.
+ * - Seamless 100%-wide transparent botanical flowerbed (`ART.v10MeadowFooter`) with zero side cutoffs.
+ * - Live GPU-only animated critters: singing songbird + floating notes, fluttering butterfly,
+ *   buzzing golden honeybee, and Bé Nốt hopping cheerfully along the flowerbed (dances livelier when playing!).
+ * - Zero layout reflow; all animations pause cleanly under `prefers-reduced-motion: reduce`.
+ */
+export function TextbookFooterIllustration({ playing = false }: { playing?: boolean }) {
   return (
-    <div className="sv-textbook-footer" aria-hidden="true">
-      <img
-        src={ART.v10MeadowFooter}
-        alt=""
-        width={1280}
-        height={510}
-        className="sv-textbook-footer-art sv-footer-bird"
-        decoding="async"
-      />
+    <div
+      className="sv-textbook-footer"
+      data-playing={playing ? 'true' : undefined}
+      aria-hidden="true"
+    >
+      <div className="sv-garden-actors">
+        {/* Singing songbird perched on the left blossoms with floating golden musical notes */}
+        <span className="sv-garden-bird-wrap">
+          <img
+            src={ART.stickers.bird}
+            alt=""
+            width={44}
+            height={44}
+            className="sv-garden-bird sv-footer-bird"
+            decoding="async"
+          />
+          <svg
+            className="sv-garden-notes sv-footer-notes"
+            width="28"
+            height="28"
+            viewBox="0 0 28 28"
+            aria-hidden="true"
+          >
+            <path
+              d="M9 19V7l11-2v11"
+              fill="none"
+              stroke="#f59e0b"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <ellipse cx="6.8" cy="19.8" rx="3.1" ry="2.2" fill="#f59e0b" />
+            <ellipse cx="17.8" cy="17.2" rx="3.1" ry="2.2" fill="#0ea5e9" />
+          </svg>
+        </span>
+
+        {/* Fluttering pink-gold butterfly gliding smoothly over the flowers */}
+        <span className="sv-garden-butterfly">
+          <img
+            src={ART.stickers.butterfly}
+            alt=""
+            width={42}
+            height={36}
+            className="sv-garden-butterfly-img"
+            decoding="async"
+          />
+        </span>
+
+        {/* Bé Nốt Semi-3D hopping & strolling playfully along the meadow strip */}
+        <span className="sv-garden-mascot">
+          <img
+            src={ART.v10MascotNote}
+            alt=""
+            width={54}
+            height={54}
+            className="sv-garden-mascot-img"
+            decoding="async"
+          />
+        </span>
+
+        {/* Smiling golden honeybee buzzing cheerfully around the right blossoms */}
+        <span className="sv-garden-bee">
+          <img
+            src={ART.stickers.bee}
+            alt=""
+            width={36}
+            height={36}
+            className="sv-garden-bee-img"
+            decoding="async"
+          />
+        </span>
+      </div>
+
+      {/* Seamless 100%-width edge-to-edge lush flowerbed grass strip */}
+      <div className="sv-garden-bed" style={{ backgroundImage: `url(${ART.v10MeadowFooter})` }} />
     </div>
   )
 }

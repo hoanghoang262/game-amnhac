@@ -13,17 +13,129 @@
   height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 18px clamp(16px, 2.8vw, 32px) 48px;
+  padding: 18px clamp(16px, 2.8vw, 32px) 0;
   box-sizing: border-box;
-  /* Crisp Lingora × WonderLearn sunlit snow-sky canvas */
-  background: linear-gradient(180deg, #ecf7ff 0%, #f7fbff 42%, #ffffff 100%);
+  display: flex;
+  flex-direction: column;
+  /* Crisp Lingora × WonderLearn sunlit sky-garden canvas */
+  background: linear-gradient(180deg, #dff3ff 0%, #eff8ff 46%, #f8fcff 100%);
+}
+
+/* ---- Semi-3D Musical Flower Garden Flanks (fills empty left & right margins on desktop/widescreen) ---- */
+.lv-garden-flanks {
+  position: fixed;
+  top: var(--topbar-h, 66px);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+.lv-garden-flank {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: clamp(230px, 23vw, 430px);
+  background-repeat: no-repeat;
+  background-size: cover;
+  pointer-events: none;
+}
+.lv-garden-flank-left {
+  left: 0;
+  background-position: left bottom;
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 68%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 68%, transparent 100%);
+}
+.lv-garden-flank-right {
+  right: 0;
+  background-position: right bottom;
+  -webkit-mask-image: linear-gradient(270deg, #000 0%, #000 68%, transparent 100%);
+  mask-image: linear-gradient(270deg, #000 0%, #000 68%, transparent 100%);
+}
+.lv-garden-butterfly {
+  position: absolute;
+  left: 34%;
+  top: 34%;
+  filter: drop-shadow(0 4px 8px rgba(15, 42, 80, 0.16));
+  animation: lv-flank-flutter 9.5s ease-in-out infinite;
+  will-change: transform;
+}
+.lv-garden-bee {
+  position: absolute;
+  right: 28%;
+  top: 44%;
+  filter: drop-shadow(0 4px 8px rgba(15, 42, 80, 0.16));
+  animation: lv-flank-buzz 7.8s ease-in-out infinite;
+  will-change: transform;
+}
+@keyframes lv-flank-flutter {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-6deg);
+  }
+  33% {
+    transform: translate3d(26px, -24px, 0) rotate(8deg);
+  }
+  66% {
+    transform: translate3d(-12px, -38px, 0) rotate(-8deg);
+  }
+}
+@keyframes lv-flank-buzz {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(4deg);
+  }
+  50% {
+    transform: translate3d(-24px, -22px, 0) rotate(-8deg);
+  }
+}
+.lv-garden-bottom {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  width: calc(100% + clamp(32px, 5.6vw, 64px));
+  height: 82px;
+  margin: auto calc(clamp(16px, 2.8vw, 32px) * -1) 0;
+  padding-top: 20px;
+  background-repeat: repeat-x;
+  background-position: center bottom;
+  background-size: auto 82px;
+  pointer-events: none;
+}
+@media (max-width: 1240px) {
+  .lv-garden-flanks {
+    opacity: 0.45;
+  }
+  .lv-garden-flank {
+    width: 180px;
+  }
+}
+@media (max-width: 1080px) {
+  .lv-garden-flanks {
+    display: none;
+  }
+}
+[data-theme="minimal"] .lv-garden-flanks,
+[data-theme="minimal"] .lv-garden-bottom,
+[data-contrast="high"] .lv-garden-flanks,
+[data-contrast="high"] .lv-garden-bottom {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv-garden-butterfly,
+  .lv-garden-bee {
+    animation: none;
+  }
 }
 
 .lv-inner {
   position: relative;
-  z-index: 2;
+  z-index: 3;
+  width: 100%;
   max-width: 1180px;
   margin: 0 auto;
+  padding-bottom: 18px;
   display: flex;
   flex-direction: column;
   gap: 18px;
