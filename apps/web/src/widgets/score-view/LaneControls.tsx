@@ -20,6 +20,7 @@ import {
 import {
   AlignLeft,
   Drum,
+  Eraser,
   Hand,
   Hash,
   ListVideo,
@@ -36,6 +37,7 @@ import {
   getEditor,
   type PointerMode,
   setActiveMelody,
+  setEraseMode,
   setMuted,
   setPointerMode,
   useEditor,
@@ -155,8 +157,10 @@ function SelectModeSvg() {
   )
 }
 
-const POINTER_MODES: readonly {
-  id: PointerMode
+type ActionBarMode = PointerMode | 'erase'
+
+const ACTION_MODES: readonly {
+  id: ActionBarMode
   label: string
   ariaLabel: string
   title: string
@@ -165,21 +169,32 @@ const POINTER_MODES: readonly {
     id: 'select',
     label: 'Chọn',
     ariaLabel: 'Chọn',
-    title: 'Chọn & chỉnh nốt (mặc định, không viết nhầm)',
+    title: 'Chọn & kéo đổi cao độ nốt (không viết nhầm)',
   },
   { id: 'write', label: 'Viết', ariaLabel: 'Viết nốt', title: 'Chạm khuông để viết nốt nhạc' },
+  {
+    id: 'erase',
+    label: 'Xoá',
+    ariaLabel: 'Tẩy nốt',
+    title: 'Chế độ Xoá: chạm nốt, phách trống hoặc icon nhạc cụ để xoá ngay',
+  },
+  {
+    id: 'hand',
+    label: 'Kéo',
+    ariaLabel: 'Bàn tay kéo trang',
+    title: 'Bàn tay kéo cuộn bản nhạc tự do không sợ chạm nhầm',
+  },
 ]
 
 /**
- * Clean Minimal Sheet Header (1 Job = 1 Place):
- * - Left: Glossy 3D red Phát/Dừng button + 1 compact 2-column `♩ BPM · Cài đặt ▾` popover
- *   (Left col: Tempo, Lặp lại, Gõ nhịp đều, Đếm 1-2, Dừng từng câu, Đổi giọng, Nhạc đệm;
- *    Right col: Tên nốt Đô Rê Mi, Bàn tay đọc nhạc SGK, Hình nhạc cụ dưới phách, Lời bài hát).
- * - Right: 2-mode Pointer Switcher (`Chọn` default | `Viết`).
+ * Clean Streamlined Sheet Header (1 Job = 1 Place):
+ * - Left: Emerald Phát/Dừng button + 1 compact 2-column `♩ BPM · Cài đặt ▾` popover.
+ * - Right: Centralized colorful 4-mode Action Switcher (`Chọn` | `Viết` | `Xoá` | `Kéo`).
  */
 export function PaperHeader() {
   const score = useEditor((s) => s.score)
   const pointerMode = useEditor((s) => s.pointerMode)
+  const eraseMode = useEditor((s) => s.eraseMode)
   const playing = usePlayback((p) => p.playing)
   const loop = usePlayback((p) => p.loop)
   const pauseByPhrase = usePlayback((p) => p.pauseByPhrase)
@@ -541,9 +556,9 @@ export function PaperHeader() {
       </div>
 
       <div className="sv-util-right">
-        <div className="sv-cursor-seg" role="radiogroup" aria-label="Chế độ chuột">
-          {POINTER_MODES.map((pm) => {
-            const active = pointerMode === pm.id
+        <div className="sv-cursor-seg" role="radiogroup" aria-label="Chế độ thao tác">
+          {ACTION_MODES.map((pm) => {
+            const active = pm.id === 'erase' ? eraseMode : !eraseMode && pointerMode === pm.id
             return (
               <button
                 key={pm.id}
@@ -554,9 +569,25 @@ export function PaperHeader() {
                 title={pm.title}
                 className="sv-cursor-btn"
                 data-pointer-mode={pm.id}
-                onClick={() => setPointerMode(pm.id)}
+                onClick={() => {
+                  if (pm.id === 'erase') {
+                    setPointerMode('write')
+                    setEraseMode(true)
+                  } else {
+                    setEraseMode(false)
+                    setPointerMode(pm.id)
+                  }
+                }}
               >
-                {pm.id === 'write' ? <WriteModeSvg /> : <SelectModeSvg />}
+                {pm.id === 'write' ? (
+                  <WriteModeSvg />
+                ) : pm.id === 'select' ? (
+                  <SelectModeSvg />
+                ) : pm.id === 'erase' ? (
+                  <Eraser size={14} strokeWidth={2.3} aria-hidden="true" />
+                ) : (
+                  <Hand size={14} strokeWidth={2.3} aria-hidden="true" />
+                )}
                 <span className="sv-cursor-lbl">{pm.label}</span>
               </button>
             )
@@ -601,6 +632,7 @@ export function LaneBadgesOverlay({
   const score = useEditor((s) => s.score)
   const activeMelodyId = useEditor((s) => s.activeMelodyId)
   const muted = useEditor((s) => s.muted)
+  const eraseMode = useEditor((s) => s.eraseMode)
 
   const toggleMute = (id: string) => {
     const next = !muted[id]
@@ -660,6 +692,7 @@ export function LaneBadgesOverlay({
               data-active={isActive ? 'true' : undefined}
               data-muted={isMuted ? 'true' : undefined}
               data-drop-hover={isDropHover ? 'true' : undefined}
+              data-erase-target={eraseMode && item.removable && onRemoveBadge ? 'true' : undefined}
             >
               <div
                 className="sv-lane-medallion"
@@ -683,10 +716,24 @@ export function LaneBadgesOverlay({
                   <button
                     type="button"
                     className="sv-lane-main"
-                    aria-label={`Viết cho ${melInfo?.name ?? label}`}
+                    aria-label={
+                      eraseMode && item.removable
+                        ? `Xoá ${melInfo?.name ?? label} ở Câu ${item.sysIndex + 1}`
+                        : `Viết cho ${melInfo?.name ?? label}`
+                    }
                     aria-pressed={isActive}
-                    title={`Nhạc cụ dòng này: ${melInfo?.name ?? label} (thả nhạc cụ khác vào đây để đổi)`}
-                    onClick={() => setActiveMelody(item.id)}
+                    title={
+                      eraseMode && item.removable
+                        ? `Chạm để xoá ${melInfo?.name ?? label}`
+                        : `Nhạc cụ dòng này: ${melInfo?.name ?? label} (thả nhạc cụ khác vào đây để đổi)`
+                    }
+                    onClick={() => {
+                      if (eraseMode && item.removable && onRemoveBadge) {
+                        onRemoveBadge(item)
+                        return
+                      }
+                      setActiveMelody(item.id)
+                    }}
                   >
                     <span className="sv-lane-icon-halo" aria-hidden="true">
                       <InstrumentArt id={item.instrument} size={38} />
@@ -696,14 +743,32 @@ export function LaneBadgesOverlay({
                     </span>
                   </button>
                 ) : (
-                  <div className="sv-lane-main sv-lane-static" title={percInfo?.name ?? label}>
+                  <button
+                    type="button"
+                    className="sv-lane-main sv-lane-static"
+                    title={
+                      eraseMode && item.removable
+                        ? `Chạm để xoá dòng ${percInfo?.name ?? label}`
+                        : (percInfo?.name ?? label)
+                    }
+                    aria-label={
+                      eraseMode && item.removable
+                        ? `Xoá dòng ${percInfo?.name ?? label}`
+                        : (percInfo?.name ?? label)
+                    }
+                    onClick={() => {
+                      if (eraseMode && item.removable && onRemoveBadge) {
+                        onRemoveBadge(item)
+                      }
+                    }}
+                  >
                     <span className="sv-lane-icon-halo" aria-hidden="true">
                       <InstrumentArt id={item.instrument} size={36} />
                     </span>
                     <span className="sv-lane-name" style={{ color: accent }}>
                       {label}
                     </span>
-                  </div>
+                  </button>
                 )}
                 <button
                   type="button"

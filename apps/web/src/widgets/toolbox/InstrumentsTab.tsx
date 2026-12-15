@@ -38,6 +38,8 @@ const PERC_ITEMS: readonly { id: PercId; label: string; ariaName: string }[] = [
   { id: 'tambourine', label: 'Tem-bơ-rin', ariaName: 'Tem-bơ-rin' },
   { id: 'triangle', label: 'Trai-en-gô', ariaName: 'Trai-en-gô' },
   { id: 'maracas', label: 'Ma-ra-cát', ariaName: 'Ma-ra-cát' },
+  { id: 'vo-tay', label: 'Vỗ tay', ariaName: 'Vỗ tay' },
+  { id: 'giam-chan', label: 'Giậm chân', ariaName: 'Giậm chân' },
 ]
 
 function makeInstGhost(btn: HTMLButtonElement, fallbackLabel: string): HTMLElement {

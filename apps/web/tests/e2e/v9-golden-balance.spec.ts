@@ -469,7 +469,7 @@ test.describe('V9 Golden Polish — Nhạc cụ Zero-Overlap Turntable, Airy Too
           expect(caseRect.y + caseRect.height).toBeLessThanOrEqual(vh + 1)
         }
 
-        // 2. InstrumentWheel zero-overlap mechanical check across ALL 5 active states!
+        // 2. Direct 5-Instrument Studio Picker zero-overlap mechanical check across ALL 5 active states!
         const wheelStates: { id: string; fullName: string }[] = [
           { id: 'piano', fullName: 'Đàn Piano Cầu Vồng' },
           { id: 'xylophone', fullName: 'Mộc Cầm Gỗ' },
@@ -487,84 +487,38 @@ test.describe('V9 Golden Polish — Nhạc cụ Zero-Overlap Turntable, Airy Too
                   const card = document
                     .querySelector<HTMLElement>('.fp-wheel-card')
                     ?.getBoundingClientRect()
-                  const dock = document
-                    .querySelector<HTMLElement>('.fp-wheel-dock')
-                    ?.getBoundingClientRect()
-                  if (!card || !dock) return ['missing .fp-wheel-card or .fp-wheel-dock']
+                  if (!card) return ['missing .fp-wheel-card']
 
-                  const boxGap = (a: DOMRect, b: DOMRect) => {
-                    const dx = Math.max(a.left - b.right, b.left - a.right)
-                    const dy = Math.max(a.top - b.bottom, b.top - a.bottom)
-                    return Math.max(dx, dy)
-                  }
-
-                  const slots = [...document.querySelectorAll<HTMLElement>('.fp-wheel-slot')].map(
-                    (slot) => {
-                      const disc = slot
-                        .querySelector<HTMLElement>('.fp-wheel-disc')
-                        ?.getBoundingClientRect()
-                      const cap = slot
-                        .querySelector<HTMLElement>('.fp-wheel-caption')
-                        ?.getBoundingClientRect()
-                      return {
-                        id: slot.dataset.instrument ?? '',
-                        delta: slot.dataset.wheelSlot ?? '',
-                        disc,
-                        cap,
-                      }
-                    },
+                  const items = [...document.querySelectorAll<HTMLElement>('.fp-picker-item')].map(
+                    (el) => ({
+                      id: el.dataset.instrument ?? '',
+                      rect: el.getBoundingClientRect(),
+                    }),
                   )
 
                   const issues: string[] = []
-                  if (
-                    dock.left < card.left - 0.5 ||
-                    dock.right > card.right + 0.5 ||
-                    dock.top < card.top - 0.5 ||
-                    dock.bottom > card.bottom + 0.5
-                  ) {
-                    issues.push(
-                      `dock clips outside .fp-wheel-card (dock bottom=${dock.bottom.toFixed(1)} vs card bottom=${card.bottom.toFixed(1)})`,
-                    )
+                  if (items.length !== 5) {
+                    issues.push(`expected 5 picker items, got ${items.length}`)
                   }
-                  const visibleCaps = slots.filter(
-                    (s) => s.cap && s.cap.width > 0 && s.cap.height > 0,
-                  )
-                  if (visibleCaps.length !== 4) {
-                    issues.push(`expected 4 visible captions, got ${visibleCaps.length}`)
-                  }
-                  for (const s of visibleCaps) {
-                    const c = s.cap as DOMRect
+                  for (let i = 0; i < items.length; i++) {
+                    const cur = items[i]
+                    if (!cur) continue
+                    const r = cur.rect
                     if (
-                      c.left < card.left - 0.5 ||
-                      c.right > card.right + 0.5 ||
-                      c.top < card.top - 0.5 ||
-                      c.bottom > card.bottom + 0.5
+                      r.left < card.left - 0.5 ||
+                      r.right > card.right + 0.5 ||
+                      r.top < card.top - 0.5 ||
+                      r.bottom > card.bottom + 0.5
                     ) {
-                      issues.push(`caption ${s.id}(slot ${s.delta}) clips outside .fp-wheel-card`)
+                      issues.push(`picker item ${cur.id} clips outside .fp-wheel-card`)
                     }
-                    const dockGap = boxGap(c, dock)
-                    if (dockGap < 4) {
-                      issues.push(
-                        `caption ${s.id}(slot ${s.delta}) -> dock gap=${dockGap.toFixed(1)}px (< 4px)`,
-                      )
-                    }
-                    for (const other of slots) {
-                      if (other.id === s.id) continue
-                      if (other.disc) {
-                        const dg = boxGap(c, other.disc)
-                        if (dg < 4) {
-                          issues.push(
-                            `caption ${s.id}(slot ${s.delta}) -> disc ${other.id}(slot ${other.delta}) gap=${dg.toFixed(1)}px (< 4px)`,
-                          )
-                        }
-                      }
-                      if (other.cap && other.cap.width > 0 && other.cap.height > 0) {
-                        const cg = boxGap(c, other.cap)
-                        if (cg < 4) {
-                          issues.push(
-                            `caption ${s.id}(slot ${s.delta}) -> caption ${other.id}(slot ${other.delta}) gap=${cg.toFixed(1)}px (< 4px)`,
-                          )
-                        }
+                    const next = items[i + 1]
+                    if (next) {
+                      const gap = next.rect.top - r.bottom
+                      if (gap < 3.5) {
+                        issues.push(
+                          `picker item ${cur.id} -> ${next.id} vertical gap=${gap.toFixed(1)}px (< 3.5px)`,
+                        )
                       }
                     }
                   }

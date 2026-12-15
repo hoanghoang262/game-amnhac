@@ -1,16 +1,11 @@
 /* V8 Vibrant Elementary Shell Overrides & 66px TopBar Sync (loaded before studio.css, so use high specificity) */
 
 .classroom-app.studio-app {
-  /* Unified WonderLearn × Lingora sunlit azure-sky ambiance inheriting Trang chủ's Pixar world */
+  /* Crisp vibrant sky-azure outer studio canvas (ZERO blur, rich joyful WonderLearn spirit!) */
   --bg-canvas:
-    linear-gradient(
-      180deg,
-      rgba(216, 241, 255, 0.8) 0%,
-      rgba(238, 248, 255, 0.9) 48%,
-      rgba(230, 245, 255, 0.84) 100%
-    ),
-    var(--art-v10-home-hero, var(--art-v9-meadow, var(--art-backdrop))) center bottom / cover
-    no-repeat;
+    radial-gradient(ellipse 680px 180px at 18% 8%, rgba(255, 255, 255, 0.72) 0%, transparent 72%),
+    radial-gradient(ellipse 620px 180px at 84% 14%, rgba(255, 255, 255, 0.65) 0%, transparent 72%),
+    linear-gradient(180deg, #9ddaff 0%, #c6ebff 52%, #dff4ff 100%);
   --paper: #ffffff;
   --paper-edge: #dce7f3;
   --paper-border: #dce7f3;
@@ -146,7 +141,12 @@
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior-y: contain;
+  scroll-snap-type: y proximity;
   -webkit-overflow-scrolling: touch;
+}
+
+.classroom-app.studio-app .studio-home-area .hh-section {
+  scroll-snap-align: start;
 }
 
 /* Option A Canva/Figma Sidebar column: flush-left 64px 4-icon rail <-> 300px (64px rail + 236px drawer) */
@@ -201,5 +201,11 @@ body .drag-ghost[data-over="true"] {
   }
   .classroom-app.studio-app .studio-drawer-backdrop {
     inset: var(--topbar-h, 66px) 0 0 0;
+  }
+}
+
+@media (max-width: 680px) {
+  .classroom-app.studio-app {
+    --topbar-h: 56px;
   }
 }

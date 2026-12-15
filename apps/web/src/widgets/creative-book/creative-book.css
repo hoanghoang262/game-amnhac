@@ -616,6 +616,12 @@
   background: #ffffff;
 }
 
+@media (max-width: 680px) {
+  .cb-corner-curl {
+    display: none;
+  }
+}
+
 /* ---- Reduced Motion (instant 0ms swap) ---- */
 @media (prefers-reduced-motion: reduce) {
   .cb-flip-leaf {

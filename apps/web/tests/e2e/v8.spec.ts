@@ -173,31 +173,32 @@ test.describe('V8 Dừng từng câu phrase auto-pause', () => {
 test.describe('V8 Nhạc cụ Rotary Wheel (Vòng xoay nhạc cụ) & Constant Bezel Height', () => {
   test.use({ viewport: { width: 1366, height: 768 }, initialMode: 'home' })
 
-  test('rotary wheel selects all 5 instruments and bezel height stays constant across 1/2/3 octaves', async ({
+  test('direct 5-instrument picker selects all 5 instruments and bezel height stays constant across 1/2/3 octaves', async ({
     app: p,
   }) => {
     await p.locator('[data-mode-tab="piano"]').click()
     await expect(p.locator('.fp-wheel-card')).toBeVisible()
-    await expect(p.locator('.fp-wheel-badge')).toHaveText('Vòng xoay nhạc cụ')
+    await expect(p.locator('.fp-wheel-badge')).toHaveText('Chọn nhạc cụ')
 
-    // Click each of the 5 instruments on the rotary wheel
-    const instruments: { id: string; label: string; surface: string }[] = [
-      { id: 'xylophone', label: 'Mộc cầm', surface: 'xylophone' },
-      { id: 'sao', label: 'Sáo trúc', surface: 'sao' },
-      { id: 'dan-bau', label: 'Đàn bầu', surface: 'dan-bau' },
-      { id: 'percussion', label: 'Bộ gõ', surface: 'percussion' },
-      { id: 'piano', label: 'Đàn piano', surface: 'piano' },
+    // Click each of the 5 instruments directly in the picker
+    const instruments: { id: string; fullName: string; surface: string }[] = [
+      { id: 'xylophone', fullName: 'Mộc Cầm Gỗ', surface: 'xylophone' },
+      { id: 'sao', fullName: 'Sáo Trúc Việt', surface: 'sao' },
+      { id: 'dan-bau', fullName: 'Đàn Bầu Độc Huyền', surface: 'dan-bau' },
+      { id: 'percussion', fullName: 'Bộ Gõ Tiểu Học', surface: 'percussion' },
+      { id: 'piano', fullName: 'Đàn Piano Cầu Vồng', surface: 'piano' },
     ]
     for (const inst of instruments) {
       const tab = p.locator(`[data-instrument-tab="${inst.id}"]`)
       await tab.click()
       await expect(tab).toHaveAttribute('aria-selected', 'true')
       await expect(p.locator('.full-piano')).toHaveAttribute('data-active-surface', inst.surface)
-      await expect(p.locator('.fp-wheel-pill-name')).toHaveText(inst.label)
+      await expect(p.locator('.fp-wheel-showcase-name')).toHaveText(inst.fullName)
     }
 
-    // Spin button advances cleanly from Piano -> Mộc cầm and back
-    await p.locator('.fp-wheel-spin-pill').click()
+    // Keyboard ArrowDown advances cleanly from Piano -> Mộc cầm and back
+    await p.locator('[data-instrument-tab="piano"]').focus()
+    await p.keyboard.press('ArrowDown')
     await expect(p.locator('.full-piano')).toHaveAttribute('data-active-surface', 'xylophone')
     await p.locator('[data-instrument-tab="piano"]').click()
     await expect(p.locator('.full-piano')).toHaveAttribute('data-active-surface', 'piano')

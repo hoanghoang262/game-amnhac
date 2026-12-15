@@ -361,7 +361,7 @@ export function InstrumentScoreStage({
     const el = scrollRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
     const update = () => {
-      const next = Math.max(460, Math.floor(el.clientWidth - 16))
+      const next = Math.max(300, Math.floor(el.clientWidth - 16))
       setStageWidth((prev) => (Math.abs(prev - next) >= 4 ? next : prev))
     }
     update()
@@ -371,6 +371,9 @@ export function InstrumentScoreStage({
   }, [])
 
   const isPerc = activeSurface === 'percussion'
+  // On melodic surfaces strip hidden percussion rows before layout so empty rhythm
+  // tracks never reserve ~170px of phantom vertical whitespace between systems.
+  const layoutInput = useMemo(() => (isPerc ? score : { ...score, rhythm: [] }), [score, isPerc])
   // Balanced engraving on Nhạc cụ:
   // - 2/4 fits all 4 default bars on 1 clean full-width line on desktop (zero orphan Bar 4!).
   // - 3/4 and 4/4 put 2 spacious bars per line (Bars 1-2 on Line 1, Bars 3-4 dead-straight below on Line 2).
@@ -378,11 +381,11 @@ export function InstrumentScoreStage({
   const logicalWidth =
     stageWidth >= 640
       ? Math.max(stageWidth, isPerc && score.timeSig !== '2/4' ? 1180 : 1060)
-      : stageWidth
+      : Math.max(stageWidth, 430)
   const masterColumns = stageWidth < 640 ? 2 : score.timeSig === '2/4' ? 4 : 2
   const layout = useMemo(
     () =>
-      layoutScore(score, {
+      layoutScore(layoutInput, {
         width: logicalWidth,
         gap: STAGE_GAP,
         scrollable: true,
@@ -404,20 +407,20 @@ export function InstrumentScoreStage({
               systemGap: STAGE_GAP * 0.35,
             }
           : {
-              sidePad: 28,
+              sidePad: 26,
               endPad: 14,
               clefW: STAGE_GAP * 3.55,
               sigW: STAGE_GAP * 2.65,
-              barPad: STAGE_GAP * 1.75,
-              minCol: STAGE_GAP * 2.65,
-              topPad: STAGE_GAP * 1.45,
-              bottomPad: STAGE_GAP * 2.25,
-              systemGap: STAGE_GAP * 1.05,
+              barPad: STAGE_GAP * 1.65,
+              minCol: STAGE_GAP * 2.5,
+              topPad: STAGE_GAP * 1.15,
+              bottomPad: STAGE_GAP * 1.65,
+              systemGap: STAGE_GAP * 0.65,
             },
         tapPitchRange: { min: MIN_WRITTEN_PITCH, max: MAX_WRITTEN_PITCH },
         hideMelody: isPerc,
       }),
-    [score, logicalWidth, masterColumns, isPerc],
+    [layoutInput, logicalWidth, masterColumns, isPerc],
   )
 
   useEffect(() => {

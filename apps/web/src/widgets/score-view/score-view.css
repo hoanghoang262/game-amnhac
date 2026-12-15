@@ -297,22 +297,22 @@
   border-color: #0284c7;
 }
 
-/* 2-mode Canvas Cursor Switcher (Chọn · Viết) */
+/* Centralized Vibrant 4-Mode Action Switcher (Chọn · Viết · Xoá · Kéo) */
 .sv-cursor-seg {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px;
+  gap: 4px;
+  padding: 3.5px;
   height: 40px;
   border-radius: 999px;
-  background: var(--studio-surface-subtle, #f6faff);
-  border: 1.5px solid var(--studio-border, #dce7f3);
+  background: #f1f7fe;
+  border: 1.5px solid #cde4fa;
   box-sizing: border-box;
 }
 .sv-cursor-btn {
-  height: 30px;
-  padding: 0 13px;
-  border: 0;
+  height: 31px;
+  padding: 0 11px;
+  border: 1.5px solid transparent;
   border-radius: 999px;
   background: transparent;
   color: #475569;
@@ -320,7 +320,7 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  font: 800 0.79rem / 1 var(--font-display);
+  font: 800 0.78rem / 1 var(--font-display);
   white-space: nowrap;
   cursor: pointer;
   transition: transform 80ms ease-out;
@@ -329,19 +329,32 @@
   line-height: 1;
 }
 .sv-cursor-btn:hover:not([aria-checked="true"]) {
-  background: rgba(255, 255, 255, 0.82);
+  background: rgba(255, 255, 255, 0.9);
   color: #0f172a;
 }
-.sv-cursor-btn[aria-checked="true"] {
-  background: #ffffff;
-  color: #0284c7;
-  box-shadow: var(--shadow-sm, 0 2px 8px -2px rgba(15, 23, 42, 0.12));
-}
 .sv-cursor-btn[data-pointer-mode="select"][aria-checked="true"] {
-  color: #7c3aed;
+  background: linear-gradient(180deg, #a855f7 0%, #7c3aed 100%);
+  border-color: #6d28d9;
+  color: #ffffff;
+  box-shadow: 0 4px 12px -4px rgba(124, 58, 237, 0.55);
+}
+.sv-cursor-btn[data-pointer-mode="write"][aria-checked="true"] {
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  border-color: #0369a1;
+  color: #ffffff;
+  box-shadow: 0 4px 12px -4px rgba(2, 132, 199, 0.55);
+}
+.sv-cursor-btn[data-pointer-mode="erase"][aria-checked="true"] {
+  background: linear-gradient(180deg, #fb7185 0%, #e11d48 100%);
+  border-color: #be123c;
+  color: #ffffff;
+  box-shadow: 0 4px 12px -4px rgba(225, 29, 72, 0.55);
 }
 .sv-cursor-btn[data-pointer-mode="hand"][aria-checked="true"] {
-  color: #d97706;
+  background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 100%);
+  border-color: #d97706;
+  color: #ffffff;
+  box-shadow: 0 4px 12px -4px rgba(217, 119, 6, 0.55);
 }
 
 /* Compact Tốc độ · Điệu nền popover */
@@ -587,7 +600,7 @@
   cursor: pointer;
 }
 
-/* Scrollable vertical sheet viewport — transparent luminous flow harmonizing directly with the meadow BG! */
+/* Luminous Crisp Sky-Cloud Canvas Viewport (ZERO blur, vibrant & joyful, pure white cards float cleanly above!) */
 .notebook-scroll {
   position: relative;
   z-index: 5;
@@ -596,28 +609,57 @@
   overflow-y: auto;
   overflow-x: auto;
   contain: paint;
-  margin-right: 4px;
-  padding: 20px 26px 28px 22px;
-  background: transparent;
-  border-radius: 0 0 20px 20px;
+  margin-right: 0;
+  padding: 20px 26px 0 22px;
+  background:
+    radial-gradient(ellipse 380px 90px at 14% 12%, rgba(255, 255, 255, 0.92) 0%, transparent 72%),
+    radial-gradient(ellipse 340px 80px at 86% 18%, rgba(255, 255, 255, 0.88) 0%, transparent 72%),
+    radial-gradient(ellipse 420px 100px at 50% 62%, rgba(255, 255, 255, 0.7) 0%, transparent 72%),
+    linear-gradient(180deg, #d7f0ff 0%, #e8f6ff 48%, #e2f5ff 100%);
+  border-radius: 0 0 18.5px 18.5px;
   scroll-behavior: smooth;
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+  scrollbar-color: rgba(56, 189, 248, 0.45) transparent;
   scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
   align-items: center;
 }
+[data-theme="festival"] .notebook-scroll {
+  background:
+    radial-gradient(ellipse 360px 90px at 18% 12%, rgba(255, 255, 255, 0.85) 0%, transparent 72%),
+    radial-gradient(ellipse 320px 80px at 84% 20%, rgba(255, 244, 214, 0.82) 0%, transparent 72%),
+    linear-gradient(180deg, #ffedd5 0%, #fff7ed 50%, #fef3c7 100%);
+}
+[data-theme="minimal"] .notebook-scroll {
+  background: #f8fafc;
+}
 
 .sv-textbook-footer {
   position: relative;
-  width: 100%;
-  margin-top: auto;
-  height: 16px;
+  width: calc(100% + 48px);
+  margin: auto -26px 0 -22px;
+  padding-top: 12px;
   flex: none;
   pointer-events: none;
-  opacity: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
   overflow: hidden;
+}
+[data-theme="minimal"] .sv-textbook-footer {
+  display: none;
+}
+.sv-textbook-footer-art {
+  width: auto;
+  max-width: min(100%, 560px);
+  height: auto;
+  max-height: 166px;
+  object-fit: contain;
+  object-position: center bottom;
+  display: block;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 11%, #000 89%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 11%, #000 89%, transparent 100%);
 }
 .sv-textbook-footer-svg {
   position: absolute;
@@ -646,7 +688,7 @@
 }
 .sv-footer-bird {
   transform-origin: center bottom;
-  animation: sv-bird-bob 3.2s ease-in-out infinite;
+  animation: sv-bird-bob 4.2s ease-in-out infinite;
 }
 .sv-footer-notes {
   animation: sv-notes-float 2.8s ease-in-out infinite;
@@ -654,10 +696,10 @@
 @keyframes sv-bird-bob {
   0%,
   100% {
-    transform: translateY(0) rotate(0deg);
+    transform: translate3d(0, 0, 0);
   }
   50% {
-    transform: translateY(-3px) rotate(-3deg);
+    transform: translate3d(0, -2.5px, 0);
   }
 }
 @keyframes sv-notes-float {
@@ -963,6 +1005,20 @@
 }
 .sv-lane-badge[data-sounding="true"] .sv-lane-icon-halo {
   transform: scale(1.1);
+}
+.sv-lane-badge[data-erase-target="true"] .sv-lane-icon-halo {
+  border-color: #f43f5e;
+  border-style: dashed;
+  box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.24);
+  cursor: pointer;
+}
+.sv-lane-badge[data-erase-target="true"] .sv-lane-remove {
+  opacity: 1;
+  background: #e11d48;
+  color: #ffffff;
+}
+.sv-lane-badge[data-erase-target="true"] .sv-lane-main {
+  cursor: not-allowed;
 }
 .sv-lane-main {
   flex: 1;
@@ -1345,16 +1401,44 @@
   stroke-width: 1.2;
 }
 
-/* ---- Open Un-boxed Phrase Layout (ZERO nested shadow-box cages!) ---- */
-/* DOM .phrase-card and .lane-band remain for exact coordinate alignment, visually completely open & airy! */
+/* ---- Distinct Floating Snow-White Color-Coded Phrase Cards (Câu 1 · Câu 2 · Câu 3 · Câu 4) ---- */
+/* Uses inset box-shadow instead of physical border-left so child .lane-band coordinates stay 0.0px aligned! */
 .phrase-card {
   position: absolute;
-  border-radius: 18px;
-  background: transparent;
+  border-radius: 22px;
+  background: #ffffff;
   border: 0;
-  box-shadow: none;
+  box-shadow:
+    inset 5px 0 0 #0ea5e9,
+    inset 0 0 0 1.5px #cde4fa,
+    0 12px 28px -14px rgba(15, 42, 80, 0.18),
+    0 2px 6px -2px rgba(15, 23, 42, 0.05);
   box-sizing: border-box;
   pointer-events: none;
+}
+.phrase-card[data-sys-card="1"],
+.phrase-card[data-sys-card="5"] {
+  box-shadow:
+    inset 5px 0 0 #f59e0b,
+    inset 0 0 0 1.5px #fde68a,
+    0 12px 28px -14px rgba(15, 42, 80, 0.18),
+    0 2px 6px -2px rgba(15, 23, 42, 0.05);
+}
+.phrase-card[data-sys-card="2"],
+.phrase-card[data-sys-card="6"] {
+  box-shadow:
+    inset 5px 0 0 #10b981,
+    inset 0 0 0 1.5px #a7f3d0,
+    0 12px 28px -14px rgba(15, 42, 80, 0.18),
+    0 2px 6px -2px rgba(15, 23, 42, 0.05);
+}
+.phrase-card[data-sys-card="3"],
+.phrase-card[data-sys-card="7"] {
+  box-shadow:
+    inset 5px 0 0 #8b5cf6,
+    inset 0 0 0 1.5px #ddd6fe,
+    0 12px 28px -14px rgba(15, 42, 80, 0.18),
+    0 2px 6px -2px rgba(15, 23, 42, 0.05);
 }
 
 .lane-band {
@@ -2144,6 +2228,50 @@
   }
   .sv-lane-mute {
     display: none;
+  }
+}
+
+@media (max-width: 680px) {
+  .sv-stage {
+    padding: 4px 6px 8px;
+  }
+  .sv-util-bar.sv-v8-header {
+    padding: 7px 8px 6px;
+    gap: 6px;
+    min-height: 48px;
+  }
+  .sv-play-btn {
+    height: 36px;
+    padding: 0 12px;
+    font-size: 0.84rem;
+  }
+  .sv-top-pill {
+    height: 34px;
+    padding: 0 9px;
+    font-size: 0.78rem;
+  }
+  .sv-cursor-lbl {
+    display: none;
+  }
+  .sv-cursor-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+  }
+  .notebook-scroll {
+    padding: 16px 8px 36px 8px;
+  }
+  .sv-lane-icon-halo {
+    width: 40px;
+    height: 40px;
+  }
+  .sv-lane-icon-halo img,
+  .sv-lane-icon-halo svg {
+    width: 26px;
+    height: 26px;
+  }
+  .sv-textbook-footer-art {
+    max-height: 92px;
   }
 }
 

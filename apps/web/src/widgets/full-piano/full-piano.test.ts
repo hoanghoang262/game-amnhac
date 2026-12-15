@@ -447,9 +447,9 @@ describe('FullPiano 5-surface rendering & zero-emoji contract', () => {
     expect(wheelHtml).toContain('role="tab"')
     expect(wheelHtml).toContain('data-instrument-tab="xylophone"')
     expect(wheelHtml).toContain('aria-selected="true"')
-    expect(wheelHtml).toContain('Vòng xoay nhạc cụ')
-    expect(wheelHtml).toContain('2/5')
-    expect(wheelHtml).toContain('Xoay tiếp')
+    expect(wheelHtml).toContain('Chọn nhạc cụ')
+    expect(wheelHtml).toContain('5 âm sắc')
+    expect(wheelHtml).toContain('Mộc Cầm Gỗ')
   })
 
   it('renders LiveStaff multi-note trail (up to 6 notes), live pill, Xoá button, and tall stems', () => {

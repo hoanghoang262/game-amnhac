@@ -218,7 +218,8 @@
   z-index: var(--z-backdrop, 0);
   background: var(--art-v10-home-hero, var(--art-v9-meadow)) right bottom / cover no-repeat;
   contain: strict;
-  transform: translateZ(0);
+  transform: translate3d(0, 0, 0) scale(1.05);
+  will-change: transform;
 }
 
 .hh-hero-panorama::after {
@@ -477,11 +478,11 @@
   align-items: center;
 }
 
-/* ---------- PRONOUNCED STAGGERED SPRING ENTRANCES (always opacity: 1 — never invisible!) ---------- */
+/* ---------- CRISP STAGGERED SCROLL REVEAL ENTRANCES (always opacity: 1 — strong GPU spring lift!) ---------- */
 .hh-stagger {
   opacity: 1;
-  transform: translate3d(0, 14px, 0) scale(0.985);
-  transition: transform 540ms cubic-bezier(0.34, 1.38, 0.64, 1);
+  transform: translate3d(0, 38px, 0) scale(0.96);
+  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
 
@@ -2199,6 +2200,21 @@
   }
 }
 
+@media (max-width: 900px) {
+  .hh-nav-dots {
+    display: none;
+  }
+}
+
+@media (max-width: 680px) {
+  .hh-progress-track {
+    top: 56px;
+  }
+  .hh-section {
+    min-height: calc(100dvh - 56px);
+  }
+}
+
 @media (max-width: 720px) {
   .hh-cast-row {
     flex-wrap: wrap;
@@ -2208,11 +2224,6 @@
   .hh-wc-corner,
   .hh-twinkle-star {
     display: none;
-  }
-  .hh-nav-dots {
-    right: 8px;
-    padding: 7px 4px;
-    gap: 6px;
   }
   .hh-hero-brand {
     flex-direction: column;

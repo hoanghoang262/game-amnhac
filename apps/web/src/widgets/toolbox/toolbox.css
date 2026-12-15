@@ -987,6 +987,43 @@
   box-shadow: 0 2px 6px -2px rgba(14, 165, 233, 0.22);
 }
 
+/* Cheerful Semi-3D Bé Nốt Companion Card at bottom of drawer (Lingora spirit, zero blur!) */
+.tbx-mascot-card {
+  flex: none;
+  margin: 0 10px 10px;
+  padding: 9px 10px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #e0f2fe 0%, #f0f9ff 58%, #fef9c3 100%);
+  border: 1.5px solid #bae6fd;
+  box-shadow: 0 6px 14px -8px rgba(2, 132, 199, 0.28);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+}
+.tbx-mascot-img {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 6px rgba(15, 42, 80, 0.16));
+}
+.tbx-mascot-bubble {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #bae6fd;
+  color: #0c4a6e;
+  font: 700 0.7rem / 1.28 var(--font-display);
+}
+@media (max-height: 700px) {
+  .tbx-mascot-card {
+    display: none;
+  }
+}
+
 /* Slide-over drawer on narrow / tablet screens <= 900px */
 @media (max-width: 900px) {
   .tbx-wrap,

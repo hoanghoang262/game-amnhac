@@ -4,6 +4,7 @@ import { useRef } from 'react'
 import { commit, getEditor, useEditor } from '@/entities/score'
 import { DecorPalette, setDecorTool } from '@/features/canvas-decor'
 import { VerseEditor } from '@/features/lyrics-edit'
+import { ART } from '@/shared/assets/art'
 import { BuildTab } from './BuildTab'
 import { InstrumentsTab } from './InstrumentsTab'
 import { NotesTab } from './NotesTab'
@@ -51,6 +52,13 @@ const TAB_ITEMS: readonly TabMeta[] = [
     title: 'Lời bài hát, phông nền sống động và mở Trang Vẽ',
   },
 ]
+
+const TAB_TIPS: Record<ToolboxTabId, string> = {
+  build: 'Kéo mảnh ghép thả vào trang để dựng khung nhé!',
+  notes: 'Kéo thả nốt vào khuông hoặc bật Viết để chạm!',
+  instruments: 'Kéo nhạc cụ vào dòng để đổi, hoặc chạm thêm bè!',
+  decor: 'Chọn phông nền tươi vui & thêm lời cho bài hát!',
+}
 
 function PuzzleTabSvg({ size }: { size: number }) {
   return (
@@ -362,6 +370,19 @@ export function Toolbox({ openTab, onOpenTab, mobileOpen = false, onMobileClose 
                   </div>
                 </div>
               )}
+            </div>
+
+            {/* Cheerful Semi-3D Bé Nốt Companion Card (Lingora spirit — zero wasted white tail!) */}
+            <div className="tbx-mascot-card" aria-hidden="true">
+              <img
+                src={ART.v10MascotNote}
+                alt=""
+                width={52}
+                height={52}
+                className="tbx-mascot-img"
+                decoding="async"
+              />
+              <span className="tbx-mascot-bubble">{TAB_TIPS[openTab]}</span>
             </div>
           </div>
         )}

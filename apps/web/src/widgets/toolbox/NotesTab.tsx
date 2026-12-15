@@ -1,7 +1,7 @@
 import type { AccidentalKind } from '@vonhac/contracts'
 import { ACC_NATURAL, setNoteAccidentalOnTrack } from '@vonhac/core'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { apply, getEditor, setEraseMode, setTool, useEditor } from '@/entities/score'
+import { apply, getEditor, setTool, useEditor } from '@/entities/score'
 import { setDecorTool } from '@/features/canvas-decor'
 import { hearSelected, selectedNote, toggleTieSelected } from '@/features/edit-note'
 import { beginDockPress, type DragKind } from '@/features/place-note'
@@ -174,44 +174,6 @@ function TieArcSvg() {
   return (
     <svg width="32" height="22" viewBox="0 0 32 22" fill="none" aria-hidden="true">
       <path d="M3 16C9.5 4.2 22.5 4.2 29 16C22.4 8.2 9.6 8.2 3 16Z" fill="#0284c7" />
-    </svg>
-  )
-}
-
-/** Crisp angled tactile classroom eraser icon. */
-function EraserSvg() {
-  return (
-    <svg width="26" height="26" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-      <g transform="rotate(-30 18 18)">
-        <rect
-          x="5.5"
-          y="10.5"
-          width="13.5"
-          height="15"
-          rx="3.5"
-          fill="#fb7185"
-          stroke="#be123c"
-          strokeWidth="1.9"
-        />
-        <rect
-          x="18.5"
-          y="10.5"
-          width="12"
-          height="15"
-          rx="3.5"
-          fill="#60a5fa"
-          stroke="#1d4ed8"
-          strokeWidth="1.9"
-        />
-        <rect x="17.5" y="10.5" width="3" height="15" fill="#ffffff" />
-        <path
-          d="M8.5 13.8h7"
-          stroke="#ffffff"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          opacity="0.65"
-        />
-      </g>
     </svg>
   )
 }
@@ -454,10 +416,10 @@ export function NotesTab() {
           </div>
         </section>
 
-        {/* Scope 4: BIẾN ĐỔI & TẨY — 2 flush 50% drag modifiers + 1 full-width rose eraser toggle bar */}
-        <section className="jigsaw-section" aria-label="Biến đổi nốt và tẩy">
-          <span className="jigsaw-sec-label">BIẾN ĐỔI &amp; TẨY</span>
-          <div className="nt-mod-grid" role="group" aria-label="Chấm dôi, dấu nối và tẩy nốt">
+        {/* Scope 4: BIẾN ĐỔI (Chấm dôi · Dấu nối) — Tẩy/Xoá lives in the unified top 4-mode Action Bar */}
+        <section className="jigsaw-section" aria-label="Biến đổi nốt">
+          <span className="jigsaw-sec-label">BIẾN ĐỔI</span>
+          <div className="nt-mod-grid" role="group" aria-label="Chấm dôi và dấu nối">
             <button
               type="button"
               className="nt-icon-tile nt-tile-wide nt-mod-dot dot-chip"
@@ -512,26 +474,6 @@ export function NotesTab() {
               <TieArcSvg />
               <span className="nt-tile-name" aria-hidden="true">
                 Dấu nối
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className="nt-icon-tile nt-erase-bar nt-mod-erase"
-              aria-pressed={eraseMode}
-              data-active={eraseMode ? 'true' : undefined}
-              data-tip="Tẩy nốt · Chạm lên nốt để xoá"
-              data-tip-align="center"
-              aria-label="Tẩy nốt"
-              onClick={() => {
-                setDecorTool({ mode: 'off' })
-                setEraseMode(!eraseMode)
-              }}
-            >
-              <EraserSvg />
-              <span className="nt-erase-label">Tẩy nốt &amp; dấu lặng</span>
-              <span className="nt-erase-state" aria-hidden="true">
-                {eraseMode ? 'Đang bật' : 'Xoá'}
               </span>
             </button>
           </div>

@@ -136,7 +136,7 @@ export function TopBar({
   }
 
   return (
-    <header className="topbar">
+    <header className="topbar" data-mode={mode}>
       <div className="tb-left">
         {mode === 'compose' && onToggleMobileToolbox && (
           <button
@@ -276,7 +276,7 @@ export function TopBar({
         {mode === 'compose' && (
           <button
             type="button"
-            className="tb-action-btn"
+            className="tb-action-btn tb-stage-btn"
             aria-label="Trình chiếu"
             title="Chế độ trình chiếu TV (F)"
             onClick={onStage}

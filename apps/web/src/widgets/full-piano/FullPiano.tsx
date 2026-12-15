@@ -151,9 +151,13 @@ export function FullPiano({ initialInstrument, onNotePress, onOpenCompose }: Ful
   )
   const surface = surfaceOverride ?? storeSurface
 
-  const [zoom, setZoom] = useState<FullOctaveZoom>(2)
-  const [startOctave, setStartOctave] = useState<number>(() => defaultFullStartOctave(2))
-  const [keyFocusOctave, setKeyFocusOctave] = useState<number>(() => defaultFullStartOctave(2))
+  const initialZoom: FullOctaveZoom =
+    typeof window !== 'undefined' && window.innerWidth <= 640 ? 1 : 2
+  const [zoom, setZoom] = useState<FullOctaveZoom>(initialZoom)
+  const [startOctave, setStartOctave] = useState<number>(() => defaultFullStartOctave(initialZoom))
+  const [keyFocusOctave, setKeyFocusOctave] = useState<number>(() =>
+    defaultFullStartOctave(initialZoom),
+  )
   const [sustain, setSustain] = useState(false)
   const [showKeyHints, setShowKeyHints] = useState(true)
   const [labelMode, setLabelMode] = useState<FullLabelMode>('solfege')

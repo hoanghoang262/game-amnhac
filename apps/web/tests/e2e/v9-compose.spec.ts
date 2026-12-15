@@ -155,7 +155,7 @@ test.describe('V9 Wave 2C: Shortcut Isolation, Context TopBar, Master Grid, Lyri
   test('PaperHeader streamliner, Nhịp & Đệm teacher popover, 3-column phraseRanges labels, clickable Câu 1 & 1-paste Vietnamese lyrics', async ({
     app: p,
   }) => {
-    // 1 Job = 1 Place header: Chọn (default) | Viết only, no Kéo or top Kí hiệu tay bloat
+    // Centralized 4-mode Action Bar: Chọn (default) | Viết | Xoá | Kéo
     await expect(p.locator('.sv-blank-btn')).toHaveCount(0)
     await expect(p.locator('.sv-cursor-btn[data-pointer-mode="select"] .sv-cursor-lbl')).toHaveText(
       'Chọn',
@@ -167,7 +167,12 @@ test.describe('V9 Wave 2C: Shortcut Isolation, Context TopBar, Master Grid, Lyri
     await expect(p.locator('.sv-cursor-btn[data-pointer-mode="write"] .sv-cursor-lbl')).toHaveText(
       'Viết',
     )
-    await expect(p.locator('.sv-cursor-btn[data-pointer-mode="hand"]')).toHaveCount(0)
+    await expect(p.locator('.sv-cursor-btn[data-pointer-mode="erase"] .sv-cursor-lbl')).toHaveText(
+      'Xoá',
+    )
+    await expect(p.locator('.sv-cursor-btn[data-pointer-mode="hand"] .sv-cursor-lbl')).toHaveText(
+      'Kéo',
+    )
 
     // Compact 2-column Cài đặt popover: zero crooked wrapped text on toggle switches!
     const pop = await openTunePopover(p)

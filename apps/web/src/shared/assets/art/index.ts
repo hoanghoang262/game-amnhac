@@ -31,6 +31,7 @@ import v10CoverOcean from './v10-cover-ocean.webp'
 import v10CoverStars from './v10-cover-stars.webp'
 import v10HomeHero from './v10-home-hero.webp'
 import v10MascotNote from './v10-mascot-note.webp'
+import v10MeadowFooter from './v10-meadow-footer.webp'
 
 export const ART = {
   notes,
@@ -42,6 +43,7 @@ export const ART = {
   v9FloralFrame,
   v10HomeHero,
   v10MascotNote,
+  v10MeadowFooter,
   v10Covers: {
     meadow: v10CoverMeadow,
     festival: v10CoverFestival,

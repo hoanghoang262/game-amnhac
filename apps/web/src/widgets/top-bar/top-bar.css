@@ -567,18 +567,78 @@
 }
 
 @media (max-width: 680px) {
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 0 8px;
+    height: 56px;
+    min-height: 56px;
+  }
+  .tb-left {
+    flex: none;
+    gap: 4px;
+  }
+  .tb-btn.tb-drawer-btn {
+    border-color: #38bdf8;
+    background: linear-gradient(180deg, #ebf6ff 0%, #d8f0ff 100%);
+    color: #0284c7;
+    box-shadow: 0 2px 0 #7dd3fc;
+  }
+  .topbar[data-mode="compose"] .tb-mascot-btn,
+  .topbar[data-mode="compose"] .tb-brand-stack {
+    display: none;
+  }
+  .topbar:not([data-mode="compose"]) .tb-brand-stack {
+    display: none;
+  }
+  .tb-mascot-btn {
+    width: 38px;
+    height: 38px;
+  }
+  .tb-mascot {
+    width: 34px;
+    height: 34px;
+  }
+  .tb-modes {
+    height: 40px;
+    gap: 2px;
+    padding: 2px;
+    flex: none;
+  }
   .tb-mode-label {
     display: none;
   }
-  .tb-mode-btn {
-    padding: 0 10px;
+  .topbar .tb-mode-btn {
+    height: 34px;
+    width: 38px;
+    padding: 0;
   }
-  .tb-brand-name {
-    font-size: 0.92rem;
-    padding-left: 4px;
+  .tb-right {
+    flex: none;
+    gap: 4px;
   }
-  .tb-title {
-    max-width: 90px;
+  .tb-history {
+    gap: 3px;
+  }
+  .tb-btn,
+  .tb-action-btn {
+    min-width: 34px;
+    width: 34px;
+    height: 36px;
+    padding: 0;
+    border-radius: 10px;
+  }
+}
+
+@media (max-width: 520px) {
+  .tb-history .tb-btn:nth-child(2),
+  .tb-stage-btn {
+    display: none;
+  }
+  .topbar .tb-mode-btn {
+    width: 36px;
   }
 }
 

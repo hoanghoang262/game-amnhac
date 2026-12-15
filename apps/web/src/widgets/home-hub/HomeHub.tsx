@@ -813,6 +813,7 @@ export function HomeHub({
 
   const storyRef = useRef<HTMLDivElement | null>(null)
   const progressBarRef = useRef<HTMLDivElement | null>(null)
+  const heroPanoramaRef = useRef<HTMLDivElement | null>(null)
   const section1Ref = useRef<HTMLElement | null>(null)
   const section2Ref = useRef<HTMLElement | null>(null)
   const section3Ref = useRef<HTMLElement | null>(null)
@@ -841,6 +842,9 @@ export function HomeHub({
     let cachedMaxScroll = Math.max(1, container.scrollHeight - cachedVh)
     let cachedMids: [number, number, number] = [0, cachedVh, cachedVh * 2]
     let lastActive: 0 | 1 | 2 = 0
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
     const measureGeometry = () => {
       cachedVh = Math.max(1, container.clientHeight)
@@ -861,6 +865,11 @@ export function HomeHub({
 
       if (progressBarRef.current) {
         progressBarRef.current.style.transform = `scaleX(${barScale.toFixed(4)})`
+      }
+      // Silky 60fps GPU-only depth parallax on the hero panorama (zero layout reflow)
+      if (heroPanoramaRef.current && !prefersReducedMotion) {
+        const py = Math.min(cachedVh * 0.35, Math.max(0, scrollTop * 0.24))
+        heroPanoramaRef.current.style.transform = `translate3d(0, ${py.toFixed(1)}px, 0) scale(1.05)`
       }
 
       let nearest: 0 | 1 | 2 = 0
@@ -926,7 +935,7 @@ export function HomeHub({
       (entries) => {
         let changed = false
         for (const entry of entries) {
-          if (!entry.isIntersecting || entry.intersectionRatio < 0.08) continue
+          if (!entry.isIntersecting || entry.intersectionRatio < 0.14) continue
           const idx = targets.indexOf(entry.target as HTMLElement)
           if (idx >= 0 && idx <= 2 && !revealed[idx]) {
             revealed[idx] = true
@@ -940,7 +949,7 @@ export function HomeHub({
           }
         }
       },
-      { root: scrollRoot, threshold: [0.08] },
+      { root: scrollRoot, threshold: [0.14] },
     )
 
     for (const el of targets) {
@@ -1095,7 +1104,7 @@ export function HomeHub({
         aria-label="Sân khấu Chào mừng"
       >
         {/* Full-bleed Semi-3D Pixar Storybook Panorama (WonderLearn × Dive Into a World of Wonder) */}
-        <div className="hh-hero-panorama" aria-hidden="true" />
+        <div ref={heroPanoramaRef} className="hh-hero-panorama" aria-hidden="true" />
 
         <div className="hh-sec-inner hh-hero-inner">
           {/* Top utility strip: school ribbon + quick sound toggle pill */}
