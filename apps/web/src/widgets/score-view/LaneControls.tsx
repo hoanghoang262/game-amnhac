@@ -575,6 +575,8 @@ export interface LaneBadgeItem {
   instrument: MelodyInstrument | PercId
   topPx: number
   heightPx: number
+  /** Optical centerline offset (px from topPx) matching the exact 5-line treble staff center or 1-line rhythm staff line. */
+  centerOffsetPx?: number
   isPrimary: boolean
   /** True when this line is currently unassigned and showing a magnetic drop socket during drag. */
   unassigned?: boolean
@@ -659,7 +661,10 @@ export function LaneBadgesOverlay({
               data-muted={isMuted ? 'true' : undefined}
               data-drop-hover={isDropHover ? 'true' : undefined}
             >
-              <div className="sv-lane-medallion">
+              <div
+                className="sv-lane-medallion"
+                style={item.centerOffsetPx !== undefined ? { top: item.centerOffsetPx } : undefined}
+              >
                 {item.removable && onRemoveBadge && (
                   <button
                     type="button"

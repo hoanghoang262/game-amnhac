@@ -36,7 +36,9 @@ export function MelodyNotesLayer({
   magnetBeacon?: 'modifier' | 'accidental' | null
 }) {
   const midY = bottomY - 2 * G
-  const handY = showNoteNames ? solfegeY + G * 1.92 : solfegeY + G * 0.65
+  // Keep >= 9v crisp air below Middle C (Đô, y = bottomY + G) so the notehead NEVER touches the Đô pill!
+  const pillY = Math.max(solfegeY + 4, bottomY + G * 2.52)
+  const handY = showNoteNames ? pillY + G * 1.88 : bottomY + G * 2.25
 
   return (
     <>
@@ -157,7 +159,7 @@ export function MelodyNotesLayer({
 
                 {/* Pitch-colored rounded solfège pill cleanly below the staff */}
                 {showNoteNames && n.p !== null && (
-                  <g className="solfege-pill-g" transform={`translate(${n.x} ${solfegeY - 4})`}>
+                  <g className="solfege-pill-g" transform={`translate(${n.x} ${pillY})`}>
                     <rect
                       className="solfege-pill-bg"
                       x={-pillW / 2}

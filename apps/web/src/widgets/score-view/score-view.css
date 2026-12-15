@@ -870,7 +870,7 @@
   height: 100%;
   box-sizing: border-box;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
   padding: 0 4px;
   background: transparent;
@@ -879,61 +879,65 @@
   transition: opacity 110ms ease-out;
   contain: layout style;
 }
+/* Un-boxed floating circular instrument medallion optically centered on the exact staff centerline */
 .sv-lane-medallion {
-  position: relative;
-  width: 100%;
-  max-width: 90px;
-  padding: 9px 6px 8px;
-  border-radius: 16px;
-  background: #ffffff;
-  border: 1.5px solid var(--lane-border, #dce7f3);
-  box-shadow:
-    0 8px 20px -10px rgba(15, 42, 80, 0.16),
-    0 2px 6px -2px rgba(15, 23, 42, 0.05);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -42%);
+  width: 84px;
+  padding: 0;
+  border-radius: 18px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  transition:
-    transform 110ms ease-out,
-    border-color 110ms ease-out,
-    box-shadow 110ms ease-out;
 }
 .sv-lane-icon-halo {
-  width: 52px;
-  height: 52px;
+  width: 54px;
+  height: 54px;
   border-radius: 50%;
   background: var(--lane-halo, #ebf6ff);
-  border: 1px solid var(--lane-border, #dce7f3);
+  border: 2px solid var(--lane-border, #dce7f3);
+  box-shadow: 0 4px 10px -4px rgba(15, 42, 80, 0.22);
   display: grid;
   place-items: center;
+  will-change: transform;
+  transform: translateZ(0);
+  transition: transform 110ms ease-out;
+}
+.sv-lane-badge:hover .sv-lane-icon-halo {
+  transform: translateY(-1px) scale(1.04);
 }
 .sv-lane-badge[data-lane-inst="piano"] {
-  --lane-halo: #fff8e1;
-  --lane-border: #fde68a;
+  --lane-halo: #fef3c7;
+  --lane-border: #fbbf24;
 }
 .sv-lane-badge[data-lane-inst="sao"] {
-  --lane-halo: #ecfdf5;
-  --lane-border: #a7f3d0;
+  --lane-halo: #d1fae5;
+  --lane-border: #34d399;
 }
 .sv-lane-badge[data-lane-inst="xylophone"] {
-  --lane-halo: #fff1f5;
-  --lane-border: #fecdd3;
+  --lane-halo: #ffe4e6;
+  --lane-border: #fb7185;
 }
 .sv-lane-badge[data-lane-inst="dan-bau"] {
-  --lane-halo: #f5f0ff;
-  --lane-border: #ddd6fe;
+  --lane-halo: #ede9fe;
+  --lane-border: #a78bfa;
 }
 .sv-lane-badge[data-lane-inst="perc"] {
-  --lane-halo: #fff3ed;
-  --lane-border: #fed7aa;
+  --lane-halo: #ffedd5;
+  --lane-border: #fb923c;
 }
 .sv-lane-badge[data-lane-inst="perc"] .sv-lane-medallion {
-  padding: 8px 6px 7px;
+  padding: 0;
 }
 .sv-lane-badge[data-lane-inst="perc"] .sv-lane-icon-halo {
-  width: 48px;
-  height: 48px;
+  width: 50px;
+  height: 50px;
 }
 .sv-lane-badge[data-lane-inst="perc"] .sv-lane-main {
   gap: 5px;
@@ -943,24 +947,22 @@
   font-size: 0.8rem;
   line-height: 1.08;
 }
-.sv-lane-badge[data-active="true"] .sv-lane-medallion {
-  border-width: 2px;
+.sv-lane-badge[data-active="true"] .sv-lane-icon-halo {
   border-color: #0ea5e9;
-  background: #f8fcff;
   box-shadow:
-    0 0 0 2.5px rgba(14, 165, 233, 0.2),
-    0 8px 18px -8px rgba(14, 165, 233, 0.28);
+    0 0 0 3px rgba(14, 165, 233, 0.24),
+    0 10px 20px -10px rgba(14, 165, 233, 0.4);
 }
-.sv-lane-badge[data-drop-hover="true"] .sv-lane-medallion {
+.sv-lane-badge[data-drop-hover="true"] .sv-lane-icon-halo {
   background: #e0f2fe;
   border-color: #0284c7;
-  transform: scale(1.04);
+  transform: scale(1.08);
 }
 .sv-lane-badge[data-muted="true"] {
   opacity: 0.46;
 }
-.sv-lane-badge[data-sounding="true"] .sv-lane-medallion {
-  transform: scale(1.07);
+.sv-lane-badge[data-sounding="true"] .sv-lane-icon-halo {
+  transform: scale(1.1);
 }
 .sv-lane-main {
   flex: 1;
@@ -1019,16 +1021,17 @@
 
 .sv-lane-remove {
   position: absolute;
-  top: 4px;
+  top: -4px;
   left: 4px;
   width: 20px;
   height: 20px;
   padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: #8c7865;
-  font: 800 0.95rem / 1 var(--font-display);
+  border: 1.5px solid #ffffff;
+  border-radius: 50%;
+  background: #fee2e2;
+  color: #dc2626;
+  font: 800 0.92rem / 1 var(--font-display);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
   display: grid;
   place-items: center;
   cursor: pointer;
@@ -1037,36 +1040,39 @@
 }
 .sv-lane-badge:hover .sv-lane-remove,
 .sv-lane-remove:focus-visible {
-  opacity: 0.92;
+  opacity: 0.96;
 }
 .sv-lane-remove:hover {
-  background: #fee2e2;
-  color: #dc2626;
+  background: #dc2626;
+  color: #ffffff;
   opacity: 1;
 }
 .sv-lane-mute {
   position: absolute;
-  top: 4px;
+  top: -4px;
   right: 4px;
   width: 22px;
   height: 22px;
-  border: 0;
+  border: 1.5px solid var(--studio-border, #dce7f3);
   border-radius: 50%;
-  background: transparent;
-  color: #64748b;
+  background: #ffffff;
+  color: #475569;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
   display: grid;
   place-items: center;
   cursor: pointer;
-  opacity: 0.72;
+  opacity: 0.84;
   transition:
     opacity 100ms ease-out,
-    background-color 100ms ease-out;
+    background-color 100ms ease-out,
+    border-color 100ms ease-out;
 }
 .sv-lane-badge:hover .sv-lane-mute,
 .sv-lane-mute[aria-pressed="true"] {
   opacity: 1;
-  background: #f1f5f9;
-  color: #0f172a;
+  background: #eff8ff;
+  border-color: #38bdf8;
+  color: #0284c7;
 }
 .sv-mute-slash {
   position: absolute;
@@ -1734,35 +1740,37 @@
   color: #92400e;
 }
 
-/* Uniform sleek right-edge + / − / 🗑 measure pill beside each system (all 3 identical 26x26px) */
+/* Vibrant jewel-toned right-edge + / − / 🗑 measure controls beside each staff line (un-boxed floating circles!) */
 .sv-edge-bar-cluster {
   position: absolute;
   pointer-events: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--glass-bg, rgba(255, 255, 255, 0.92));
-  border: 1px solid var(--studio-border, #dce7f3);
-  box-shadow: var(--shadow-sm, 0 4px 12px -6px rgba(15, 23, 42, 0.14));
+  gap: 6px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
   transform: translateY(-50%);
 }
 .sv-edge-bar-btn {
-  width: var(--ctrl-btn-sm, 26px);
-  height: var(--ctrl-btn-sm, 26px);
+  width: 28px;
+  height: 28px;
   padding: 0;
-  border: 1px solid transparent;
+  border: 1.5px solid transparent;
   border-radius: 50%;
-  background: transparent;
+  background: #ffffff;
+  box-shadow: 0 4px 10px -5px rgba(15, 42, 80, 0.24);
   display: grid;
   place-items: center;
   cursor: pointer;
   transition:
     transform 90ms ease-out,
     background-color 100ms ease-out,
-    color 100ms ease-out;
+    color 100ms ease-out,
+    box-shadow 100ms ease-out;
 }
 .sv-edge-bar-btn:active:not(:disabled) {
   transform: scale(0.92);
@@ -1773,35 +1781,39 @@
 }
 .sv-edge-add {
   color: #0284c7;
-  background: rgba(224, 242, 254, 0.72);
-  border-color: rgba(125, 211, 252, 0.65);
+  background: linear-gradient(180deg, #eff8ff 0%, #dbeafe 100%);
+  border-color: #60a5fa;
 }
 .sv-edge-add:hover:not(:disabled) {
-  background: #0284c7;
+  background: #0ea5e9;
   border-color: #0284c7;
   color: #ffffff;
-  transform: scale(1.06);
+  transform: scale(1.08);
+  box-shadow: 0 6px 14px -5px rgba(14, 165, 233, 0.55);
 }
 .sv-edge-remove {
-  color: #475569;
-  background: var(--studio-surface-subtle, #f6faff);
-  border-color: var(--studio-border, #dce7f3);
+  color: #b45309;
+  background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
+  border-color: #fbbf24;
 }
 .sv-edge-remove:hover {
-  background: var(--tint-amber, #fffbeb);
-  border-color: #f59e0b;
-  color: #b45309;
-  transform: scale(1.06);
+  background: #f59e0b;
+  border-color: #d97706;
+  color: #ffffff;
+  transform: scale(1.08);
+  box-shadow: 0 6px 14px -5px rgba(245, 158, 11, 0.55);
 }
 .sv-edge-del-line {
-  color: #64748b;
-  background: transparent;
+  color: #e11d48;
+  background: linear-gradient(180deg, #fff1f2 0%, #ffe4e6 100%);
+  border-color: #fb7185;
 }
 .sv-edge-del-line:hover {
-  background: #fee2e2;
-  border-color: #fca5a5;
-  color: #dc2626;
-  transform: scale(1.06);
+  background: #e11d48;
+  border-color: #be123c;
+  color: #ffffff;
+  transform: scale(1.08);
+  box-shadow: 0 6px 14px -5px rgba(225, 29, 72, 0.55);
 }
 
 .sv-bar-actions {

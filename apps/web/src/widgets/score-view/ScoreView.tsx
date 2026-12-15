@@ -802,6 +802,7 @@ export function ScoreView({
       if (bounds.primary) {
         const topPx = Math.round(bounds.primary.top * s)
         const heightPx = Math.max(32, Math.round(bounds.primary.bottom * s) - topPx)
+        const centerOffsetPx = Math.round((sys.staff.topY + 2 * G) * s) - topPx
         const sysInst = resolveSysPrimaryInst(sys.index)
         if (sysInst !== null) {
           laneBadges.push({
@@ -812,6 +813,7 @@ export function ScoreView({
             instrument: sysInst,
             topPx,
             heightPx,
+            centerOffsetPx,
             isPrimary: primaryTrackId === 'melody',
             removable: singleMelodyMode,
           })
@@ -824,6 +826,7 @@ export function ScoreView({
             instrument: score.melody.instrument,
             topPx,
             heightPx,
+            centerOffsetPx,
             isPrimary: true,
             unassigned: true,
           })
@@ -832,6 +835,10 @@ export function ScoreView({
       for (const em of bounds.extras) {
         const topPx = Math.round(em.top * s)
         const heightPx = Math.max(32, Math.round(em.bottom * s) - topPx)
+        const emLayout = sys.extraMelodies.find((x) => x.id === em.id)
+        const centerOffsetPx = emLayout
+          ? Math.round((emLayout.staff.topY + 2 * G) * s) - topPx
+          : Math.round(heightPx / 2)
         laneBadges.push({
           key: `${sys.index}:${em.id}`,
           sysIndex: sys.index,
@@ -840,6 +847,7 @@ export function ScoreView({
           instrument: em.instrument,
           topPx,
           heightPx,
+          centerOffsetPx,
           isPrimary: false,
           removable: true,
         })
@@ -847,6 +855,10 @@ export function ScoreView({
       for (const rl of bounds.rhythms) {
         const topPx = Math.round(rl.top * s)
         const heightPx = Math.max(32, Math.round(rl.bottom * s) - topPx)
+        const rlLayout = sys.rhythmRows.find((x) => x.rowId === rl.rowId)
+        const centerOffsetPx = rlLayout
+          ? Math.round((rlLayout.headY - 4) * s) - topPx
+          : Math.round(heightPx / 2)
         laneBadges.push({
           key: `${sys.index}:${rl.rowId}`,
           sysIndex: sys.index,
@@ -855,6 +867,7 @@ export function ScoreView({
           instrument: rl.instrument,
           topPx,
           heightPx,
+          centerOffsetPx,
           isPrimary: false,
           removable: true,
         })
